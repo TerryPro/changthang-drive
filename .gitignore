@@ -1,6 +1,7 @@
 node_modules/
 .tools/
 /deploy/
+/dist/
 /羌塘无人区.html
 .env
 .env.*

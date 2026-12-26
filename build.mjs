@@ -1,13 +1,17 @@
 // 打包成可直接双击的单文件：羌塘无人区.html
 import * as esbuild from 'esbuild';
+import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { readdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, rename, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const at = (...p) => path.join(root, ...p);
 const OUT = '羌塘无人区.html';
+// --web：输出 dist/（JS 外置，便于 CDN 缓存），不改写离线版
+const WEB = process.argv.includes('--web');
+const allowed = JSON.parse(await readFile(at('free-assets.json'), 'utf8'));
 
 const MIME = {
   '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp',
@@ -21,14 +25,19 @@ const gameAssets = {
     build.onResolve({ filter: /^game-assets$/ }, () => ({ path: 'game-assets', namespace: 'game-assets' }));
     build.onLoad({ filter: /.*/, namespace: 'game-assets' }, async () => {
       const dir = at('assets');
-      const names = (await readdir(dir, { withFileTypes: true }))
-        .filter((e) => e.isFile() && !e.name.startsWith('.') && MIME[path.extname(e.name).toLowerCase()])
-        .map((e) => e.name)
-        .sort();
-      if (!names.includes('sky.webp')) throw new Error('缺少雪山全景 assets/sky.webp，未生成离线版');
+      const names = Object.keys(allowed).sort();
+      const entries = await readdir(dir, { withFileTypes: true });
+      for (const e of entries) {
+        if (e.name === '.DS_Store') continue;
+        if (!e.isFile() || !names.includes(e.name)) throw new Error(`未审核的素材：${e.name}`);
+      }
       const dict = {};
       for (const name of names) {
+        if (!entries.some(e => e.isFile() && e.name === name)) throw new Error(`缺少基础版素材：${name}`);
         const data = await readFile(path.join(dir, name));
+        if (createHash('sha256').update(data).digest('hex') !== allowed[name]) {
+          throw new Error(`素材指纹不符：${name}，请先核对授权`);
+        }
         dict[name] = `data:${MIME[path.extname(name).toLowerCase()]};base64,${data.toString('base64')}`;
       }
       return { contents: `export default ${JSON.stringify(dict)};`, loader: 'js' };
@@ -73,12 +82,11 @@ const js = await esbuild.build({
   plugins: [gameAssets],
 });
 
-// style.css 里若用 url() 引图片，也一并内联
+// 不允许 CSS 通过 url() 从任意路径绕过素材清单。
 const css = await esbuild.build({
   ...common,
   entryPoints: ['style.css'],
   outfile: 'bundle.css',
-  loader: Object.fromEntries([...Object.keys(MIME), '.woff', '.woff2', '.ttf'].map((ext) => [ext, 'dataurl'])),
 });
 
 const template = await readFile(at('index.html'), 'utf8');
@@ -91,10 +99,20 @@ const parts = {
   BUNDLE: safeScript(js.outputFiles[0].text),
   STYLE: safeStyle(css.outputFiles[0].text),
 };
+let page = template;
+let jsName;
+if (WEB) {
+  const tag = '<script>/*BUNDLE*/</script>';
+  if (!page.includes(tag)) throw new Error(`index.html 中找不到 ${tag}`);
+  jsName = `game-${createHash('sha256').update(parts.BUNDLE).digest('hex').slice(0, 16)}.js`;
+  page = page.replace(tag, () => `<script src="/assets/${jsName}"></script>`);
+}
+
 // 单次替换 + 函数返回值：内容里的 $& 或占位符不会被二次处理
-let html = template.replace(/\/\*(BUNDLE|STYLE)\*\//g, (_, key) => parts[key]);
+let html = page.replace(/\/\*(BUNDLE|STYLE)\*\//g, (_, key) => parts[key]);
 
 const notice = `<!--
+${safeComment(await readFile(at('LICENSE'), 'utf8'))}
 Credits
 - sky.webp: "Everestpanoram.jpg" by W. Mason Fuller (public domain), Kloppenheim 06 and Kloofendal 48d Partly Cloudy (Poly Haven, CC0).
 - Ground textures: dry_ground_rocks, rocky_trail, gravelly_sand, cliff_side, brown_mud_rocks_01 (Poly Haven, CC0).
@@ -109,6 +127,19 @@ html = doctype
   ? `${doctype[0]}\n${notice}${html.slice(doctype[0].length)}`
   : `<!doctype html>\n${notice}\n${html}`;
 
-await writeFile(at(`${OUT}.tmp`), html);
-await rename(at(`${OUT}.tmp`), at(OUT));
-console.log(`已生成 ${OUT}（${(Buffer.byteLength(html) / 1048576).toFixed(2)} MB）`);
+async function emit(file, content) {
+  await writeFile(at(`${file}.tmp`), content);
+  await rename(at(`${file}.tmp`), at(file));
+  console.log(`已生成 ${file}（${(Buffer.byteLength(content) / 1048576).toFixed(2)} MB）`);
+}
+
+if (WEB) {
+  await mkdir(at('dist', 'assets'), { recursive: true });
+  // 文件名带内容哈希：旧版本保留，同名文件不改写。先写 JS，再切换 index.html
+  const file = `dist/assets/${jsName}`;
+  if (!existsSync(at(file))) await emit(file, parts.BUNDLE);
+  else if ((await readFile(at(file), 'utf8')) !== parts.BUNDLE) throw new Error(`${file} 已存在且内容不同，未覆盖`);
+  await emit('dist/index.html', html);
+} else {
+  await emit(OUT, html);
+}

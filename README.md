@@ -2,6 +2,8 @@
 
 [在线试玩](https://tibet.hashneuron.space/) · [下载离线版](https://github.com/www222fff/changthang-drive/releases/latest)
 
+免费基础版 · [ISC 代码许可](LICENSE) · [素材与授权](ASSETS.md) · [商业使用说明](COMMERCIAL.md)
+
 ![从经幡旁出发，沿湖驶向北岸垭口](preview.jpg)
 
 从山坡的风马旗出发，沿右手边的湖岸行驶，穿过垭口的经幡。路面以外的砂石会降低抓地力；入弯前收油，回到车辙后再加速。路线约 2.4 公里，为虚构场景，海拔和距离仅用于游戏。
