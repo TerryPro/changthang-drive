@@ -48,7 +48,7 @@
   </nav>
 
   <button type="button" class="notice hud" id="notice" data-action="reset" hidden>
-    <i></i><span id="notice-text">偏离路线</span><em class="for-keys"><kbd>R</kbd>回正</em><em class="for-touch">轻触回正</em>
+    <i></i><span id="notice-text">偏离路线</span><em class="for-keys"><kbd>R</kbd>回正</em><em class="for-touch">轻触回正</em><em class="for-pad"><kbd data-pad="x">X</kbd>回正</em>
   </button>
 
   <section class="gauge hud" aria-label="车速表">
@@ -89,6 +89,18 @@
     <span><kbd>R</kbd>回正</span>
   </div>
 
+  <div class="keys pad-keys hud" id="pad-keys" aria-label="手柄提示">
+    <span><kbd>左摇杆</kbd>转向</span>
+    <span><kbd data-pad="rt">RT</kbd>油门</span>
+    <span><kbd data-pad="lt">LT</kbd>刹车/倒车</span>
+    <span><kbd data-pad="a">A</kbd>手刹</span>
+    <span><kbd data-pad="y">Y</kbd>视角</span>
+    <span><kbd data-pad="x">X</kbd>回正</span>
+    <span><kbd data-pad="menu">Menu</kbd>暂停</span>
+  </div>
+
+  <div class="pad-toast hud" id="pad-toast" role="status" hidden><i></i><span id="pad-toast-text"></span></div>
+
   <div class="touch" id="touch" aria-label="触屏驾驶">
     <div class="steer">
       <button type="button" data-hold="left" aria-label="左转"><svg viewBox="0 0 24 24"><path d="m14.500 5.500-7 6.500 7 6.500"/></svg></button>
@@ -106,7 +118,9 @@
   <div class="overlay pause" id="pause" role="dialog" aria-modal="true" aria-labelledby="pause-title" tabindex="-1" hidden>
     <div class="sheet">
       <h2 id="pause-title">已暂停</h2>
+      <p class="pad-note" id="pad-note" role="status" hidden></p>
       <button type="button" class="primary" data-action="pause">继续行驶</button>
+      <p class="pad-hint for-pad">手柄按<kbd data-pad="a">A</kbd>继续</p>
       <div class="options">
         <button type="button" data-action="restart">重新开始</button>
         <button type="button" data-action="reset">回正车辆</button>
@@ -132,6 +146,20 @@
           <div><dt>右下</dt><dd>油门、刹车倒车与手刹</dd></div>
           <div><dt>拖动画面</dt><dd>环视</dd></div>
         </dl>
+        <dl class="for-pad">
+          <div><dt>左摇杆</dt><dd>转向</dd></div>
+          <div><dt>十字键</dt><dd>方向替代</dd></div>
+          <div><dt><kbd data-pad="rt">RT</kbd></dt><dd>油门</dd></div>
+          <div><dt><kbd data-pad="lt">LT</kbd></dt><dd>刹车 / 倒车</dd></div>
+          <div><dt>右摇杆</dt><dd>环视</dd></div>
+          <div><dt><kbd data-pad="a">A</kbd></dt><dd>手刹</dd></div>
+          <div><dt><kbd data-pad="x">X</kbd></dt><dd>回正车辆</dd></div>
+          <div><dt><kbd data-pad="y">Y</kbd></dt><dd>切换视角</dd></div>
+          <div><dt><kbd data-pad="menu">Menu</kbd></dt><dd>暂停 / 继续</dd></div>
+          <div><dt><kbd data-pad="view">View</kbd></dt><dd>显隐界面</dd></div>
+          <div><dt>暂停时<kbd data-pad="a">A</kbd></dt><dd>继续</dd></div>
+          <div><dt>终点<kbd data-pad="a">A</kbd></dt><dd>重开</dd></div>
+        </dl>
         <button type="button" class="link" data-action="hud">隐藏 / 显示界面</button>
       </div>
     </div>
@@ -146,6 +174,7 @@
         <div><dt>均速</dt><dd><span id="finish-speed">0</span><small>km/h</small></dd></div>
       </dl>
       <button type="button" class="primary" data-action="restart">再走一程</button>
+      <p class="pad-hint for-pad">手柄按<kbd data-pad="a">A</kbd>再走一程</p>
     </div>
   </div>
 </div>

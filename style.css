@@ -302,6 +302,35 @@ kbd {
 .keys.gone { opacity: 0; visibility: hidden; }
 @media (max-width: 1040px) { .keys { top: calc(var(--pad-top) + 68px); bottom: auto; gap: 14px; } }
 
+/* ---------- 手柄 ---------- */
+.pad-keys, .for-pad, .notice em.for-pad { display: none; }
+.is-pad .keys { display: none; }
+.is-pad .keys.pad-keys { display: flex; flex-wrap: wrap; justify-content: center; gap: 9px 18px; width: max-content; max-width: calc(100% - 2 * var(--pad-x)); }
+@media (max-width: 1040px) { .is-pad .keys.pad-keys { gap: 8px 14px; max-width: min(460px, calc(100% - 32px)); } }
+.pad-toast {
+  position: absolute;
+  top: calc(var(--pad-top) + 6px);
+  left: 50%;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 7px 14px;
+  border-radius: 99px;
+  background: rgba(9, 15, 20, .56);
+  font-size: 11px;
+  letter-spacing: .1em;
+  white-space: nowrap;
+  transform: translateX(-50%);
+  animation: appear .3s ease both;
+}
+.pad-toast i { width: 6px; height: 6px; background: var(--amber); transform: rotate(45deg); }
+@media (max-width: 1040px) { .pad-toast { top: calc(var(--pad-top) + 132px); } }
+@media (max-width: 660px) { .pad-toast { top: calc(var(--pad-top) + 182px); } }
+.pad-hint { align-items: center; gap: 6px; margin-top: 10px; font-size: 11px; letter-spacing: .16em; color: var(--soft); }
+.is-pad .pad-hint { display: flex; }
+.pad-note { margin-top: 14px; font-size: 12px; letter-spacing: .12em; color: var(--amber); }
+.pad-note:not([hidden]) + .primary { margin-top: 16px; }
+
 /* ---------- 触屏 ---------- */
 .touch, .for-touch, .notice em.for-touch { display: none; }
 .is-touch .notice em.for-touch { display: flex; }
@@ -407,6 +436,13 @@ kbd {
 .help dt { display: flex; gap: 4px; }
 .help dd { color: var(--soft); }
 .link { margin-top: 12px; }
+.help dl.for-pad { display: none; }
+.is-pad .help dl.for-keys, .is-pad .help dl.for-touch { display: none; }
+.is-pad .help dl.for-pad { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px clamp(14px, 5vw, 30px); }
+.is-pad .help dt { align-items: center; white-space: nowrap; }
+.is-pad .help dd { text-align: right; }
+.is-pad .notice em:is(.for-keys, .for-touch) { display: none; }
+.is-pad .notice em.for-pad { display: flex; }
 
 .eyebrow { margin-bottom: 14px; font-size: 11px; letter-spacing: .3em; color: var(--soft); }
 .stats { display: flex; margin-top: 28px; }
@@ -517,6 +553,22 @@ kbd {
   .eyebrow { margin-bottom: 6px; }
   .help { margin-top: 6px; padding-top: 10px; }
   .help dl { gap: 7px 30px; }
+}
+
+/* 手柄无法滚动页面：矮屏上让暂停页的键位表一屏放下 */
+@media (max-height: 520px) {
+  .is-pad .pad-hint { margin-top: 6px; }
+  .is-pad .help dl.for-pad { gap: 4px 30px; }
+  .is-pad .help .link { display: none; }
+}
+
+/* 横屏触控接手柄：键位提示让开右上角的导航 */
+@media (orientation: landscape) and (max-width: 1040px) {
+  .is-touch.is-pad .keys.pad-keys { max-width: max(220px, calc(100% - 460px)); }
+}
+/* 小横屏顶部放不下两层提示：连接状态放到两侧拇指区之间 */
+@media (orientation: landscape) and (max-height: 520px) {
+  .is-touch .pad-toast { top: auto; bottom: max(18px, env(safe-area-inset-bottom)); }
 }
 
 /* 车内已有实体表盘，HUD 只保留一行车速和档位，给左后视镜留出视野。 */

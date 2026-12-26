@@ -7,6 +7,7 @@ import { createTerrain, heightAt } from './terrain.js';
 import { createLandmarks } from './landmarks.js';
 import { createVehicle } from './vehicle.js';
 import { createDrive } from './drive.js';
+import { createGamepad } from './gamepad.js';
 import { createUI } from './ui.js';
 
 const SIM_DT = 1 / 60;
@@ -18,6 +19,7 @@ const ENV_INTENSITY = 0.28;
 const CAR_HEIGHT = 2.5, CAR_HALF_LENGTH = 2.35, PIVOT_HEIGHT = CAR_HEIGHT / 2;
 const COCKPIT_FOV = 64, COCKPIT_NEAR = 0.035, COCKPIT_PITCH = THREE.MathUtils.degToRad(-3);
 const CHASE_NEAR = 0.3, FAR = 6000;
+const PAD_LOOK_YAW = 2.4, PAD_LOOK_PITCH = 1.2; // 右摇杆推满的环视角速度（弧度/秒）
 
 const KEYS = {
   KeyW: 'gas', ArrowUp: 'gas',
@@ -53,6 +55,8 @@ const ui = createUI(action, input);
 const held = new Set();
 const drag = { id: null, x: 0, y: 0 };
 const view = { yaw: 0, pitch: 0, zoom: 1, idle: 10, heading: 0, pivotY: 0, lag: 0 };
+const gamepad = createGamepad();
+let pad = { connected: false, type: 'generic' };
 
 function refreshKey(field) {
   input[field] = [...held].some((code) => KEYS[code] === field);
@@ -115,6 +119,18 @@ document.addEventListener('visibilitychange', () => {
   updateUI();
 });
 
+// 环视增量：yaw 减小为向右看，pitch 增大为向上看；鼠标拖动与右摇杆共用夹角限制。
+function lookBy(yaw, pitch) {
+  view.yaw = wrapAngle(view.yaw + yaw);
+  view.pitch += pitch;
+  if (state.cockpit) {
+    view.yaw = clamp(view.yaw, -2.2, 2.2);
+    view.pitch = clamp(view.pitch, -0.5, 0.4);
+  } else {
+    view.pitch = clamp(view.pitch, -0.75, 0.1);
+  }
+}
+
 canvas.addEventListener('pointerdown', (e) => {
   if (drag.id !== null || e.button > 0) return;
   drag.id = e.pointerId;
@@ -125,14 +141,7 @@ canvas.addEventListener('pointerdown', (e) => {
 });
 canvas.addEventListener('pointermove', (e) => {
   if (e.pointerId !== drag.id) return;
-  view.yaw = wrapAngle(view.yaw - (e.clientX - drag.x) * 0.005);
-  view.pitch -= (e.clientY - drag.y) * 0.004;
-  if (state.cockpit) {
-    view.yaw = clamp(view.yaw, -2.2, 2.2);
-    view.pitch = clamp(view.pitch, -0.5, 0.4);
-  } else {
-    view.pitch = clamp(view.pitch, -0.75, 0.1);
-  }
+  lookBy(-(e.clientX - drag.x) * 0.005, -(e.clientY - drag.y) * 0.004);
   drag.x = e.clientX;
   drag.y = e.clientY;
 });
@@ -150,6 +159,35 @@ canvas.addEventListener('wheel', (e) => {
   const pixels = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1);
   view.zoom = clamp(view.zoom * Math.exp(pixels * 0.001), 0.65, 1.9);
 }, { passive: false });
+
+// ---------------------------------------------------------------- 手柄
+// 每个渲染帧调用一次；返回与键盘 / 触屏合成后的驾驶量，不改写 input。
+function readGamepad(dt) {
+  pad = gamepad.poll();
+  if (pad.lost && !state.finished) {
+    state.paused = true;
+    syncSound();
+  }
+  if (Object.values(input).some(Boolean) && !(pad.gas || pad.brake || pad.steer || pad.hand)) gamepad.disengage();
+
+  const hit = pad.pressed; // standard 映射的按键序号
+  if (hit.size) unlockAudio();
+  if (state.finished) {
+    if (hit.has(0)) { gamepad.consumeA(); action('restart'); }
+  } else if (hit.has(9) || (state.paused && hit.has(0))) { // Menu / Options
+    if (hit.has(0)) gamepad.consumeA();
+    action('pause');
+  }
+  if (hit.has(2)) action('reset');   // X / □
+  if (hit.has(3)) action('camera');  // Y / △
+  if (hit.has(8)) action('hud');     // View / Create
+
+  if (pad.lookX || pad.lookY) {
+    lookBy(-pad.lookX * PAD_LOOK_YAW * dt, -pad.lookY * PAD_LOOK_PITCH * dt);
+    view.idle = 0; // 松杆后沿用自动回正
+  }
+  return { ...input, hand: input.hand || pad.hand, throttle: pad.gas, brake: pad.brake, steer: pad.steer };
+}
 
 // ---------------------------------------------------------------- 动作
 function action(name) {
@@ -381,10 +419,10 @@ function followSun() {
 }
 
 // ---------------------------------------------------------------- 循环
-function simulate(dt) {
+function simulate(dt, controls) {
   const running = !state.paused;
   if (running) {
-    drive.step(dt, state.finished ? STOP_INPUT : input);
+    drive.step(dt, state.finished ? STOP_INPUT : controls);
     if (!state.finished) {
       if (Math.abs(drive.speed) > 0.2) state.started = true;
       if (state.started) state.seconds += dt;
@@ -404,8 +442,9 @@ function simulate(dt) {
 
 function step(dt) {
   if (!state.ready || !(dt > 0)) return;
+  const controls = readGamepad(dt);
   const count = Math.max(1, Math.ceil(dt / SIM_DT - 1e-6));
-  for (let i = 0; i < count; i++) simulate(dt / count);
+  for (let i = 0; i < count; i++) simulate(dt / count, controls);
   updateUI();
 }
 
@@ -422,6 +461,8 @@ function updateUI() {
     finished: state.finished,
     hidden: state.hidden,
     heading: carHeading(),
+    gamepad: pad.connected,
+    padType: pad.type,
   });
 }
 

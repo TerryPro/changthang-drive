@@ -60,7 +60,7 @@ try {
   const reset = async (s, frames = 2) => { await page.evaluate((v) => window.game.reset(v), s); await step(frames); };
   const action = (name) => page.evaluate((n) => window.game.action(n), name);
 
-  const state = () => page.evaluate(() => {
+  const state = (target = page) => target.evaluate(() => {
     const { drive, car, camera, input } = window.game;
     car.updateWorldMatrix(true, true);
     camera.updateWorldMatrix(true, false);
@@ -141,6 +141,225 @@ try {
       } finally {
         await releaseAll();
       }
+    }
+
+    // W3C standard 映射
+    const PAD = { A: 0, X: 2, Y: 3, LT: 6, RT: 7, VIEW: 8, MENU: 9, LEFT: 14, RIGHT: 15 };
+    const AXIS = { LX: 0, LY: 1, RX: 2, RY: 3 };
+
+    async function checkGamepad(pad) {
+      const step = (frames = 1) => pad.evaluate(([n, dt]) => { for (let i = 0; i < n; i++) window.game.step(dt); }, [frames, DT]);
+      const set = (controls = {}) => pad.evaluate((c) => window.fakePad.set(c), controls);
+      const action = (name) => pad.evaluate((n) => window.game.action(n), name);
+      const drive = () => pad.evaluate(() => {
+        const { s, speed, steer } = window.game.drive;
+        return { s, speed, steer };
+      });
+      const paused = () => pad.locator('#pause').isVisible();
+      // #restore is touch-only; the HUD state class changes immediately on every device.
+      const hudHidden = () => pad.locator('#ui').evaluate(el => el.classList.contains('is-hidden'));
+      const cockpit = async () => {
+        const now = await state(pad);
+        return dist(now.cam, now.pos) < 5;
+      };
+      // 按住 controls 跑若干帧
+      const run = async (controls, frames) => {
+        await set(controls);
+        await step(frames);
+        return drive();
+      };
+      const press = (index) => ({ buttons: { [index]: 1 } });
+      // 先松再按；返回时仍按着
+      const push = async (index) => {
+        await run({}, 3);
+        await run(press(index), 1);
+      };
+      // 回到已知状态：手柄回中、未暂停、车外、界面可见、停在 testS
+      async function fresh() {
+        await pad.keyboard.up('KeyW');
+        await pad.keyboard.up('KeyD');
+        await run({}, 3);
+        if (await paused()) await action('pause');
+        if (await cockpit()) await action('camera');
+        if (await hudHidden()) await action('hud');
+        await pad.evaluate((s) => window.game.reset(s), testS);
+        await step(3);
+      }
+      const padCheck = (name, fn) => check(`手柄：${name}`, async () => {
+        await fresh();
+        return fn();
+      });
+
+      // 首次连接保持中性几帧
+      await set();
+      await step(5);
+
+      for (const [label, left, right] of [
+        ['左摇杆', { axes: { [AXIS.LX]: -1 } }, { axes: { [AXIS.LX]: 1 } }],
+        ['十字键', press(PAD.LEFT), press(PAD.RIGHT)],
+      ]) {
+        await padCheck(`${label}左右转向（右为正）`, async () => {
+          const turn = async (controls = {}) => {
+            await fresh();
+            await run(press(PAD.RT), 60);
+            const a = await state(pad);
+            const after = await run({ ...controls, buttons: { ...controls.buttons, [PAD.RT]: 1 } }, 45);
+            const b = await state(pad);
+            return {
+              steer: after.steer,
+              lateral: dot(sub(b.pos, a.pos), a.camRight),
+              heading: dot(b.carForward, a.camRight),
+            };
+          };
+          const straight = await turn();
+          for (const [controls, sign] of [[left, -1], [right, 1]]) {
+            const result = await turn(controls);
+            assert(result.steer * sign > 0.2, `drive.steer=${result.steer.toFixed(2)}，期望符号 ${sign}`);
+            assert((result.lateral - straight.lateral) * sign > 0.05, `横向位移方向错误或过小（${sign}）`);
+            assert((result.heading - straight.heading) * sign > 0.01, `车头偏转方向错误或过小（${sign}）`);
+          }
+        });
+      }
+
+      await padCheck('右扳机半/全油门有梯度', async () => {
+        const half = await run({ buttons: { [PAD.RT]: 0.5 } }, 90);
+        await fresh();
+        const full = await run(press(PAD.RT), 90);
+        const note = `半 ${half.speed.toFixed(2)}，全 ${full.speed.toFixed(2)} m/s`;
+        assert(half.speed > 0.5 && full.speed > half.speed * 1.2, note);
+        return note;
+      });
+
+      await padCheck('左扳机模拟量制动，停稳后倒车', async () => {
+        const slow = async (value) => {
+          await fresh();
+          const before = await run(press(PAD.RT), 120);
+          const after = await run({ buttons: { [PAD.LT]: value } }, 20);
+          return before.speed - after.speed;
+        };
+        const coast = await slow(0);
+        const half = await slow(0.5);
+        const full = await slow(1);
+        const note = `降速：滑行 ${coast.toFixed(2)}，半 ${half.toFixed(2)}，全 ${full.toFixed(2)} m/s`;
+        assert(half > coast + 0.3 && full > half + 0.5, note);
+        const reverse = await run(press(PAD.LT), 240);
+        assert(reverse.speed < -0.5, `持续按左扳机没有倒车，speed=${reverse.speed.toFixed(2)}`);
+        return note;
+      });
+
+      await padCheck('摇杆和扳机死区', async () => {
+        const before = await state(pad);
+        const after = await run({
+          axes: { [AXIS.LX]: 0.08, [AXIS.LY]: -0.08, [AXIS.RX]: 0.08, [AXIS.RY]: 0.08 },
+          buttons: { [PAD.LT]: 0.03, [PAD.RT]: 0.03 },
+        }, 120);
+        const now = await state(pad);
+        assert(Math.abs(after.speed) < 0.05, `漂移触发行驶，speed=${after.speed.toFixed(3)}`);
+        assert(Math.abs(after.steer) < 0.01, `漂移触发转向，steer=${after.steer.toFixed(3)}`);
+        assert(dot(before.camForward, now.camForward) > 0.999, '漂移让视角转动');
+      });
+
+      await padCheck('A 手刹', async () => {
+        const slow = async (controls) => {
+          await fresh();
+          const before = await run(press(PAD.RT), 120);
+          const after = await run(controls, 30);
+          return before.speed - after.speed;
+        };
+        const coast = await slow({});
+        const hand = await slow(press(PAD.A));
+        assert(hand > coast + 1, `降速：滑行 ${coast.toFixed(2)}，手刹 ${hand.toFixed(2)} m/s`);
+      });
+
+      await padCheck('右摇杆左右环视', async () => {
+        for (const sign of [1, -1]) {
+          await fresh();
+          const a = await state(pad);
+          await run({ axes: { [AXIS.RX]: sign } }, 60);
+          const b = await state(pad);
+          const turned = dot(b.camForward, a.camRight) * sign;
+          assert(turned > 0.2, `推 ${sign > 0 ? '右' : '左'} 后视线偏转 ${turned.toFixed(2)}`);
+        }
+      });
+
+      await padCheck('Y 切视角，按住只触发一次', async () => {
+        for (const expected of [true, false]) {
+          await push(PAD.Y);
+          for (let i = 0; i < 8; i++) {
+            assert((await cockpit()) === expected, `第 ${i + 1} 帧视角不对，期望${expected ? '车内' : '车外'}`);
+            await step(1);
+          }
+        }
+      });
+
+      await padCheck('Menu 暂停 / 继续', async () => {
+        await run(press(PAD.RT), 60);
+        await push(PAD.MENU);
+        const a = await drive();
+        for (let i = 0; i < 8; i++) {
+          assert(await paused(), `按住第 ${i + 1} 帧时没有保持暂停`);
+          await step(1);
+        }
+        await run({ buttons: { [PAD.RT]: 1 } }, 30);
+        assert(Math.abs((await drive()).s - a.s) < 1e-3, '暂停时仍在移动');
+        await push(PAD.MENU);
+        assert(!(await paused()), '再次按 Menu 没有继续');
+        const b = await drive();
+        const c = await run(press(PAD.RT), 60);
+        assert(c.s > b.s + 0.3, '继续后没有前进');
+      });
+
+      await padCheck('X 回正', async () => {
+        await run(press(PAD.RT), 90);
+        await run({}, 3);
+        const before = await drive();
+        await push(PAD.X);
+        const after = await drive();
+        assert(before.speed > 3, `回正前车速过低：${before.speed.toFixed(2)}`);
+        assert(Math.abs(after.speed) < 0.5 && Math.abs(after.s - before.s) < 2,
+          `speed=${after.speed.toFixed(2)}，s ${before.s.toFixed(1)} → ${after.s.toFixed(1)}`);
+      });
+
+      await padCheck('View 切换界面，按住只触发一次', async () => {
+        for (const expected of [true, false]) {
+          await push(PAD.VIEW);
+          for (let i = 0; i < 4; i++) {
+            assert((await hudHidden()) === expected, `界面应${expected ? '隐藏' : '显示'}`);
+            await step(1);
+          }
+        }
+      });
+
+      await padCheck('行驶中断连不卡键，键盘正常', async () => {
+        const held = { axes: { [AXIS.LX]: 1 }, buttons: { [PAD.RT]: 1 } };
+        const moving = await run(held, 60);
+        assert(moving.speed > 1 && moving.steer > 0.2, '断连前手柄没有驱动车辆');
+        await pad.evaluate(() => window.fakePad.disconnect());
+        await step(3);
+        assert(await paused(), '使用中的手柄断开后没有自动暂停');
+        await action('pause');
+        const a = await drive();
+        await step(60);
+        const b = await drive();
+        assert(b.speed <= a.speed + 0.05, `断连后仍在加速：${a.speed.toFixed(2)} → ${b.speed.toFixed(2)}`);
+        assert(Math.abs(b.steer) < 0.05, `断连后转向卡住：${b.steer.toFixed(2)}`);
+        await pad.evaluate((s) => window.game.reset(s), testS);
+        await step(60);
+        const idle = await drive();
+        assert(Math.abs(idle.speed) < 0.05 && Math.abs(idle.steer) < 0.01, '重置后仍有残留输入');
+        try {
+          await pad.keyboard.down('KeyW');
+          await pad.keyboard.down('KeyD');
+          await step(60);
+          const keys = await drive();
+          assert(keys.speed > 1 && keys.steer > 0.2, `键盘失效：speed=${keys.speed.toFixed(2)}，steer=${keys.steer.toFixed(2)}`);
+        } finally {
+          await pad.keyboard.up('KeyW');
+          await pad.keyboard.up('KeyD');
+        }
+        await step(60);
+        assert(Math.abs((await drive()).steer) < 0.05, '键盘松开后转向未回正');
+      });
     }
 
     await check('前后灯命名且车头朝向与开局镜头一致', () => {
@@ -412,6 +631,56 @@ try {
       await normal.locator('#loader.done').waitFor({ state: 'attached', timeout: 120000 });
       await normal.locator('#loader').waitFor({ state: 'hidden' });
       await normal.close();
+    });
+
+    // 手柄测试用独立页面：模拟只装在这一页，不影响上面的测试；结束即关页。
+    await check('手柄页面启动（模拟 standard 手柄，index=1）', async () => {
+      const padPage = await context.newPage();
+      try {
+        watch(padPage, 'gamepad');
+        await padPage.addInitScript(() => {
+          let pad = null;
+          let stamp = 0;
+          const button = (value) => ({ pressed: value > 0.12, touched: value > 0, value });
+          // 与 Chrome 一样每次返回快照；0、2、3 号位为空
+          Object.defineProperty(navigator, 'getGamepads', {
+            configurable: true,
+            value: () => {
+              const list = [null, pad && { ...pad, axes: [...pad.axes], buttons: pad.buttons.map((b) => ({ ...b })) }, , null];
+              return list;
+            },
+          });
+          const announce = (type, gamepad) => {
+            const event = new Event(type);
+            Object.defineProperty(event, 'gamepad', { value: gamepad });
+            window.dispatchEvent(event);
+          };
+          // 每次给出完整状态，没写到的轴和按键都回中
+          window.fakePad = {
+            set({ axes = {}, buttons = {} } = {}) {
+              const added = !pad;
+              pad = {
+                id: 'Test Controller (STANDARD GAMEPAD)', index: 1, connected: true, mapping: 'standard',
+                timestamp: ++stamp,
+                axes: Array.from({ length: 4 }, (_, i) => axes[i] ?? 0),
+                buttons: Array.from({ length: 17 }, (_, i) => button(buttons[i] ?? 0)),
+              };
+              if (added) announce('gamepadconnected', pad);
+            },
+            disconnect() {
+              const old = pad;
+              pad = null;
+              if (old) announce('gamepaddisconnected', { ...old, connected: false });
+            },
+          };
+        });
+        await padPage.goto(`${url}?test`, { waitUntil: 'load', timeout: 120000 });
+        await padPage.waitForFunction(() => window.game?.step, null, { timeout: 120000 });
+        await padPage.locator('#loader').waitFor({ state: 'hidden' });
+        await checkGamepad(padPage);
+      } finally {
+        await padPage.close();
+      }
     });
   }
 

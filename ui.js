@@ -5,6 +5,11 @@ const MAX_KMH = 140;
 const LIMIT_KMH = 100;
 const ARC_START = 135; // SVG 角度：0° 指向右，顺时针为正
 const ARC_SWEEP = 270;
+const PAD_LABELS = {
+  xbox: { a: 'A', x: 'X', y: 'Y', lt: 'LT', rt: 'RT', menu: 'Menu', view: 'View' },
+  ps: { a: '×', x: '□', y: '△', lt: 'L2', rt: 'R2', menu: 'Options', view: 'Create' },
+};
+const TOAST_MS = 3200;
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const angleOf = (kmh) => ARC_START + (clamp(kmh, 0, MAX_KMH) / MAX_KMH) * ARC_SWEEP;
@@ -73,7 +78,7 @@ export function createUI(action, input) {
     ['altitude', 'btn-camera', 'btn-sound', 'notice', 'notice-text', 'dial', 'needle', 'speed', 'gear',
       'turn', 'turn-text', 'remain', 'track', 'fill', 'car', 'keys', 'restore', 'pause', 'finish',
       'help', 'help-toggle', 'finish-alt', 'finish-time', 'finish-speed', 'loader', 'loader-title',
-      'loader-text', 'reload'].map((id) => [id, $(id)]),
+      'loader-text', 'reload', 'pad-keys', 'pad-toast', 'pad-toast-text', 'pad-note'].map((id) => [id, $(id)]),
   );
   const nodes = [...el.track.querySelectorAll('.node')];
   const hudParts = [...root.querySelectorAll('.hud, .touch, .restore')];
@@ -161,6 +166,64 @@ export function createUI(action, input) {
     root.querySelector('.fs').hidden = true;
   }
 
+  // ---------- 手柄提示 ----------
+  const padKeys = [...root.querySelectorAll('[data-pad]')];
+  let padOn = false;
+  let padType = 'xbox';
+  let toastTimer = 0;
+  let justLost = false; // 断开提示仍在时限内
+  let lostInPause = false;
+  let helpAuto = false;
+
+  // 手柄无法点“帮助”，暂停时直接展开键位表
+  function autoHelp() {
+    helpAuto = padOn && overlay === 'pause';
+    if (helpAuto) setHelp(true);
+  }
+
+  function toast(text) {
+    setText(el['pad-toast-text'], text);
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => {
+      toastTimer = 0;
+      justLost = false;
+      el['pad-toast'].hidden = true;
+    }, TOAST_MS);
+  }
+
+  function syncPad(state) {
+    const on = !!state.gamepad;
+    const type = state.padType === 'ps' ? 'ps' : 'xbox';
+    const changed = on !== padOn;
+    if (on && (changed || type !== padType)) {
+      padType = type;
+      for (const node of padKeys) setText(node, PAD_LABELS[type][node.dataset.pad]);
+    }
+    if (!changed) return;
+    padOn = on;
+    justLost = !on;
+    if (on) lostInPause = false;
+    root.classList.toggle('is-pad', on);
+    toast(on
+      ? `手柄已连接 · 按 ${PAD_LABELS[padType].menu} 查看键位`
+      : `手柄已断开 · 已恢复${root.classList.contains('is-touch') ? '触屏' : '键盘'}操作`);
+    if (on) autoHelp();
+    else if (helpAuto) {
+      helpAuto = false;
+      setHelp(false);
+    }
+  }
+
+  function refreshPadMessages() {
+    if (overlay !== 'pause') lostInPause = false;
+    else if (justLost) lostInPause = true;
+    el['pad-note'].hidden = !lostInPause;
+    if (lostInPause) {
+      setText(el['pad-note'], root.classList.contains('is-touch') ? '手柄已断开 · 轻触即可继续' : '手柄已断开 · 可按 P 继续');
+    }
+    el['pad-toast'].hidden = !toastTimer || overlay !== null;
+  }
+
   // ---------- 每帧刷新 ----------
   let shownKmh = 0;
   let lastSeconds = 0;
@@ -185,6 +248,7 @@ export function createUI(action, input) {
       setText(el['finish-time'], formatTime(seconds));
       setText(el['finish-speed'], seconds > 0 ? Math.round((LENGTH / seconds) * 3.6) : 0);
     }
+    autoHelp();
     // 焦点落在对话框本身，按住中的驾驶键不会误触按钮
     if (next) el[next].focus({ preventScroll: true });
     else document.activeElement?.blur?.();
@@ -193,6 +257,11 @@ export function createUI(action, input) {
   function update(state) {
     // 指针和物理时钟同步，暂停时冻结，重开时归零。
     const dt = clamp(state.seconds - lastSeconds, 0, 0.1);
+    // 手柄重开不经过界面按钮，靠时钟归零识别
+    if (!state.seconds && lastSeconds > 0) {
+      startS = null;
+      driving = false;
+    }
     lastSeconds = state.seconds;
     if (!state.seconds) shownKmh = 0;
 
@@ -200,7 +269,9 @@ export function createUI(action, input) {
     const speed = state.speed || 0;
     const kmh = Math.abs(speed) * 3.6;
 
+    syncPad(state);
     showOverlay(state.finished ? 'finish' : state.paused ? 'pause' : null, state);
+    refreshPadMessages();
     root.classList.toggle('is-hidden', !!state.hidden);
     root.classList.toggle('is-cockpit', !!state.cockpit);
     el.restore.hidden = !state.hidden || overlay !== null;
@@ -250,6 +321,7 @@ export function createUI(action, input) {
     if (startS === null) startS = s;
     if (!driving && (Math.abs(speed) > 1 || Math.abs(s - startS) > 4)) driving = true;
     el.keys.classList.toggle('gone', driving);
+    el['pad-keys'].classList.toggle('gone', driving);
   }
 
   function ready() {

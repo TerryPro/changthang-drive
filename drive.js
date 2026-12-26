@@ -143,12 +143,16 @@ export function createDrive(scene, car, obstacles = []) {
 
   // ---------- simulation ----------
   function physics(dt, input) {
-    const gas = !!input.gas, back = !!input.back, hand = !!input.hand;
-    const want = (input.right ? 1 : 0) - (input.left ? 1 : 0);
+    // gas/back/left/right 是键盘与触屏的开关量；手柄另给模拟量 throttle、brake (0..1) 和 steer (-1..1)。
+    const gas = input.gas ? 1 : clamp(input.throttle || 0, 0, 1);
+    const back = input.back ? 1 : clamp(input.brake || 0, 0, 1);
+    const hand = !!input.hand;
+    const want = clamp((input.right ? 1 : 0) - (input.left ? 1 : 0) + (input.steer || 0), -1, 1);
     let v = drive.speed;
 
     // steering: quick turn-in, quicker self-centre and counter-steer
-    const rate = want === 0 ? 8 : (want * drive.steer < 0 ? 10 : 4.8 - 1.6 * smooth(8, 28, Math.abs(v)));
+    const easing = want === 0 || (want * drive.steer > 0 && Math.abs(want) < Math.abs(drive.steer));
+    const rate = easing ? 8 : (want * drive.steer < 0 ? 10 : 4.8 - 1.6 * smooth(8, 28, Math.abs(v)));
     drive.steer = damp(drive.steer, want, rate, dt);
     if (want === 0 && Math.abs(drive.steer) < 0.004) drive.steer = 0;
 
@@ -160,8 +164,8 @@ export function createDrive(scene, car, obstacles = []) {
     // longitudinal
     let braking = false, target = 0;
     if (gas && back) braking = Math.abs(v) > 0.05;
-    else if (gas) { if (v < -0.4) braking = true; else target = 1; }
-    else if (back) { if (v > 0.4) braking = true; else target = -1; }
+    else if (gas) { if (v < -0.4) braking = true; else target = gas; }
+    else if (back) { if (v > 0.4) braking = true; else target = -back; }
     drive.brake = braking || hand;
     throttle = damp(throttle, target, target === 0 ? 18 : 11, dt);
 
@@ -169,7 +173,7 @@ export function createDrive(scene, car, obstacles = []) {
     if (throttle > 0.001 && !braking) a += throttle * 8.0 * Math.max(0, 1 - Math.pow(Math.max(0, v) / V_MAX, 2.6));
     if (throttle < -0.001 && !braking) a += throttle * 4.6 * Math.max(0, 1 - Math.pow(Math.max(0, -v) / V_REV, 2));
     if (Math.abs(throttle) > 0.2 && !braking) resist *= 0.3;
-    if (braking) resist += 11.5;
+    if (braking) resist += 11.5 * (back || gas); // 倒车中踩油门同样是刹车
     if (hand) { resist += 6.5; a *= 0.3; }
     resist += offAmt * (0.9 + Math.max(0, Math.abs(v) - V_OFF) * 0.55);
 
@@ -300,7 +304,7 @@ export function createDrive(scene, car, obstacles = []) {
     pose();
     drive.wheelSpin = (drive.wheelSpin + drive.speed * dt / 0.42) % (Math.PI * 2);
     const slip = Math.max(Math.abs(vLat), input.hand && Math.abs(drive.speed) > 2 ? 3 : 0);
-    const launch = input.gas && drive.speed >= 0 && drive.speed < 7 ? Math.max(0, throttle) * (1 - drive.speed / 7) : 0;
+    const launch = (input.gas || input.throttle > 0) && drive.speed >= 0 && drive.speed < 7 ? Math.max(0, throttle) * (1 - drive.speed / 7) : 0;
     dust.emit(dt, { x, z, b: basis(h), speed: drive.speed, vLat, slip, off: offAmt, launch });
     dust.update(dt);
     shadow.update(x, z, basis(h));
