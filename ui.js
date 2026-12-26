@@ -8,6 +8,7 @@ const ARC_SWEEP = 270;
 const PAD_LABELS = {
   xbox: { a: 'A', x: 'X', y: 'Y', lt: 'LT', rt: 'RT', menu: 'Menu', view: 'View' },
   ps: { a: '×', x: '□', y: '△', lt: 'L2', rt: 'R2', menu: 'Options', view: 'Create' },
+  shanwan: { a: '×', x: '□', y: '△', lt: 'L1/L2', rt: 'R1/R2', menu: 'Start', view: 'Select' },
 };
 const TOAST_MS = 3200;
 
@@ -193,7 +194,7 @@ export function createUI(action, input) {
 
   function syncPad(state) {
     const on = !!state.gamepad;
-    const type = state.padType === 'ps' ? 'ps' : 'xbox';
+    const type = PAD_LABELS[state.padType] ? state.padType : 'xbox';
     const changed = on !== padOn;
     if (on && (changed || type !== padType)) {
       padType = type;

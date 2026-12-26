@@ -1,8 +1,13 @@
-// 手柄读取：只认 standard 映射。每个渲染帧 poll() 一次，给出本帧的模拟量与新按下的按键，不直接操作游戏。
+// 手柄读取：认 standard 映射，另给一款无映射的 SHANWAN USB 手柄做适配。每个渲染帧 poll() 一次，给出本帧的模拟量与新按下的按键，不直接操作游戏。
 // 连接、换手柄、切回前台时已经按着 / 推着的控件一律忽略，直到松开一次。
 const STICK_DEADZONE = 0.15, LOOK_DEADZONE = 0.18, TRIGGER_DEADZONE = 0.05;
 const STEER_CURVE = 1.6; // >1：摇杆中段更细腻，推满仍是满舵
 const A = 0, LT = 6, RT = 7, UP = 12, DOWN = 13, LEFT = 14, RIGHT = 15;
+
+// SHANWAN USB（2563:0575）原始布局 → standard 序号：下标是 standard 序号，值是原始按键序号。
+// 实体下×=2、右○=1、左□=3、上△=0；L1/R1 是数字键，并入 L2/R2；Start=8、Select=9；
+// 原始 12 是 Guide，不是方向上，不使用。
+const SHANWAN_KEYS = [[2], [1], [3], [0], [], [], [4, 6], [5, 7], [9], [8], [], []];
 
 const axis = (v) => Math.max(-1, Math.min(1, v || 0));
 // 去掉死区后重新映射到 0..1
@@ -14,7 +19,28 @@ export function padTypeOf(id) {
   return 'generic';
 }
 
-const usable = (p) => !!p && p.connected !== false && p.mapping === 'standard' && p.buttons?.length > 0 && p.axes?.length >= 2;
+const isShanwan = (p) => !p.mapping && /PS3\/PC Gamepad|2563.*0575/i.test(p.id);
+
+const usable = (p) => !!p && p.connected !== false && (p.mapping === 'standard' || isShanwan(p))
+  && p.buttons?.length > 0 && p.axes?.length >= 2;
+
+// 十字帽原始值 = 2n/7-1（n=0..7，从上起顺时针）。初始的 0 和松开时的 >1 都是中立，
+// 所以要直接判原始值，不能先夹到 [-1, 1]。返回 [上, 下, 左, 右]。
+function hatDirections(v) {
+  const n = Math.round((v + 1) * 3.5);
+  const on = n >= 0 && n <= 7 && Math.abs(v - (2 * n / 7 - 1)) < 0.1;
+  return [n === 7 || n <= 1, n >= 3 && n <= 5, n >= 5, n >= 1 && n <= 3].map((d) => on && d);
+}
+
+// 整理成 standard 的按键与 [左X, 左Y, 右X, 右Y]
+function shanwanLayout({ buttons, axes }) {
+  const held = (i) => !!(buttons[i]?.pressed || buttons[i]?.value > 0.5);
+  const down = [...SHANWAN_KEYS.map((raw) => raw.some(held)), ...hatDirections(axes[9])];
+  return {
+    buttons: down.map((pressed) => ({ pressed, value: +pressed })),
+    axes: [axes[0], axes[1], axes[2], axes[axes.length >= 6 ? 5 : 3]], // 右 Y 是 Rz
+  };
+}
 
 function listPads() {
   try {
@@ -27,7 +53,7 @@ function listPads() {
 export function createGamepad() {
   let current = null, frame = null;
   let fresh = true, away = false, engaged = false;
-  let blocked = new Set(), previous = new Set(); // 元素为按键序号，或摇杆 'move' / 'look'
+  let blocked = new Set(), previous = new Set(); // 元素为按键序号，或摇杆 'move' / 'drive' / 'look'
 
   window.addEventListener('blur', () => { away = true; fresh = true; });
   window.addEventListener('focus', () => { away = false; });
@@ -40,7 +66,7 @@ export function createGamepad() {
     if (!pad) {
       lost = engaged; // 正在用的手柄没了
       pad = pads[0];
-      current = pad ? { index: pad.index, id: pad.id, type: padTypeOf(pad.id) } : null;
+      current = pad ? { index: pad.index, id: pad.id, type: isShanwan(pad) ? 'shanwan' : padTypeOf(pad.id) } : null;
       engaged = false;
       fresh = true;
     }
@@ -53,14 +79,18 @@ export function createGamepad() {
       return frame;
     }
 
-    const values = Array.from(pad.buttons, (b) => b?.value || (b?.pressed ? 1 : 0));
-    const lx = axis(pad.axes[0]), rx = axis(pad.axes[2]), ry = axis(pad.axes[3]);
+    const shanwan = current.type === 'shanwan';
+    const { buttons, axes } = shanwan ? shanwanLayout(pad) : pad;
+    const values = Array.from(buttons, (b) => b?.value || (b?.pressed ? 1 : 0));
+    const lx = axis(axes[0]), rx = axis(axes[2]), ry = axis(axes[3]);
+    const ly = shanwan ? axis(axes[1]) : 0; // 仅 SHANWAN：左摇杆前推油门、后拉制动
     const push = Math.hypot(rx, ry);
     const active = new Set();
     values.forEach((v, i) => {
-      if (i === LT || i === RT ? v > TRIGGER_DEADZONE : pad.buttons[i]?.pressed || v > 0.5) active.add(i);
+      if (i === LT || i === RT ? v > TRIGGER_DEADZONE : buttons[i]?.pressed || v > 0.5) active.add(i);
     });
     if (Math.abs(lx) > STICK_DEADZONE) active.add('move');
+    if (Math.abs(ly) > STICK_DEADZONE) active.add('drive');
     if (push > LOOK_DEADZONE) active.add('look');
 
     if (fresh) {
@@ -80,8 +110,9 @@ export function createGamepad() {
     const trigger = (i) => (live(i) ? past(values[i], TRIGGER_DEADZONE) : 0);
     const dpad = (live(RIGHT) ? 1 : 0) - (live(LEFT) ? 1 : 0);
     frame.steer = dpad || (live('move') ? Math.sign(lx) * past(Math.abs(lx), STICK_DEADZONE) ** STEER_CURVE : 0);
-    frame.gas = live(UP) ? 1 : trigger(RT);
-    frame.brake = live(DOWN) ? 1 : trigger(LT);
+    const stickY = live('drive') ? Math.sign(ly) * past(Math.abs(ly), STICK_DEADZONE) : 0; // 负值是前推
+    frame.gas = live(UP) ? 1 : Math.max(trigger(RT), -stickY);
+    frame.brake = live(DOWN) ? 1 : Math.max(trigger(LT), stickY);
     frame.hand = live(A);
     if (live('look')) {
       const k = past(push, LOOK_DEADZONE) / push; // 径向死区

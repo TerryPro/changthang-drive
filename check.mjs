@@ -1,6 +1,7 @@
 // 验收脚本：npm test（完整） / npm test -- quick（只截开局）
 import { chromium } from 'playwright';
 import { existsSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
@@ -175,10 +176,10 @@ try {
         await run(press(index), 1);
       };
       // 回到已知状态：手柄回中、未暂停、车外、界面可见、停在 testS
-      async function fresh() {
+      async function fresh(neutral = {}) {
         await pad.keyboard.up('KeyW');
         await pad.keyboard.up('KeyD');
-        await run({}, 3);
+        await run(neutral, 3);
         if (await paused()) await action('pause');
         if (await cockpit()) await action('camera');
         if (await hudHidden()) await action('hud');
@@ -359,6 +360,74 @@ try {
         }
         await step(60);
         assert(Math.abs((await drive()).steer) < 0.05, '键盘松开后转向未回正');
+      });
+
+      // SHANWAN USB：mapping 为空、13 键 10 轴。以下都是模拟数据，不代表真机实测。
+      const raw = (controls = {}) => ({ ...controls, raw: true });
+      const tap = (index) => raw({ buttons: { [index]: 1 } });
+      const rawPush = async (index) => {
+        await run(raw(), 3);
+        await run(tap(index), 1);
+      };
+      const rawCheck = (name, fn) => check(`手柄：SHANWAN ${name}`, async () => {
+        await fresh(raw());
+        return fn();
+      });
+
+      await rawCheck('中立帽子不漂移，提示键位正确', async () => {
+        const before = await state(pad);
+        for (const hat of [0, 9 / 7, 23 / 7]) await run(raw({ axes: { 9: hat } }), 60);
+        const after = await drive();
+        const now = await state(pad);
+        assert(Math.abs(after.speed) < 0.05 && Math.abs(after.steer) < 0.01, `中立时在动：${JSON.stringify(after)}`);
+        assert(dot(before.camForward, now.camForward) > 0.999 && !(await paused()), '中立时视角或暂停状态变化');
+        const labels = (await pad.locator('#pad-keys kbd[data-pad]').allTextContents()).join(' ');
+        assert(labels === 'R1/R2 L1/L2 × △ □ Start', `提示为 ${labels}`);
+      });
+
+      for (const [label, gas, brake] of [
+        ['左摇杆', { axes: { 1: -1 } }, { axes: { 1: 1 } }],
+        ['R1 / L1', { buttons: { 5: 1 } }, { buttons: { 4: 1 } }],
+        ['R2 / L2', { buttons: { 7: 1 } }, { buttons: { 6: 1 } }],
+      ]) {
+        await rawCheck(`${label} 加速、制动并倒车`, async () => {
+          const forward = await run(raw(gas), 120);
+          assert(forward.speed > 3, `没有加速：${forward.speed.toFixed(2)}`);
+          const reverse = await run(raw(brake), 300);
+          assert(reverse.speed < -0.5, `没有制动后倒车：${reverse.speed.toFixed(2)}`);
+        });
+      }
+
+      await rawCheck('△ 视角、Select 界面只触发一次，□ 回正', async () => {
+        for (const [index, read] of [[0, cockpit], [9, hudHidden]]) {
+          for (const expected of [true, false]) {
+            await rawPush(index);
+            for (let i = 0; i < 4; i++) {
+              assert((await read()) === expected, `按键 ${index} 状态应为 ${expected}`);
+              await step(1);
+            }
+          }
+        }
+        await run(raw({ axes: { 1: -1 } }), 90);
+        await rawPush(3);
+        assert(Math.abs((await drive()).speed) < 0.5, '□ 没有回正');
+      });
+
+      await rawCheck('Start 暂停、× 继续，行驶中断连即暂停', async () => {
+        await rawPush(8);
+        assert(await paused(), 'Start 没有暂停');
+        await rawPush(2);
+        assert(!(await paused()), '× 没有继续');
+        const moving = await run(raw({ axes: { 1: -1 } }), 60);
+        assert(moving.speed > 1, '断连前没有行驶');
+        await pad.evaluate(() => window.fakePad.disconnect());
+        await step(3);
+        assert(await paused(), '使用中的手柄断开后没有自动暂停');
+        await action('pause');
+        const a = await drive();
+        await step(60);
+        const b = await drive();
+        assert(b.speed <= a.speed + 0.05, `断连后仍在加速：${a.speed.toFixed(2)} → ${b.speed.toFixed(2)}`);
       });
     }
 
@@ -633,8 +702,88 @@ try {
       await normal.close();
     });
 
+    await check('SHANWAN 原始读数（模拟空 mapping、13 键 10 轴）', async () => {
+      const source = await readFile(path.join(root, 'gamepad.js'), 'utf8');
+      const unit = await context.newPage();
+      try {
+        watch(unit, 'shanwan');
+        const problems = await unit.evaluate(async (moduleUrl) => {
+          const { createGamepad } = await import(moduleUrl);
+          let pad = null;
+          Object.defineProperty(navigator, 'getGamepads', { configurable: true, value: () => [pad] });
+          const problems = [];
+          const expect = (label, actual, wanted) => {
+            const [a, w] = [JSON.stringify(actual), JSON.stringify(wanted)];
+            if (a !== w) problems.push(`${label} 得到 ${a}，应为 ${w}`);
+          };
+          let reader = createGamepad();
+          const read = ({ axes = {}, buttons = [], count = 10, size = 13, mapping = '',
+            id = 'PS3/PC Gamepad (Vendor: 2563 Product: 0575)' } = {}) => {
+            pad = {
+              id, mapping, index: 0, connected: true,
+              axes: Array.from({ length: count }, (_, i) => axes[i] ?? 0),
+              buttons: Array.from({ length: size }, (_, i) => ({ pressed: buttons.includes(i), value: +buttons.includes(i) })),
+            };
+            return reader.poll();
+          };
+          const drive = (controls) => { const f = read(controls); return [f.gas, f.brake, f.steer]; };
+          const hat = (n) => ({ axes: { 9: 2 * n / 7 - 1 } });
+
+          expect('型号类型', read().type, 'shanwan');
+          for (const [name, v] of [['初始 0', 0], ['n=8', 9 / 7], ['n=15', 23 / 7]]) {
+            expect(`帽子中立 ${name}`, drive({ axes: { 9: v } }), [0, 0, 0]);
+          }
+          [[1, 0, 0], [1, 0, 1], [0, 0, 1], [0, 1, 1], [0, 1, 0], [0, 1, -1], [0, 0, -1], [1, 0, -1]]
+            .forEach((wanted, n) => expect(`帽子方向 ${n}`, drive(hat(n)), wanted));
+
+          let f = read({ axes: { 2: 1, 5: -1 } });
+          expect('右摇杆用轴 2 / 5', [f.lookX > 0.5, f.lookY < -0.5], [true, true]);
+          f = read({ axes: { 3: 1, 4: 1 } });
+          expect('10 轴时忽略轴 3 / 4', [f.lookX, f.lookY], [0, 0]);
+          expect('短数组右 Y 回落轴 3', read({ count: 4, axes: { 3: 1 } }).lookY > 0.9, true);
+
+          expect('左摇杆前推', drive({ axes: { 1: -1 } }), [1, 0, 0]);
+          expect('左摇杆后拉', drive({ axes: { 1: 1 } }), [0, 1, 0]);
+          expect('左摇杆死区', drive({ axes: { 0: 0.1, 1: -0.1 } }), [0, 0, 0]);
+          const half = read({ axes: { 1: -0.6 } }).gas;
+          expect('左摇杆半推是模拟量', half > 0.3 && half < 0.7, true);
+          for (const i of [5, 7]) expect(`肩键 ${i} 加速`, drive({ buttons: [i] }), [1, 0, 0]);
+          for (const i of [4, 6]) expect(`肩键 ${i} 制动`, drive({ buttons: [i] }), [0, 1, 0]);
+
+          for (const [index, standard] of [[2, 0], [1, 1], [3, 2], [0, 3], [8, 9], [9, 8]]) {
+            read();
+            expect(`原始键 ${index} 边沿`, [...read({ buttons: [index] }).pressed], [standard]);
+            expect(`原始键 ${index} 按住不重复`, [...read({ buttons: [index] }).pressed], []);
+          }
+          read();
+          f = read({ buttons: [12] });
+          expect('Guide 不当方向上', [f.gas, [...f.pressed]], [0, []]);
+
+          reader = createGamepad();
+          const held = { axes: { 1: -1, 9: -1 }, buttons: [2, 5] };
+          read(held);
+          f = read(held);
+          expect('连接时已按住的控件忽略', [f.gas, f.hand, [...f.pressed]], [0, false, []]);
+          read();
+          expect('松开后生效', drive({ axes: { 1: -1 } }), [1, 0, 0]);
+
+          reader = createGamepad();
+          expect('其他无映射手柄仍忽略', read({ id: 'Unknown Pad' }).connected, false);
+          const standard = { mapping: 'standard', size: 17, count: 4 };
+          reader = createGamepad();
+          expect('同名 standard 手柄类型', read(standard).type, 'ps');
+          expect('standard 键 12 仍是上', drive({ ...standard, buttons: [12] }), [1, 0, 0]);
+          expect('standard 左摇杆 Y 不驱动', drive({ ...standard, axes: { 1: -1 } }), [0, 0, 0]);
+          return problems;
+        }, `data:text/javascript;charset=utf-8,${encodeURIComponent(source)}`);
+        assert(!problems.length, problems.join('；'));
+      } finally {
+        await unit.close();
+      }
+    });
+
     // 手柄测试用独立页面：模拟只装在这一页，不影响上面的测试；结束即关页。
-    await check('手柄页面启动（模拟 standard 手柄，index=1）', async () => {
+    await check('手柄页面启动（模拟 standard 与 SHANWAN 手柄，index=1）', async () => {
       const padPage = await context.newPage();
       try {
         watch(padPage, 'gamepad');
@@ -657,13 +806,14 @@ try {
           };
           // 每次给出完整状态，没写到的轴和按键都回中
           window.fakePad = {
-            set({ axes = {}, buttons = {} } = {}) {
+            set({ axes = {}, buttons = {}, raw = false } = {}) {
               const added = !pad;
               pad = {
-                id: 'Test Controller (STANDARD GAMEPAD)', index: 1, connected: true, mapping: 'standard',
+                id: raw ? 'PS3/PC Gamepad (Vendor: 2563 Product: 0575)' : 'Test Controller (STANDARD GAMEPAD)',
+                index: 1, connected: true, mapping: raw ? '' : 'standard',
                 timestamp: ++stamp,
-                axes: Array.from({ length: 4 }, (_, i) => axes[i] ?? 0),
-                buttons: Array.from({ length: 17 }, (_, i) => button(buttons[i] ?? 0)),
+                axes: Array.from({ length: raw ? 10 : 4 }, (_, i) => axes[i] ?? 0),
+                buttons: Array.from({ length: raw ? 13 : 17 }, (_, i) => button(buttons[i] ?? 0)),
               };
               if (added) announce('gamepadconnected', pad);
             },
