@@ -160,7 +160,7 @@ export function createDrive(scene, car, obstacles = []) {
     const w = isPass ? null : landscape(s);
     const loose = w ? w[2] + w[6] : 0;
     const mud = w ? w[5] : 0, snow = w ? w[7] : 0;
-    const traction = 1 - 0.08 * loose - 0.19 * mud - 0.15 * snow;
+    const traction = drive.grip * (1 - 0.08 * loose - 0.19 * mud - 0.15 * snow);
     const offDist = Math.abs(x - roadX(s)) / Math.hypot(1, roadSlope(s));
     offAmt = damp(offAmt, smooth(ROAD_HALF - 0.8, ROAD_HALF + 0.9, offDist), 9, dt);
     drive.offroad = offDist > ROAD_HALF - 0.25;
@@ -174,7 +174,7 @@ export function createDrive(scene, car, obstacles = []) {
     throttle = damp(throttle, target, target === 0 ? 18 : 11, dt);
 
     let a = 0, resist = 0.6 + 0.0011 * v * v;
-    if (throttle > 0.001 && !braking) a += throttle * 8.0 * Math.max(0, 1 - Math.pow(Math.max(0, v) / V_MAX, 2.6));
+    if (throttle > 0.001 && !braking) a += throttle * (car.userData.acceleration ?? 8.0) * Math.max(0, 1 - Math.pow(Math.max(0, v) / V_MAX, 2.6));
     if (throttle < -0.001 && !braking) a += throttle * 4.6 * Math.max(0, 1 - Math.pow(Math.max(0, -v) / V_REV, 2));
     if (Math.abs(throttle) > 0.2 && !braking) resist *= 0.3;
     if (braking) resist += 11.5 * (back || gas) * traction; // 倒车中踩油门同样是刹车
@@ -198,9 +198,10 @@ export function createDrive(scene, car, obstacles = []) {
     // yaw: bicycle model limited by lateral grip
     const av = Math.abs(v);
     const aLat = lerp(9.2 * traction, 6.5, offAmt);
-    const maxAngle = Math.min(0.56, Math.atan(WHEELBASE * aLat / Math.max(1, v * v)));
+    const axle = car.userData.wheelbase ?? WHEELBASE;
+    const maxAngle = Math.min(0.56, Math.atan(axle * aLat / Math.max(1, v * v)));
     drive.wheelAngle = drive.steer * lerp(maxAngle, 0.5, hand ? 0.35 : 0);
-    let yawTarget = v / WHEELBASE * Math.tan(drive.steer * maxAngle);
+    let yawTarget = v / axle * Math.tan(drive.steer * maxAngle);
     if (hand && av > 5) yawTarget *= 1.55;
 
     // gentle road-following help: heading only (never pulls to the centre line),
@@ -216,7 +217,7 @@ export function createDrive(scene, car, obstacles = []) {
     h = wrap(h + yawRate * dt);
 
     // lateral slip: inertia pushes outward, tyres recover it
-    const grip = hand ? 2.1 : lerp(isPass ? 11.5 : 9.5 * traction, 5.5, offAmt);
+    const grip = hand ? 2.1 : lerp((isPass ? 11.5 : 9.5) * traction, 5.5, offAmt);
     vLat -= yawRate * v * dt * (hand ? 0.75 : 0.42);
     vLat *= Math.exp(-grip * dt);
     vLat = clamp(vLat, -7, 7);
@@ -239,7 +240,7 @@ export function createDrive(scene, car, obstacles = []) {
 
     // body springs
     const accel = clamp((drive.speed - prev) / dt, -14, 9);
-    const rough = smooth(0.5, 14, Math.abs(drive.speed)) * ((isPass ? 0.025 : 0.12 + loose * 0.31 - w[4] * 0.09) + offAmt);
+    const rough = (car.userData.suspension ?? 1) * smooth(0.5, 14, Math.abs(drive.speed)) * ((isPass ? 0.025 : 0.12 + loose * 0.31 - w[4] * 0.09) + offAmt);
     const pos = x * 0.9 - z * 1.7;
     const bumpA = Math.sin(pos * 2.3) * 0.6 + Math.sin(pos * 5.1 + 1.7) * 0.4;
     const bumpB = Math.sin(pos * 1.7 + x * 3.1) * 0.7 + Math.sin(pos * 4.3) * 0.3;
@@ -263,11 +264,11 @@ export function createDrive(scene, car, obstacles = []) {
   function pose() {
     const b = basis(h);
     const at = (r, f) => ground(x + b.rx * r + b.fx * f, z + b.rz * r + b.fz * f);
-    const t = TRACK / 2, w = WHEELBASE / 2;
+    const t = (car.userData.track ?? TRACK) / 2, w = (car.userData.wheelbase ?? WHEELBASE) / 2;
     const fl = at(-t, w), fr = at(t, w), rl = at(-t, -w), rr = at(t, -w);
     const mean = (fl + fr + rl + rr) / 4;
-    const slopeF = (fl + fr - rl - rr) / (2 * WHEELBASE);
-    const slopeR = (fr + rr - fl - rl) / (2 * TRACK);
+    const slopeF = (fl + fr - rl - rr) / (4 * w);
+    const slopeR = (fr + rr - fl - rl) / (4 * t);
     // a rigid plane cannot touch a twisted patch with all four tyres: split the error
     const twist = Math.abs(fl - fr - rl + rr) / 4;
     const groundPitch = Math.atan(slopeF);
@@ -310,7 +311,7 @@ export function createDrive(scene, car, obstacles = []) {
     drive.wheelSpin = (drive.wheelSpin + drive.speed * dt / 0.42) % (Math.PI * 2);
     const slip = Math.max(Math.abs(vLat), input.hand && Math.abs(drive.speed) > 2 ? 3 : 0);
     const launch = (input.gas || input.throttle > 0) && drive.speed >= 0 && drive.speed < 7 ? Math.max(0, throttle) * (1 - drive.speed / 7) : 0;
-    dust.emit(dt, { x, z, b: basis(h), speed: drive.speed, vLat, slip, off: offAmt, launch });
+    dust.emit(dt, { precipitation: drive.precipitation, x, z, b: basis(h), speed: drive.speed, vLat, slip, off: offAmt, launch });
     dust.update(dt);
     shadow.update(x, z, basis(h));
     audio.update(dt, { speed: drive.speed, throttle: Math.abs(throttle), off: offAmt, slip, launch });
@@ -382,6 +383,7 @@ export function createDrive(scene, car, obstacles = []) {
   }
 
   const drive = {
+    grip: 1, precipitation: '',
     speed: 0, steer: 0, brake: false, s: 0, offroad: false,
     // extras for the main program's wheel models (radians)
     wheelAngle: 0,   // front wheels, positive = right -> wheel.rotation.y = -wheelAngle
@@ -582,9 +584,9 @@ function createDust(scene) {
     emit(dt, e) {
       const av = Math.abs(e.speed);
       const w = isPass ? null : landscape(-e.z);
-      mat.uniforms.snow.value = isPass ? 1 : w[7];
+      mat.uniforms.snow.value = e.precipitation ? 1 : isPass ? smooth(14100,16600,-e.z) : w[7];
       const strength = clamp(smooth(1.5, 24, av) * (0.75 + e.off * 0.8) + smooth(1, 4, e.slip) * 0.7 + e.launch * 0.8, 0, 1.6)
-        * (isPass ? e.off : 1 - 0.9 * w[5] - 0.52 * w[1] - 0.35 * w[7]);
+        * (e.precipitation ? (e.precipitation === 'rain' ? 0.16 : 0.57) : isPass ? e.off : 1 - 0.9 * w[5] - 0.52 * w[1] - 0.35 * w[7]);
       if (strength < 0.02) return;
       acc += dt * strength * 190;
       gritAcc += dt * strength * (30 + e.off * 80);

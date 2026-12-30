@@ -124,14 +124,29 @@ const passX = makeSpline([
   [1850, 60], [1890, 71], [1945, 55], [2010, 18],
   [2145, -42], [2190, -55], [2240, -41], [2290, -12],
   [2380, 42], [2420, 53], [2465, 44], [2560, 28],
-  [2720, -38], [2880, -24], [3030, 4], [3200, 0], [3480, -48],
-  [3780, 24], [4250, 0],
+  [2720, -38], [3010, 4], [3490, 96], [3950, -34], [4430, -10], [4750, 61],
+  [5100, 29], [5360, -52], [5740, 34], [6010, 2], [6320, -74], [6670, 18], [7050, 58],
+  [7330, -31], [7490, -11], [7670, 69], [7880, 27], [8090, -68], [8310, -9],
+  [8460, 56], [8620, 30], [8790, -54], [8980, 9], [9160, 78], [9510, 20],
+  [10010, -98], [10570, 72], [10930, 32], [11450, -86], [11830, -4],
+  [12260, 103], [12640, 8], [12910, -37], [13260, 47], [13620, -10], [13960, -82],
+  [14220, 11], [14410, 74], [14660, -22], [14810, -64], [15090, 54], [15280, 21],
+  [15450, -61], [15660, -9], [15830, 64], [16050, -18], [16240, -48], [16520, 76],
+  [16750, 7], [16910, -49], [17130, 30], [17310, 68], [17510, -6], [17700, -74],
+  [17930, 6], [18090, 44], [18320, -49], [18470, -31], [18700, 55], [19020, 4],
+  [19400, 0], [19800, -45], [20100, 12], [20800, 40],
 ], 0, 0);
 const passY = makeSpline([
-  [-600, 70], [-200, 91], [0, 86], [155, 83], [430, 95], [650, 112],
-  [860, 114], [1150, 135], [1350, 141], [1530, 137], [1760, 151],
-  [2000, 171], [2200, 177], [2430, 194], [2630, 210], [2880, 218],
-  [3040, 228], [3200, 231], [3410, 225], [3700, 240], [3980, 266], [4250, 248],
+  [-600, 70], [-200, 91], [-85, 86], [0, 86], [155, 83], [430, 95], [650, 99],
+  [860, 93], [1100, 100], [1350, 88], [1560, 93], [1880, 82], [2160, 87], [2430, 76],
+  [2940, 61], [3500, 58], [4100, 32], [4650, 25], [5050, 7], [5530, 5], [5810, 8],
+  [6200, 4], [6510, 6], [6870, 5], [7140, 14], [7500, 33], [7860, 44],
+  [8290, 27], [8490, 29], [9010, 50], [9380, 56], [9680, 69], [10050, 59],
+  [10440, 77], [10860, 74], [11450, 87], [11800, 77], [12150, 81], [12630, 68],
+  [13220, 90], [13680, 84], [14120, 106], [14740, 119], [15110, 139], [15450, 134],
+  [15840, 154], [16290, 165], [16600, 156], [17120, 182], [17500, 192],
+  [17830, 186], [18250, 207], [18580, 216], [18950, 230], [19100, 231],
+  [19300, 231], [19500, 231], [19800, 222], [20700, 255],
 ], 0, 0);
 
 // 逐米累加三维中心线弧长，供里程、进度和均速共用。
@@ -146,14 +161,27 @@ function distanceAlong(length, x, y) {
   };
 }
 
-const passLength = 3200;
-// 取弧长达到 20 km 时的纵向坐标。导航、碰撞边界、经幡门共享这个终点。
-const lakeDistance = distanceAlong(20000, xAhead, yAhead);
-let lakeLength = 20000;
-while (lakeDistance(lakeLength) > 20000) lakeLength--;
-lakeLength += (20000 - lakeDistance(lakeLength)) / (lakeDistance(lakeLength + 1) - lakeDistance(lakeLength));
+function twentyKm(x, y) {
+  const target = 20000;
+  const distanceAt = distanceAlong(target, x, y);
+  let length = target;
+  while (distanceAt(length) > target) length--;
+  length += (target - distanceAt(length)) / (distanceAt(length + 1) - distanceAt(length));
+  return { length, distanceAt };
+}
 
-export const stages = [
+export const passStages = [
+  { s: 0, name: '风蚀戈壁', surface: '铺装连弯' },
+  { s: 2550, name: '金色荒原', surface: '长下坡' },
+  { s: 4800, name: '沱沱河谷', surface: '临河路堤' },
+  { s: 7200, name: '红砂岩峡', surface: '岩壁急弯' },
+  { s: 9500, name: '冻土丘原', surface: '起伏路面' },
+  { s: 11800, name: '温泉草甸', surface: '缓弯长坡' },
+  { s: 14100, name: '冰碛石谷', surface: '碎石路肩' },
+  { s: 16600, name: '唐古拉雪岭', surface: '积雪爬坡' },
+];
+
+const lakeStages = [
   { s: 0, name: '风马湖岸', surface: '砂石路' },
   { s: 2530, name: '牧草河谷', surface: '双车辙' },
   { s: 4900, name: '赤岩峡', surface: '碎石搓板路' },
@@ -163,6 +191,9 @@ export const stages = [
   { s: 14000, name: '黑石岭', surface: '碎石连弯' },
   { s: 16500, name: '暮雪天路', surface: '薄雪长坡' },
 ];
+
+export const isPass = new URLSearchParams(globalThis.location?.search).get('route') === 'tanggula';
+export const stages = isPass ? passStages : lakeStages;
 
 export function stageAt(s) {
   let i = stages.length - 1;
@@ -184,21 +215,17 @@ export function landscape(s) {
 export const routes = [
   {
     id: 'lake', title: '羌塘无人区', subtitle: 'CHANGTHANG · TIBET', goal: '北岸垭口',
-    description: '八段风光 · 湖岸至雪岭', length: lakeLength, baseAltitude: 4718,
-    distanceAt: lakeDistance,
+    description: '八段风光 · 湖岸至雪岭', baseAltitude: 4718, ...twentyKm(xAhead, yAhead),
     roadX: (s) => s < 0 ? xBack(s) : xAhead(s),
     roadY: (s) => s < 0 ? yBack(s) : yAhead(s),
   },
   {
     id: 'tanggula', title: '青藏公路', subtitle: 'G109 · TANGGULA', goal: '唐古拉山口',
-    description: '雪岭柏油路 · 连弯爬坡', length: passLength, baseAltitude: 5000,
-    distanceAt: distanceAlong(passLength, passX, passY),
+    description: '八段公路 · 河谷至山口', baseAltitude: 5000, ...twentyKm(passX, passY),
     roadX: passX, roadY: passY,
   },
 ];
 
 // 每次载入仅构建一个世界，离线 HTML 和网页版都可用查询参数直接选线。
-const routeId = new URLSearchParams(globalThis.location?.search).get('route');
-export const route = routes.find((r) => r.id === routeId) ?? routes[0];
-export const isPass = route.id === 'tanggula';
+export const route = routes[isPass ? 1 : 0];
 export const { length: LENGTH, roadX, roadY } = route;

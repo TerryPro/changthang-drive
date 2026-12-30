@@ -187,30 +187,39 @@ function rightLand(s, q, x, z, ry) {
 
 // 唐古拉北坡：开阔谷地 → 两侧山嘴交替逼近 → 高位盆地 → 山口。
 // 远山使用世界坐标噪声，避免山脊随每个公路弯道一同扭动。
-function passLand(s, d, p, x, z, ry) {
+function passLand(s, d, p, x, z, ry, w) {
   const q = Math.abs(d);
   const edge = Math.abs(p);
   const left = d < 0;
-  const spur = left
-    ? gauss(s - 315, 175) + gauss(s - 1140, 235) + gauss(s - 2010, 250) + gauss(s - 2530, 185)
-    : gauss(s - 700, 230) + gauss(s - 1590, 210) + gauss(s - 2240, 190);
-  const cut = smooth(0.14, 0.92, spur);
-  const drift = fbm(x / 11, z / 11, 3);
-  let y = ry - smooth(3.8, 6.6, edge) * 0.55 + smooth(4, 11, edge) * drift * 0.75;
+  const [desert, steppe, river, canyon, frost, pasture, moraine, alpine] = w;
+  const drift = noise(x / 8, z / 8);
+  let y = ry - smooth(3.8, 6.6, edge) * 0.55 + smooth(4, 11, edge) * drift * 0.55;
   if (q < 7) return y;
-  const ridge = ridged(x / 88, z / 88, 4);
-  const valley = smooth(9, 110, q) * (left ? 10 : 21);
-  y -= valley * (1 - cut);
-  y += smooth(7, 48, q) * (fbm(x / 42, z / 42, 3) * 4 + ridge * 4);
-  y += cut * (smooth(7, 23, edge + drift * 3) * 8 + smooth(14, 95, q) * (12 + 31 * ridge));
-  y += gauss(s - 3210, 160) * smooth(22, 132, q) * (18 + 24 * ridge);
+  const ridge = ridged(x / 88, z / 88, 3);
+  const fold = fbm(x / 82, z / 78, 3);
+  const spur = smooth(-0.48, 0.6, Math.sin(s / 119) * (left ? 1 : -1) + fold);
+  const slope = smooth(7, 64, q);
+  const rise = smooth(8, 37, edge + drift * 3);
+  const hills = 5 * ridge + fold * 9;
+  y += desert * (rise * spur * (7 + 15 * ridge) + slope * (hills - 7));
+  y += (steppe + pasture) * slope * (hills + 6 * Math.sin(s / 150 + x / 67) - 4);
+  // 多汊河道和砾石洲，水面与羌塘线共用零高程。
+  if (river) {
+    const channel = (left ? 0 : 1) * smooth(8, 35, q + 9 * Math.sin(s / 82) + 5 * fold);
+    const bars = 1.6 * Math.sin(q / 16 + 2 * Math.sin(s / 130)) + 3 * fold;
+    y = lerp(y, lerp(y + slope * (hills - 2), -1.7 + bars, channel), river);
+  }
+  if (canyon) {
+    const cliff = rise * (0.19 + 0.81 * spur) * (21 + 48 * ridge);
+    y += canyon * (slope * hills + cliff + 1.2 * Math.sin(cliff * 0.72));
+  }
+  y += frost * slope * (8 * ridge + 13 * fold + 3 * Math.sin(q / 11 + s / 55));
+  y += (moraine + alpine) * (rise * spur * (12 + 31 * ridge) + slope * (hills - (left ? 6 : 14)));
   if (q > 80) {
     const mass = ridged(x / 510 + 7, z / 510, 4);
-    const range = 38 + mass * 68 + fbm(x / 410, z / 410, 4) * 63;
-    y += smooth(80, 470, q) * range + smooth(420, 1050, q) * (mass * 74 + 38);
+    const range = 40 + mass * 72 + fbm(x / 410, z / 410, 3) * 63;
+    y += smooth(80, 470, q) * range * (1 - 0.62 * (steppe + river + pasture));
   }
-  // 越过终点的远坡与全景山脚衔接。
-  if (s > 3320) y += smooth(3320, 3850, s) * smooth(7, 95, q) * 36 * fbm(x / 210, z / 220, 4);
   return y;
 }
 
@@ -273,9 +282,9 @@ function rawHeight(s, d, cosT, rx, ry, w) {
   const a = Math.abs(p);
 
   if (isPass) {
-    const crown = ry + 0.062 - 0.016 * a + 0.003 * noise(x / 2, z / 2);
+    const crown = ry + 0.062 - 0.016 * a + 0.003 * noise(x / 2, z / 2) + w[4] * (0.045 * Math.sin(s * 0.48) + 0.08 * Math.sin(s / 7));
     if (a < 3.8) return crown;
-    return lerp(crown, passLand(s, d, p, x, z, ry), smooth(3.8, 5.3, a));
+    return lerp(crown, passLand(s, d, p, x, z, ry, w), smooth(3.8, 5.3, a));
   }
 
   let road = 0;
@@ -342,7 +351,7 @@ function stitch(strip, col, ratio) {
 function buildGrids() {
   if (strips) return strips;
   const fine = makeStrip(FINE_COLS, 1, 'fine');
-  const midStep = isPass ? 2 : 4;
+  const midStep = 4;
   const midL = makeStrip(mirror(MID_R), midStep, 'midL');
   const midR = makeStrip(MID_R, midStep, 'midR');
   const farL = makeStrip(FAR_L, 16, 'farL');
@@ -350,7 +359,7 @@ function buildGrids() {
   for (const st of [fine, midL, midR, farL, farR]) {
     for (let i = 0; i < st.rows; i++) {
       const s = S0 + i * st.ds;
-      const rx = roadX(s), ry = roadY(s), w = isPass ? null : landscape(s);
+      const rx = roadX(s), ry = roadY(s), w = landscape(s);
       const slope = (roadX(s + 1) - roadX(s - 1)) / 2;
       const cosT = 1 / Math.sqrt(1 + slope * slope);
       for (let j = 0; j < st.nc; j++) {
@@ -482,6 +491,7 @@ const vec3 M_SCREE = vec3(0.103, 0.079, 0.049);
 `;
 
 const TERRAIN_PARS = /* glsl */`
+uniform float wet, flurry;
 uniform sampler2D tGround, tGroundN, tGravel, tGravelN, tSand, tRock, tRockN, tScree, tNoise;
 varying vec3 vW;
 varying vec3 vNw;
@@ -563,13 +573,25 @@ const TERRAIN_ALBEDO = /* glsl */`
     bump *= 1.0 - rockW * 0.5;
   }
 
+  // 与地形采样共用过渡带。
+  ${stages.slice(1).map(({s}, i) => `float t${i + 1} = smoothstep(${s - 180}.0, ${s + 180}.0, s);`).join('\n')}
   #ifdef TANGGULA
   // 风吹雪在缓坡、沟槽和路肩堆积，高处雪线逐渐下降到路边。
   float a = abs(lat);
-  float altitude = smoothstep(82.0, 236.0, vW.y);
+  float steppe = t1-t2, river = t2-t3, canyon = t3-t4, frost = t4-t5, meadow = t5-t6;
+  float strata = 0.5 + 0.5 * sin(vW.y * 1.54 + uv.x * 0.13 + n2 * 4.0 + n3 * 1.7);
+  col *= mix(vec3(1.0), vec3(1.23, 0.98, 0.74), 1.0-t1);
+  col *= mix(vec3(1.0), mix(vec3(1.15,0.44,0.25), vec3(1.75,0.94,0.54),strata), canyon);
+  vec3 grassland = mix(vec3(0.115,0.16,0.037),vec3(0.39,0.40,0.092),smoothstep(0.27,0.74,0.5*(n1+n3)));
+  grassland = mix(grassland, vec3(0.50,0.305,0.083),steppe);
+  col = mix(col, grassland * (0.58 + 0.57*lum(soil)) * (0.7+0.55*n4),
+            (meadow + steppe + 0.37*river) * smoothstep(5.1,8.5,a) * (1.0-smoothstep(0.14,0.45,slope)));
+  col *= mix(vec3(1.0),vec3(0.76,0.84,0.93),frost);
+  col = mix(col,vec3(0.51,0.59,0.70)*lum(col),t6*0.93);
+  float altitude = smoothstep(120.0, 236.0, vW.y);
   float snowField = 0.32 * n1 + 0.25 * n2 + 0.21 * n3 + 0.14 * n4 + 0.08 * n5;
   snowField += 0.24 * altitude - slope * 0.56 + 0.10 * (1.0 - vData.z);
-  float snow = smoothstep(0.465, 0.61, snowField) * smoothstep(4.05, 5.5, a + (n4 - 0.5) * 0.8);
+  float snow = (t6 * 0.77 + t7 * 0.23 + frost * 0.30) * smoothstep(0.465, 0.61, snowField) * smoothstep(4.05, 5.5, a + (n4 - 0.5) * 0.8);
   vec3 ice = vec3(0.71, 0.83, 0.97) * (0.83 + 0.18 * n3 + 0.1 * n5);
   col = mix(mix(col, vec3(lum(col)), 0.46) * vec3(0.78, 0.88, 0.98), ice, snow);
   bump *= 1.0 - 0.81 * snow;
@@ -583,6 +605,8 @@ const TERRAIN_ALBEDO = /* glsl */`
     float wheel = (a - 1.7) / 0.74;
     float wear = exp(-pow(abs(abs(wheel) - 1.0) * 2.1, 2.0));
     vec3 tar = vec3(0.083, 0.098, 0.117) * (0.73 + 0.33 * grit + 0.33 * (n3 - 0.5) - 0.16 * wear);
+    tar = mix(tar, ice * 0.69, t7 * smoothstep(2.64,3.95,a+0.9*(n3-0.5)) * (0.54+0.43*n5));
+    tar *= 1.0 - 0.28 * frost * smoothstep(0.93,1.0,sin(s*0.48+n4*1.5));
     float paint = (0.63 + 0.27 * n5) * min(1.0, 0.095 / aa);
     float center = 1.0 - smoothstep(0.08 - aa, 0.08 + aa, a);
     float edge = 1.0 - smoothstep(0.072 - aa, 0.072 + aa, abs(a - 3.48));
@@ -593,8 +617,6 @@ const TERRAIN_ALBEDO = /* glsl */`
     gRough = mix(gRough, 0.83 - 0.08 * wear, paving);
   }
   #else
-  // 与 landscape 相同的分段，按世界坐标连续混合，不增加长线网格属性。
-  ${stages.slice(1).map(({s}, i) => `float t${i + 1} = smoothstep(${s - 180}.0, ${s + 180}.0, s);`).join('\n')}
   float meadow = t1 - t2, red = t2 - t3, cliff = t3 - t4, saltPan = t4 - t5;
   float marsh = t5 - t6, slate = t6 - t7, summit = t7;
   float grass = (meadow + marsh) * (1.0 - smoothstep(0.12, 0.32, slope));
@@ -679,9 +701,9 @@ const TERRAIN_ALBEDO = /* glsl */`
     col = mix(col, vec3(0.62, 0.53, 0.385) * (0.8 + 0.4 * n5), salt * 0.75);
     float pebbly = smoothstep(1.9, 0.6, wl);
     col = mix(col, col * (0.6 + 0.85 * smoothstep(0.25, 0.75, vn(uv / 0.22))), pebbly * 0.5);
-    float wet = 1.0 - smoothstep(0.04, 0.34, wl);
-    col *= 1.0 - wet * 0.48;
-    gRough = mix(gRough, 0.42, wet);
+    float shoreline = 1.0 - smoothstep(0.04, 0.34, wl);
+    col *= 1.0 - shoreline * 0.48;
+    gRough = mix(gRough, 0.42, shoreline);
     if (vW.y < 0.0) {
       float dp = clamp(-vW.y / 2.2, 0.0, 1.0);
       col = mix(col, vec3(0.20, 0.31, 0.2) * lum(col) * 3.4, smoothstep(0.0, 0.35, dp));
@@ -691,6 +713,20 @@ const TERRAIN_ALBEDO = /* glsl */`
   }
 
   #endif
+  // 雨后路面变深，积雪优先覆盖路肩并保留车辙。
+  float roadWet = wet * (0.68 + 0.32*n4);
+  col *= 1.0 - 0.39*roadWet;
+  gRough = mix(gRough, 0.23, roadWet);
+  float coat = flurry * (1.0-smoothstep(0.33,0.73,slope)) * (0.52+0.44*n3);
+  float lane = abs(lat);
+  #ifdef TANGGULA
+    lane = abs(lane-1.74);
+  #endif
+  coat *= mix(0.09,0.78,smoothstep(0.10,0.37,abs(lane-0.79)));
+  #ifdef TANGGULA
+    coat *= mix(0.24,1.0,smoothstep(0.15,0.41,abs(lane-1.74)));
+  #endif
+  col = mix(col, vec3(0.69,0.78,0.92), coat);
   diffuseColor.rgb = col;
   gNw = normalize(ng + vec3(bump.x, 0.0, -bump.y) * 0.85 + rockOff);
 }
@@ -705,11 +741,9 @@ function makeTerrainMaterial(uniforms) {
       .replace('#include <common>', '#include <common>\nattribute vec4 aData;\nvarying vec3 vW;\nvarying vec3 vNw;\nvarying vec4 vData;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
 vW = (modelMatrix * vec4(transformed, 1.0)).xyz;
-#ifndef TANGGULA
 // 让远处其他路段的山体沉入全景山脚，避免雾化的近景轮廓遮掉雪峰。
 transformed.y -= max(0.0, vW.y - cameraPosition.y - 6.0)
   * smoothstep(540.0, 1460.0, length(vW.xz - cameraPosition.xz));
-#endif
 vNw = normalize(mat3(modelMatrix) * objectNormal);
 vData = aData;`);
     sh.fragmentShader = sh.fragmentShader
@@ -1036,7 +1070,7 @@ function roadFrame(s) {
   return { rx: roadX(s), cosT: 1 / Math.sqrt(1 + slope * slope) };
 }
 
-const DETAIL = isPass ? 40 : 64; // 细节分块长度
+const DETAIL = 64; // 细节分块长度
 
 // 只预建参与碰撞的路肩石块。装饰物按块独立取种，倒车、重开时位置不变。
 function scatter(chunk = null) {
@@ -1064,7 +1098,7 @@ function scatter(chunk = null) {
     const ry = roadY(s);
     const sh = isPass || s > 2530 ? Infinity : shoreDist(s, ry);
     // 碎石：路肩密、路中脊零星
-    for (let i = 0; i < (s < 2530 || isPass ? 17 : 8); i++) {
+    for (let i = 0; i < (s < 2530 ? 17 : 8); i++) {
       const side = r() < 0.5 ? -1 : 1;
       const u = r();
       const p = side * (i < 9 ? 3.05 + Math.abs(r() + r() - 1) * 3.0 + u * 0.4 : 4.5 + u * u * 11);
@@ -1138,11 +1172,11 @@ function scatter(chunk = null) {
   // 草簇
   const g = mulberry32(999 + chunk);
   for (let s = S_MIN; s < S_MAX; s += 1) {
-    if (isPass && (s > 1500 || g() < 0.85)) continue;
+    if (isPass && (s > 14100 || g() < 0.18)) continue;
     const sh = isPass || s > 2530 ? Infinity : shoreDist(s, roadY(s));
-    const w = isPass ? null : landscape(s);
-    const pasture = w && (w[1] + w[5] > 0.5);
-    const density = isPass || s < 2530 ? 76 : pasture ? 92 : (w[4] + w[7] > 0.5 ? 2 : 19);
+    const w = landscape(s);
+    const pasture = w[5] + (isPass ? 0 : w[1]) > 0.5;
+    const density = isPass ? (w[1] + w[5] > 0.5 ? 76 : 6) : s < 2530 ? 76 : pasture ? 92 : (w[4] + w[7] > 0.5 ? 2 : 19);
     for (let i = 0; i < density; i++) {
       const side = g() < 0.5 ? -1 : 1;
       const u = g();
@@ -1188,7 +1222,7 @@ void main() {
 }`,
     fragmentShader: /* glsl */`
 uniform sampler2D tWave, tNoise, tPano;
-uniform float uTime, uHasPano;
+uniform float uTime, uHasPano, daylight;
 uniform vec3 uSun;
 varying vec3 vW;
 varying float vDepth;
@@ -1258,7 +1292,7 @@ void main() {
   col = mix(col, vec3(0.62, 0.66, 0.6), lap * 0.55);
   alpha = max(alpha, lap * 0.45);
 
-  gl_FragColor = vec4(col, alpha);
+  gl_FragColor = vec4(col * daylight, alpha);
   #include <colorspace_fragment>
   #include <fog_fragment>
 }`,
@@ -1273,7 +1307,7 @@ function buildWater(material) {
   const ds = 4, nc = banks.length;
   for (let c = 0; c < NCHUNK; c++) {
     const center = S0 + (c + 0.5) * CHUNK;
-    if (center > 2900 && (center < 6950 || center > 14400)) continue;
+    if (isPass ? (center < 4300 || center > 7700) : (center > 2900 && (center < 6950 || center > 14400))) continue;
     const rows = CHUNK / ds + 1;
     const pos = new Float32Array(rows * nc * 3), depth = new Float32Array(rows * nc);
     for (let i = 0; i < rows; i++) {
@@ -1320,7 +1354,9 @@ export async function createTerrain(scene, assets, panorama) {
   ]);
   const noiseTex = makeNoiseTex();
   const uTime = { value: 0 };
+  const weather = { wet: { value: 0 }, flurry: { value: 0 }, daylight: { value: 1 } };
   const uniforms = {
+    ...weather,
     tGround: { value: ground }, tGroundN: { value: groundN }, tGravel: { value: gravel }, tGravelN: { value: gravelN },
     tSand: { value: sand }, tRock: { value: rockT }, tRockN: { value: rockN }, tScree: { value: scree },
     tNoise: { value: noiseTex }, uTime,
@@ -1367,7 +1403,7 @@ export async function createTerrain(scene, assets, panorama) {
     boulder: [0, 1, 2].map((i) => rockGeometry(2, 307 + i * 19, 0.95)),
   };
   const grassNear = tuftGeometry(30, 3, 1.15), grassFar = tuftGeometry(9, 4, 3.0);
-  const RANGE = { pebble: 75, stone: 300, block: 450, boulder: isPass ? 1100 : 540, grass: 150 };
+  const RANGE = { pebble: 75, stone: 300, block: 450, boulder: 540, grass: 150 };
   const details = new Map();
   function detailMesh(e) {
     const kind = e.kind.replace(/\d$/, '');
@@ -1402,10 +1438,10 @@ export async function createTerrain(scene, assets, panorama) {
   }
 
   // 水面
-  if (!isPass) {
+  {
     const pano = panorama || null;
     const water = buildWater(makeWaterMaterial({
-      tWave: { value: makeWaveTex() }, tNoise: { value: noiseTex }, tPano: { value: pano },
+      daylight: weather.daylight, tWave: { value: makeWaveTex() }, tNoise: { value: noiseTex }, tPano: { value: pano },
       uHasPano: { value: pano ? 1 : 0 }, uTime, uSun: { value: SUN.clone() },
     }));
     root.add(water);
@@ -1451,5 +1487,5 @@ export async function createTerrain(scene, assets, panorama) {
   init.updateMatrixWorld(true);
   update(0, init);
 
-  return { update, obstacles };
+  return { update, obstacles, weather };
 }

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { LENGTH, roadX, roadY, route } from './route.js';
+import { LENGTH, roadX, roadY, route, stages } from './route.js';
 import { heightAt } from './terrain.js';
 
 // 路侧设施使用路面切向坐标系。局部 +Z 面向来车，+X 指向右侧路肩。
@@ -39,7 +39,7 @@ export function createPassRoadside(group, { roadPoint, solid, canvasTexture }) {
 
   // 侧风雪地段用红白标杆；弯道外侧加黄黑导向板。
   const signS = 18;
-  for (let s = -28; s < LENGTH + 100; s += 36) {
+  for (let s = -28; s < LENGTH + 100; s += s < 14100 ? 96 : 36) {
     if (Math.abs(s - LENGTH) < 18 || Math.abs(s - signS) < 12) continue;
     for (const side of [-1, 1]) {
       const { x, z, box } = frame(s, side * 4.95);
@@ -48,7 +48,7 @@ export function createPassRoadside(group, { roadPoint, solid, canvasTexture }) {
       for (let i = 0; i < 3; i++) box(0, 1.77 - i * 0.64, 0, 0.105, 0.30, 0.105, 0xd72c16);
     }
   }
-  for (const bend of [260, 690, 975, 1240, 1550, 1890, 2190, 2420, 2720]) {
+  for (const bend of [260, 690, 975, 1240, 1550, 1890, 2190, 2420, 2720, 3490, 5360, 6320, 7330, 7670, 8090, 8460, 8790, 9160, 10570, 12640, 13960, 14410, 14810, 15090, 15450, 15830, 16240, 16520, 16910, 17310, 17700, 18090, 18320, 18700]) {
     const turn = Math.sign(roadX(bend - 15) + roadX(bend + 15) - 2 * roadX(bend));
     for (let s = bend - 24; s <= bend + 24; s += 24) {
       const { x, z, box } = frame(s, -turn * 6.25);
@@ -58,6 +58,78 @@ export function createPassRoadside(group, { roadPoint, solid, canvasTexture }) {
       box(0, 1.82, 0.14, 1.24, 1.06, 0.04, 0xffbe16);
       for (const dir of [-1, 1]) box(0, 1.82 + dir * 0.18, 0.18, 0.66, 0.21, 0.05, 0x14171a, -turn * dir * 0.69);
     }
+  }
+
+  // 临河护栏、冻土段散热棒和山口雪栅。
+  for (const [start, end, side] of [[5170, 5430, 1], [5840, 6210, 1], [6790, 7050, 1], [14600, 14800, -1]]) {
+    for (let s = start; s < end; s += 4) {
+      const { box, x, z } = frame(s, side * 5.6);
+      solid(x, z, 0.13);
+      box(0, 0.45, 0, 0.13, 1.31, 0.13, 0x65747c);
+      box(0, 0.91, 0, 0.14, 0.29, 4.55, 0xbac3c6);
+      box(-side * 0.09, 1, 0, 0.06, 0.11, 0.21, 0xffa919);
+    }
+  }
+  for (const start of [9850, 10580, 11320]) {
+    for (let s = start; s < start + 320; s += 9) for (const side of [-1, 1]) {
+      const { box, x, z } = frame(s, side * 7.8);
+      solid(x, z, 0.12);
+      box(0, 1.38, 0, 0.15, 3.3, 0.15, 0x626a70);
+      for (let k = 0; k < 7; k++) box(0, 2.2 + k * 0.14, 0, 0.34, 0.067, 0.34, 0x9ea6a8);
+    }
+  }
+  for (const start of [16780, 17840, 18520]) {
+    for (let s = start; s < start + 165; s += 4) {
+      const { box } = frame(s, -16);
+      box(0, 0.96, 0, 0.17, 3.2, 0.17, 0x53473e);
+      for (let k = 0; k < 6; k++) box(0, 0.54 + k * 0.36, 0, 0.12, 0.19, 4.36, 0x9c6942);
+    }
+  }
+  // 草原上的输电线，导线按悬垂曲线连接各塔。
+  function beam(a, b, width) {
+    const axis = b.clone().sub(a);
+    const rotation = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), axis.clone().normalize());
+    const m = new THREE.Matrix4().compose(a.clone().lerp(b, 0.5), rotation, new THREE.Vector3(width, axis.length(), width));
+    boxes.push({ m, color: 0x525a61 });
+  }
+  for (const [start, side] of [[2710, -1], [11950, 1]]) {
+    let prev;
+    for (let s = start; s < start + 1570; s += 145) {
+      const { x, z } = roadPoint(s, side * 66);
+      const y = heightAt(x, z);
+      const point = (h, dir) => new THREE.Vector3(x + dir * (3.4 - h / 9), y + h, z);
+      for (const d of [-1, 1]) {
+        beam(point(-2, d), point(25, d), 0.25);
+        for (let h = 0; h < 25; h += 5) beam(point(h, d), point(h + 5, -d), 0.14);
+      }
+      const ends = [-6, 0, 6].map(dx => new THREE.Vector3(x + dx, y + 23, z));
+      beam(ends[0], ends[2], 0.38);
+      if (prev) ends.forEach((p, i) => {
+        let a = prev[i];
+        for (let k = 1; k <= 10; k++) {
+          const b = prev[i].clone().lerp(p, k / 10);
+          b.y -= 0.18 * k * (10 - k);
+          beam(a, b, 0.06);
+          a = b;
+        }
+      });
+      prev = ends;
+    }
+  }
+  for (const stage of stages.slice(1)) {
+    const { box, panel, x, z } = frame(stage.s, 6.9);
+    solid(x, z, 0.15);
+    box(0, 1.54, 0, 0.15, 3.84, 0.15, 0xa4a7aa);
+    box(0, 3.1, 0, 3.42, 1.6, 0.13, 0x868f96);
+    panel('section', 0, 3.1, 0.08, 3.4, 1.58, (g, label) => {
+      g.fillStyle = '#13547d';
+      g.fillRect(0, 0, 1, 1);
+      g.strokeStyle = '#fff';
+      g.lineWidth = 0.015;
+      g.strokeRect(0.025, 0.05, 0.95, 0.9);
+      label(stage.name, 0.5, 0.36, 0.32, '#fff');
+      label('G109   ↑   ' + ((20000 - route.distanceAt(stage.s))/1000).toFixed(1) + ' km', 0.5, 0.73, 0.18, '#fff');
+    });
   }
 
   // 起点指路牌，里程由游戏中心线算出。
@@ -82,7 +154,7 @@ export function createPassRoadside(group, { roadPoint, solid, canvasTexture }) {
   });
 
   // 109 道班意象，置于终段的缓坡平台，建筑外缘在行驶边界以外。
-  const depot = frame(2880, 23);
+  const depot = frame(LENGTH - 315, 20);
   depot.box(0, -1.5, 0, 17.2, 4, 12, 0x878680);
   for (let i = 0; i < 6; i++) {
     depot.box(0, -0.55 - 0.10 * i, 6.16 + i * 0.32, 4.1, 2 - 0.2 * i, 0.35, 0xb5aea3);
@@ -129,7 +201,7 @@ export function createPassRoadside(group, { roadPoint, solid, canvasTexture }) {
     g.fillStyle = '#d3c7b3';
     g.fillRect(0, 0, 1, 1);
     label(route.goal, 0.5, 0.35, 0.274, '#a81912');
-    label('海拔 ' + (route.baseAltitude + roadY(LENGTH)) + ' 米', 0.5, 0.72, 0.177, '#4b3c36');
+    label('海拔 ' + Math.round(route.baseAltitude + roadY(LENGTH)) + ' 米', 0.5, 0.72, 0.177, '#4b3c36');
   });
 
   const instances = new THREE.InstancedMesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial(), boxes.length);

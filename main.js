@@ -2,7 +2,8 @@
 // 坐标约定：s = -z，朝 -Z 前进，+X 为右；heading 从 -Z 向右为正（弧度），Object3D 偏航 = -heading。
 import * as THREE from 'three';
 import assets from 'game-assets';
-import { LENGTH, isPass, stages } from './route.js';
+import { environment, options, settings, skyUniforms, skyTint } from './conditions.js';
+import { LENGTH, isPass } from './route.js';
 import { createTerrain, heightAt } from './terrain.js';
 import { createLandmarks } from './landmarks.js';
 import { createVehicle } from './vehicle.js';
@@ -14,7 +15,7 @@ const SIM_DT = 1 / 60;
 const FINISH_S = LENGTH - 2;
 const SUN_DIR = new THREE.Vector3(-0.8, 0.53, 0.38).normalize();
 const SHADOW_SPAN = 50, SHADOW_MAP = 2048, SUN_DISTANCE = 80;
-const ENV_INTENSITY = 0.28;
+const chassis = new THREE.Group(), models = new Map();
 
 const CAR_HEIGHT = 2.5, CAR_HALF_LENGTH = 2.35, PIVOT_HEIGHT = CAR_HEIGHT / 2;
 const COCKPIT_FOV = 64, COCKPIT_NEAR = 0.035, COCKPIT_PITCH = THREE.MathUtils.degToRad(-3);
@@ -47,12 +48,30 @@ const state = {
 };
 
 let renderer, scene, camera, sky, sun, vehicle, drive, land, props;
-const dusk = { value: 0 };
-const sunlight = new THREE.Color(0xffefd8), alpenglow = new THREE.Color(0xffb785);
-const dayHaze = new THREE.Color(0xb5b5b2), roseHaze = new THREE.Color(0xd9aaa0);
+let fill, updateEnvironment;
 let audioUnlocked = false, audioOn = false, failed = false;
 
-const ui = createUI(action, input);
+const ui = createUI(action, input, settings, options, configure);
+
+function attachVehicle() {
+  if (vehicle) chassis.remove(vehicle.root);
+  if (!models.has(settings.car)) models.set(settings.car, createVehicle(settings.car === 'tank300'));
+  vehicle = models.get(settings.car);
+  chassis.add(vehicle.root);
+  Object.assign(chassis.userData, vehicle.chassis);
+}
+
+function configure(key, value) {
+  if (settings[key] === value) return;
+  settings[key] = value;
+  if (key === 'car') attachVehicle();
+  updateEnvironment(0, drive, vehicle);
+  vehicle.update(0, drive.speed, drive.steer, drive.brake, state.cockpit);
+  vehicle.invalidateMirrors();
+  updateCamera(0);
+  land.update(0, camera);
+  if (testMode) render();
+}
 
 // ---------------------------------------------------------------- 输入
 const held = new Set();
@@ -98,7 +117,7 @@ window.addEventListener('keydown', (e) => {
       if (!e.repeat) action('routes');
     } else if (e.code.startsWith('Arrow')) {
       e.preventDefault();
-      ui.moveRoute(['ArrowRight', 'ArrowDown'].includes(e.code) ? 1 : -1);
+      ui.moveRoute(['ArrowRight', 'ArrowDown'].includes(e.code) ? 1 : -1, ['ArrowUp', 'ArrowDown'].includes(e.code));
     }
     return;
   }
@@ -188,8 +207,8 @@ function readGamepad(dt) {
   if (hit.has(1) || state.choosing) {
     if (hit.has(1) || hit.has(9)) action('routes');
     else if (hit.has(0)) { gamepad.consumeA(); ui.confirmRoute(); }
-    else if (hit.has(12) || hit.has(14)) ui.moveRoute(-1);
-    else if (hit.has(13) || hit.has(15)) ui.moveRoute(1);
+    else if (hit.has(12) || hit.has(14)) ui.moveRoute(-1, hit.has(12));
+    else if (hit.has(13) || hit.has(15)) ui.moveRoute(1, hit.has(13));
     return input;
   }
   if (state.finished) {
@@ -277,7 +296,8 @@ function settle() {
   view.yaw = view.pitch = view.lag = 0;
   view.idle = 10;
   view.heading = carHeading();
-  view.pivotY = vehicle.root.position.y + PIVOT_HEIGHT;
+  updateEnvironment(0, drive, vehicle);
+  view.pivotY = chassis.position.y + PIVOT_HEIGHT;
   vehicle.update(0, drive.speed, drive.steer, drive.brake, state.cockpit);
   vehicle.invalidateMirrors();
   props.update(0, drive.s);
@@ -294,7 +314,7 @@ const lookQuat = new THREE.Quaternion();
 const framing = { fov: 46, pitch: 0, height: 4.4, back: 12.8 };
 
 function carHeading() {
-  forward.set(0, 0, -1).applyQuaternion(vehicle.root.quaternion);
+  forward.set(0, 0, -1).applyQuaternion(chassis.quaternion);
   return Math.atan2(forward.x, -forward.z);
 }
 
@@ -322,7 +342,7 @@ function applyLens() {
 }
 
 function updateCamera(dt) {
-  const car = vehicle.root;
+  const car = chassis;
   if (drag.id === null && !state.paused && !state.choosing) {
     view.idle += dt;
     if (view.idle > 1.2) {
@@ -359,7 +379,7 @@ function updateCamera(dt) {
 // ---------------------------------------------------------------- 天空与光照
 function createSky(panorama) {
   const material = new THREE.ShaderMaterial({
-    uniforms: { panorama: { value: panorama }, dusk },
+    uniforms: { panorama: { value: panorama }, ...skyUniforms },
     vertexShader: /* glsl */`
       varying vec3 vDir;
       void main() {
@@ -368,7 +388,8 @@ function createSky(panorama) {
       }`,
     fragmentShader: /* glsl */`
       uniform sampler2D panorama;
-      uniform float dusk;
+      uniform float dusk, dawn, night, clouds;
+      uniform vec3 haze;
       varying vec3 vDir;
       void main() {
         vec3 dir = normalize(vDir);
@@ -381,10 +402,7 @@ function createSky(panorama) {
         dx.x -= floor(dx.x + 0.5);
         dy.x -= floor(dy.x + 0.5);
         gl_FragColor = textureGrad(panorama, uv, dx, dy);
-        float horizon = 1.0 - smoothstep(0.02, 0.48, dir.y);
-        vec3 evening = gl_FragColor.rgb * vec3(0.92, 0.54, 0.51)
-          + vec3(0.17, 0.055, 0.043) * horizon + vec3(0.01, 0.014, 0.07);
-        gl_FragColor.rgb = mix(gl_FragColor.rgb, evening, dusk);
+        ${skyTint}
         #include <colorspace_fragment>
       }`,
     side: THREE.BackSide,
@@ -422,7 +440,8 @@ function createEnvironment(panorama) {
 }
 
 function createLights() {
-  scene.add(new THREE.HemisphereLight(0xdce8ff, isPass ? 0xa4acb7 : 0x94795c, 1.45));
+  fill = new THREE.HemisphereLight(0xdce8ff, isPass ? 0xa4acb7 : 0x94795c, 1.45);
+  scene.add(fill);
   sun = new THREE.DirectionalLight(isPass ? 0xfff8ef : 0xffefd8, isPass ? 1.94 : 2.1);
   sun.castShadow = true;
   sun.shadow.mapSize.set(SHADOW_MAP, SHADOW_MAP);
@@ -441,13 +460,8 @@ const lightUp = new THREE.Vector3().crossVectors(SUN_DIR, lightRight);
 
 // 阴影框跟车；按阴影贴图的纹素对齐移动，避免行驶时阴影边缘闪烁。
 function followSun() {
-  if (!isPass) {
-    dusk.value = THREE.MathUtils.smoothstep(drive.s, stages[6].s, LENGTH - 300);
-    sun.color.lerpColors(sunlight, alpenglow, dusk.value);
-    scene.fog.color.lerpColors(dayHaze, roseHaze, dusk.value);
-  }
   const texel = SHADOW_SPAN / SHADOW_MAP;
-  const target = sun.target.position.copy(vehicle.root.position);
+  const target = sun.target.position.copy(chassis.position);
   const r = target.dot(lightRight), u = target.dot(lightUp);
   target.addScaledVector(lightRight, Math.round(r / texel) * texel - r);
   target.addScaledVector(lightUp, Math.round(u / texel) * texel - u);
@@ -468,6 +482,7 @@ function simulate(dt, controls) {
         syncSound();
       }
     }
+    updateEnvironment(dt, drive, vehicle);
     vehicle.update(dt, drive.speed, drive.steer, drive.brake, state.cockpit);
     props.update(dt, drive.s);
   }
@@ -546,14 +561,14 @@ async function boot() {
   sky = createSky(panorama);
   scene.add(sky);
   scene.environment = createEnvironment(panorama);
-  scene.environmentIntensity = ENV_INTENSITY;
   createLights();
 
   land = await createTerrain(scene, assets, panorama);
   props = createLandmarks(scene);
-  vehicle = createVehicle();
-  scene.add(vehicle.root);
-  drive = createDrive(scene, vehicle.root, [...(land.obstacles ?? []), ...(props.obstacles ?? [])]);
+  attachVehicle();
+  scene.add(chassis);
+  updateEnvironment = environment(scene, sun, fill, chassis, land);
+  drive = createDrive(scene, chassis, [...(land.obstacles ?? []), ...(props.obstacles ?? [])]);
 
   resize();
   window.addEventListener('resize', () => {
@@ -572,7 +587,7 @@ async function boot() {
 
   if (testMode) {
     window.game = {
-      drive, car: vehicle.root, camera, scene, renderer, input, action, step, render,
+      drive, car: chassis, camera, scene, renderer, input, action, step, render,
       reset(s = 0) {
         restart(s);
         updateUI();

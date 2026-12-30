@@ -4,7 +4,7 @@ import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { routes, stages } from './route.js';
+import { routes, stages, passStages } from './route.js';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const htmlFile = path.join(root, '羌塘无人区.html');
@@ -694,13 +694,16 @@ try {
     }
 
     const [lake, pass] = routes;
-    await check('羌塘沿路 20 公里和八段地貌，检查路面、导航与回正', async () => {
+    function measure(route) {
       let length = 0;
-      for (let s = 0; s < lake.length; s += 0.5) {
-        const t = Math.min(lake.length, s + 0.5);
-        length += Math.hypot(t - s, lake.roadX(t) - lake.roadX(s), lake.roadY(t) - lake.roadY(s));
+      for (let s = 0; s < route.length; s += 0.5) {
+        const t = Math.min(route.length, s + 0.5);
+        length += Math.hypot(t - s, route.roadX(t) - route.roadX(s), route.roadY(t) - route.roadY(s));
       }
       assert(Math.abs(length - 20000) < 0.1, '中心线长度异常 ' + length);
+      return length.toFixed(2) + ' m';
+    }
+    await check('羌塘沿路 20 公里和八段地貌，检查路面、导航与回正', async () => {
       for (const [i, s] of [0, 3098, 5330, 7650, 10250, 12810, 14570, 17870].entries()) {
         await reset(s);
         await action('reset');
@@ -710,7 +713,42 @@ try {
         assert(await page.locator('#remain').textContent() === ((20000 - lake.distanceAt(s)) / 1000).toFixed(2), '里程异常 ' + s);
         if (i) await shot('.tools/changthang-' + i + '.jpg');
       }
-      return length.toFixed(2) + ' m';
+      return measure(lake);
+    });
+    await check('行程中切换车辆、时段和天气，保留位置并切入驾驶舱', async () => {
+      await reset(9534);
+      const before = await state();
+      await action('routes');
+      await shot('.tools/trip.jpg');
+      await page.locator('[data-car="tank300"]').click();
+      await page.locator('[data-time="night"]').click();
+      await page.keyboard.press('Escape');
+      assert((await state()).s === before.s, '切换车辆丢失进度');
+      assert(await page.evaluate(() => !!game.car.getObjectByName('tank300') &&
+        game.car.children.filter(c => c.isSpotLight && c.intensity > 0).length === 2), '车身或车灯异常');
+      await shot('.tools/tank-lake-night.jpg');
+      await action('camera');
+      await shot('.tools/tank-lake-cockpit.jpg');
+      await action('camera');
+      for (const [weather, time] of [['rain','dawn'],['snow','day'],['fog','dusk'],['cloud','night'],['clear','auto']]) {
+        await action('routes');
+        await page.locator('[data-weather="' + weather + '"]').click();
+        await page.locator('[data-time="' + time + '"]').click();
+        await action('routes');
+        await step(2);
+        const data = await page.evaluate(() => ({
+          precipitation: game.scene.getObjectByName('precipitation').visible,
+          fog: game.scene.fog.density, grip: game.drive.grip,
+        }));
+        const falling = ['rain', 'snow'].includes(weather);
+        assert(data.precipitation === falling && (data.grip < 1) === falling, '降水或抓地力异常 ' + weather);
+        assert((data.fog > 0.01) === (weather === 'fog'), '雾密度异常');
+        await shot('.tools/lake-' + weather + '.jpg');
+      }
+      await action('routes');
+      await page.locator('[data-car="expedition"]').click();
+      await action('routes');
+      assert(await page.evaluate(() => !!game.car.getObjectByName('expeditionVehicle')), '不能恢复探险车');
     });
       await check('北岸垭口全程（从 s=0，不瞬移）', async () => {
         const summary = await runRoute(lake, 420);
@@ -729,9 +767,11 @@ try {
 
     await check('切换到青藏公路，核对起点、暂停和回正', async () => {
       await page.locator('#finish [data-action="routes"]').click();
+      await page.locator('[data-car="tank300"]').click();
       await switchRoute(pass.id);
+      assert(await page.evaluate(() => !!game.car.getObjectByName('tank300')), '换线丢失车辆选择');
       const value = (id) => page.locator('#' + id).textContent();
-      assert(await value('altitude') === '5086' && await value('remain') === '3.40', '新路线起点数据异常');
+      assert(await value('altitude') === '5086' && await value('remain') === '20.00', '新路线起点数据异常');
       await shot('.tools/tanggula-start.jpg');
       await holding(['KeyW'], () => step(90));
       const before = await state();
@@ -746,8 +786,48 @@ try {
       const dx = pass.roadX(car.s + 0.5) - pass.roadX(car.s - 0.5);
       const lateral = (car.pos[0] - pass.roadX(car.s)) / Math.hypot(1, dx);
       assert(car.speed === 0 && Math.abs(lateral - 1.74) < 0.02, '回正未停在右侧车道');
-      await reset(3150);
+    });
+    await check('青藏线 20 公里与八段地貌、右车道回正、路段导航', async () => {
+      for (const [i, s] of [0, 2950, 5190, 7740, 9860, 12360, 14720, pass.length - 50].entries()) {
+        await reset(s);
+        await action('reset');
+        const car = await state();
+        const dx = pass.roadX(s + 0.5) - pass.roadX(s - 0.5);
+        assert(Math.abs((car.pos[0] - pass.roadX(s)) / Math.hypot(1, dx) - 1.74) < 0.02, '右车道位置异常');
+        assert((await page.locator('#stage-name').textContent()).includes(passStages[i].name), '路段异常 ' + s);
+        assert(await page.locator('#remain').textContent() === ((20000 - pass.distanceAt(s)) / 1000).toFixed(2), '里程异常');
+        await shot('.tools/tanggula-' + i + '.jpg');
+      }
       await shot('.tools/tanggula-summit.jpg');
+      return measure(pass);
+    });
+    await check('同一路段从 60 km/h 制动，比较晴天、雨天和雪天', async () => {
+      const distances = [];
+      for (const weather of ['clear', 'rain', 'snow']) {
+        await reset(3280);
+        await action('routes');
+        await page.locator('[data-weather="' + weather + '"]').click();
+        await action('routes');
+        const distance = await page.evaluate(() => {
+          const { car, input, drive, step } = window.game;
+          input.gas = true;
+          for (let i = 0; i < 240 && drive.speed < 60 / 3.6; i++) step(1/60);
+          input.gas = false;
+          if (drive.speed < 60 / 3.6) return -1;
+          const start = car.position.clone();
+          input.back = true;
+          for (let i = 0; i < 240 && drive.speed > 0.4; i++) step(1/60);
+          input.back = false;
+          return drive.speed <= 0.4 ? start.distanceTo(car.position) : -1;
+        });
+        distances.push(distance);
+      }
+      await action('routes');
+      await page.locator('[data-weather="clear"]').click();
+      await action('routes');
+      const [dry, rain, snow] = distances;
+      assert(dry > 0 && dry < rain && rain < snow, '制动距离异常 ' + distances);
+      return distances.map(d => d.toFixed(1) + ' m').join(' / ');
     });
     await check('唐古拉山口全程（右侧车道，从 s=0，不瞬移）', async () => {
       const summary = await runRoute(pass, 1860, '.tools/tanggula-');
@@ -758,7 +838,7 @@ try {
     });
     await check('重开保留新线，从暂停菜单返回湖岸', async () => {
       await action('restart');
-      assert((await state()).s === 0 && await page.locator('#remain').textContent() === '3.40', '重开异常');
+      assert((await state()).s === 0 && await page.locator('#remain').textContent() === '20.00', '重开异常');
       await action('pause');
       await page.locator('#pause [data-action="routes"]').click();
       await page.keyboard.press('Escape');

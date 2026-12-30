@@ -1,4 +1,4 @@
-import { roadX, roadY, LENGTH, route, routes, isPass, stages, stageAt } from './route.js';
+import { roadX, roadY, LENGTH, route, routes, stages, stageAt } from './route.js';
 
 const totalMeters = route.distanceAt(LENGTH);
 const MAX_KMH = 140;
@@ -108,7 +108,7 @@ function routeCard(r) {
   return card;
 }
 
-export function createUI(action, input) {
+export function createUI(action, input, settings, options, configure) {
   const $ = (id) => document.getElementById(id);
   const root = $('ui');
   root.dataset.map = route.id;
@@ -119,8 +119,8 @@ export function createUI(action, input) {
       'loader-text', 'reload', 'pad-keys', 'pad-toast', 'pad-toast-text', 'pad-note'].map((id) => [id, $(id)]),
   );
   const stage = $('stage'), stageName = $('stage-name'), surface = $('surface');
-  stage.hidden = isPass;
-  const stops = isPass ? [0, 0.5, 1] : [...stages.map(({ s }) => route.distanceAt(s) / totalMeters), 1];
+  stage.hidden = false;
+  const stops = [...stages.map(({ s }) => route.distanceAt(s) / totalMeters), 1];
   const nodes = stops.map((progress) => {
     const node = document.createElement('i');
     node.className = 'node';
@@ -133,12 +133,44 @@ export function createUI(action, input) {
   const cards = routes.map(routeCard);
   $('route-list').append(...cards);
   const current = cards[routes.indexOf(route)];
-  function moveRoute(delta) {
-    const index = cards.indexOf(document.activeElement);
-    cards[(index + delta + cards.length) % cards.length].focus();
+  const rows = [cards];
+  for (const [key, { label, values }] of Object.entries(options)) {
+    const row = document.createElement('div');
+    row.setAttribute('role', 'group');
+    row.setAttribute('aria-label', label);
+    const title = document.createElement('span');
+    title.textContent = label;
+    row.append(title);
+    const buttons = Object.entries(values).map(([value, text]) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.dataset[key] = value;
+      button.textContent = text;
+      button.setAttribute('aria-pressed', String(settings[key] === value));
+      button.onclick = () => {
+        configure(key, value);
+        buttons.forEach(b => b.setAttribute('aria-pressed', String(b === button)));
+        button.focus({ preventScroll: true });
+      };
+      row.append(button);
+      return button;
+    });
+    rows.push(buttons);
+    $('choices').append(row);
+  }
+  rows.push([el.routes.querySelector('.primary')]);
+  function moveRoute(delta, vertical) {
+    const index = Math.max(0, rows.findIndex(row => row.includes(document.activeElement)));
+    const row = rows[index];
+    if (vertical) {
+      const dest = rows[(index + delta + rows.length) % rows.length];
+      (dest.find(b => b === current || b.getAttribute('aria-pressed') === 'true') || dest[0]).focus();
+    } else {
+      row[(row.indexOf(document.activeElement) + delta + row.length) % row.length].focus();
+    }
   }
   function confirmRoute() {
-    (cards.includes(document.activeElement) ? document.activeElement : current).click();
+    (rows.some(row => row.includes(document.activeElement)) ? document.activeElement : current).click();
   }
 
   const setText = (node, value) => {
@@ -214,6 +246,7 @@ export function createUI(action, input) {
       if (button === current) return action('routes');
       const target = new URL(location.href);
       target.searchParams.set('route', button.dataset.route);
+      for (const [key, value] of Object.entries(settings)) target.searchParams.set(key, value);
       location.assign(target.href);
       return;
     }
@@ -373,7 +406,7 @@ export function createUI(action, input) {
     el.car.style.left = `${(progress * 100).toFixed(2)}%`;
     el.track.setAttribute('aria-valuenow', String(Math.round(progress * 100)));
     nodes.forEach((node, i) => node.classList.toggle('passed', progress >= stops[i]));
-    if (!isPass) {
+    {
       const i = stageAt(s);
       setText(stageName, '0' + (i + 1) + '  ' + stages[i].name);
       setText(surface, stages[i].surface);

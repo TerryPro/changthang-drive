@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { heightAt } from './terrain.js';
-import { roadX, roadY } from './route.js';
+import { roadX, roadY, isPass } from './route.js';
 
 const v = (x, y, z) => new THREE.Vector3(x, y, z);
 
@@ -101,7 +101,7 @@ export function createPlateau(group, { roadPoint, solid, random }) {
   }
 
   const tower = chorten();
-  for (const [s, side, count] of [[2425, -1, 1], [4580, 1, 3], [8160, 1, 1], [9570, 1, 3], [13630, -1, 1], [17920, -1, 3]]) {
+  for (const [s, side, count] of isPass ? [[4650, -1, 1], [13180, 1, 3]] : [[2425, -1, 1], [4580, 1, 3], [8160, 1, 1], [9570, 1, 3], [13630, -1, 1], [17920, -1, 3]]) {
     const placements = [];
     for (let i = 0; i < count; i++) {
       const p = roadPoint(s + 6*i, side * (16 + 1.5*i));
@@ -112,7 +112,7 @@ export function createPlateau(group, { roadPoint, solid, random }) {
   }
 
   const herd = [yak(false), yak(true)];
-  for (const [s, side, count] of [[3120, 1, 12], [3640, -1, 8], [4300, 1, 15], [12280, -1, 7], [13400, 1, 10]]) {
+  for (const [s, side, count] of isPass ? [[3780, 1, 9], [12400, -1, 18], [13480, 1, 12]] : [[3120, 1, 12], [3640, -1, 8], [4300, 1, 15], [12280, -1, 7], [13400, 1, 10]]) {
     const placements = [[], []];
     for (let i = 0; i < count; i++) {
       const p = roadPoint(s + 4*i + random()*1.5, side * (14.5 + random() * (i ? 23 : 2)));
@@ -138,7 +138,7 @@ export function createPlateau(group, { roadPoint, solid, random }) {
   wing.setIndex([0,1,2, 2,3,0, 2,4,5, 5,3,2]);
   wing.computeVertexNormals();
   const feathers = new THREE.MeshStandardMaterial({ color: 0x48443e, side: THREE.DoubleSide });
-  for (const s of [8730, 10400, 11360, 12890]) {
+  for (const s of isPass ? [5370, 6210, 6860] : [8730, 10400, 11360, 12890]) {
     const flock = new THREE.Group();
     flock.name = 'lake-geese';
     for (let i = 0; i < 11; i++) {

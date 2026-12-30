@@ -798,7 +798,7 @@ export function createLandmarks(scene) {
   };
 
   if (isPass) createPassRoadside(group, { roadPoint, solid, canvasTexture });
-  const updatePlateau = isPass ? null : createPlateau(group, { roadPoint, solid, random: mulberry32(718) });
+  const updatePlateau = createPlateau(group, { roadPoint, solid, random: mulberry32(718) });
 
   // ① 湖岸起点左侧路肩
   if (!isPass) batch(() => {
