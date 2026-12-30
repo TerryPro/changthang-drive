@@ -2,7 +2,8 @@
 // 坐标：世界系 y 向上，前进方向 -Z，s = -z；lateral 为离路中心的横向偏移（右/湖侧为正）。
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { roadX, roadY, LENGTH } from './route.js';
+import { roadX, roadY, LENGTH, isPass } from './route.js';
+import { createPassRoadside } from './pass-roadside.js';
 import { heightAt } from './terrain.js';
 
 const CLEAR = 4.65;                       // 固体外缘到路中心的最小距离
@@ -795,8 +796,10 @@ export function createLandmarks(scene) {
     if (an) addString(p.at(drop), an, opt);
   };
 
-  // ① 起点左侧路肩（最重要）
-  batch(() => {
+  if (isPass) createPassRoadside(group, { roadPoint, solid, canvasTexture });
+
+  // ① 湖岸起点左侧路肩
+  if (!isPass) batch(() => {
     const A = addPole(4.6, -6.3, 6.6, { thick: 1.2 });
     const B = addPole(21, -9.4, 5.2);
     const C = addPole(10, -15.5, 5.6);
@@ -819,9 +822,10 @@ export function createLandmarks(scene) {
 
   // ② s≈720：中央高杆的伞形经幡 + 玛尼堆
   batch(() => {
-    const M = addPole(724, -11.6, 9.2, { thick: 1.5, baseR: 0.85 });
+    const summit = isPass ? LENGTH - 42 : 724;
+    const M = addPole(summit, -11.6, 9.2, { thick: 1.5, baseR: 0.85 });
     if (M) {
-      const c = roadPoint(724, -11.6);
+      const c = roadPoint(summit, -11.6);
       for (let i = 0; i < 11; i++) {
         const a = (i / 11) * Math.PI * 2 + 0.2;
         const px = c.x + Math.cos(a) * 5.9, pz = c.z + Math.sin(a) * 6.6;
@@ -830,12 +834,12 @@ export function createLandmarks(scene) {
       }
       poleStreamers(M, [1, 2, 4, 0, 3]);
     }
-    addCairn(709, -8.6, 1.35, 1.8);
-    addCairn(734, -7.4, 0.7, 0.85, { slabs: [0] });
+    addCairn(summit - 15, -8.6, 1.35, 1.8);
+    addCairn(summit + 10, -7.4, 0.7, 0.85, { slabs: [0] });
   });
 
   // ③ s≈1550：层层长幡 + 一列立幡 + 湖侧矮玛尼堆
-  batch(() => {
+  if (!isPass) batch(() => {
     const A = addPole(1538, -7.2, 5.8);
     const B = addPole(1570, -8.4, 6.4, { thick: 1.15 });
     const C = addPole(1553, -19, 7.2, { thick: 1.2 });
@@ -883,7 +887,7 @@ export function createLandmarks(scene) {
   });
 
   // ── 零星旧路桩（弯道外侧） ──
-  for (const [s, n] of [[168, 3], [455, 2], [985, 3], [1362, 2], [1890, 3], [2262, 2]]) {
+  if (!isPass) for (const [s, n] of [[168, 3], [455, 2], [985, 3], [1362, 2], [1890, 3], [2262, 2]]) {
     const curv = roadX(s + 8) - 2 * roadX(s) + roadX(s - 8);
     const side = curv > 0 ? -1 : 1; // 右弯外侧在左
     for (let i = 0; i < n; i++) {
@@ -898,7 +902,7 @@ export function createLandmarks(scene) {
   }
 
   // ── 路缘零星枯草与碎石（非固体） ──
-  for (let s = -40; s < LENGTH + 80; s += range(3.5, 11)) {
+  for (let s = -40; !isPass && s < LENGTH + 80; s += range(3.5, 11)) {
     const lat = (rnd() < 0.5 ? -1 : 1) * range(5.3, 11);
     const c = roadPoint(s, lat);
     scatterGrass(c.x, c.z, 0, 0.9, 2 + ((rnd() * 5) | 0));

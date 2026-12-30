@@ -2,7 +2,7 @@
 // 坐标约定：s = -z，朝 -Z 前进，+X 为右；heading 从 -Z 向右为正（弧度），Object3D 偏航 = -heading。
 import * as THREE from 'three';
 import assets from 'game-assets';
-import { LENGTH } from './route.js';
+import { LENGTH, isPass } from './route.js';
 import { createTerrain, heightAt } from './terrain.js';
 import { createLandmarks } from './landmarks.js';
 import { createVehicle } from './vehicle.js';
@@ -29,7 +29,7 @@ const KEYS = {
   Space: 'hand',
 };
 const ACTION_KEYS = {
-  KeyC: 'camera', KeyM: 'sound', KeyR: 'reset', KeyH: 'hud', KeyP: 'pause', Escape: 'pause', KeyF: 'fullscreen',
+  KeyC: 'camera', KeyM: 'sound', KeyR: 'reset', KeyH: 'hud', KeyP: 'pause', Escape: 'pause', KeyF: 'fullscreen', KeyL: 'routes',
 };
 // 过终点后的停车指令：油门与刹车同时给，drive 只制动、不会转为倒车。
 const STOP_INPUT = Object.freeze({ gas: true, back: true, left: false, right: false, hand: true });
@@ -43,7 +43,7 @@ const canvas = document.querySelector('#view');
 const input = { gas: false, back: false, left: false, right: false, hand: false };
 const state = {
   ready: false, cockpit: false, muted: false, paused: false, finished: false, hidden: false,
-  started: false, seconds: 0,
+  started: false, seconds: 0, choosing: false,
 };
 
 let renderer, scene, camera, sky, sun, vehicle, drive, land, props;
@@ -70,7 +70,7 @@ function clearInput() {
 
 function syncSound(gesture = false) {
   if (!drive) return;
-  const wanted = audioUnlocked && !state.muted && !state.paused && !state.finished;
+  const wanted = audioUnlocked && !state.muted && !state.paused && !state.finished && !state.choosing;
   // 手势内即使状态没变也再调一次：有些浏览器要在 pointerup / keydown 里才放行 resume。
   if (wanted !== audioOn || (gesture && wanted)) {
     audioOn = wanted;
@@ -89,6 +89,16 @@ window.addEventListener('pointerup', unlockAudio, true);
 window.addEventListener('keydown', (e) => {
   if (e.metaKey || e.ctrlKey || e.altKey) return;
   if (!e.repeat) unlockAudio();
+  if (state.choosing) {
+    if (['Escape', 'KeyL', 'KeyP'].includes(e.code)) {
+      e.preventDefault();
+      if (!e.repeat) action('routes');
+    } else if (e.code.startsWith('Arrow')) {
+      e.preventDefault();
+      ui.moveRoute(['ArrowRight', 'ArrowDown'].includes(e.code) ? 1 : -1);
+    }
+    return;
+  }
   const field = KEYS[e.code];
   if (field) {
     // 弹窗打开时保留空格对按钮的激活
@@ -105,7 +115,7 @@ window.addEventListener('keyup', (e) => {
   if (e.key === 'Meta') { clearInput(); return; } // macOS 按住 Command 时会丢 keyup
   const field = KEYS[e.code];
   if (!field) return;
-  if (e.code === 'Space' && !state.paused && !state.finished) e.preventDefault();
+  if (e.code === 'Space' && !state.paused && !state.finished && !state.choosing) e.preventDefault();
   held.delete(e.code);
   refreshKey(field);
 });
@@ -172,6 +182,13 @@ function readGamepad(dt) {
 
   const hit = pad.pressed; // standard 映射的按键序号
   if (hit.size) unlockAudio();
+  if (hit.has(1) || state.choosing) {
+    if (hit.has(1) || hit.has(9)) action('routes');
+    else if (hit.has(0)) { gamepad.consumeA(); ui.confirmRoute(); }
+    else if (hit.has(12) || hit.has(14)) ui.moveRoute(-1);
+    else if (hit.has(13) || hit.has(15)) ui.moveRoute(1);
+    return input;
+  }
   if (state.finished) {
     if (hit.has(0)) { gamepad.consumeA(); action('restart'); }
   } else if (hit.has(9) || (state.paused && hit.has(0))) { // Menu / Options
@@ -194,6 +211,11 @@ function action(name) {
   if (name === 'fullscreen') { toggleFullscreen(); return; }
   if (!state.ready) return;
   switch (name) {
+    case 'routes':
+      clearInput();
+      state.choosing = !state.choosing;
+      syncSound(true);
+      break;
     case 'camera':
       state.cockpit = !state.cockpit;
       view.yaw = view.pitch = 0;
@@ -238,7 +260,7 @@ function toggleFullscreen() {
   Promise.resolve(call?.()).catch(() => {}); // 被浏览器拒绝时保持原状
 }
 
-/** 回到路面中心并重置计时；s 供重开（0）与验收瞬移使用。 */
+/** 回到路面并重置计时；s 供重开（0）与验收瞬移使用。 */
 function restart(s) {
   Object.assign(state, { paused: false, finished: false, started: false, seconds: 0 });
   drive.finished = false;
@@ -297,7 +319,7 @@ function applyLens() {
 
 function updateCamera(dt) {
   const car = vehicle.root;
-  if (drag.id === null && !state.paused) {
+  if (drag.id === null && !state.paused && !state.choosing) {
     view.idle += dt;
     if (view.idle > 1.2) {
       view.yaw = approach(view.yaw, 0, 2.4, dt);
@@ -391,8 +413,8 @@ function createEnvironment(panorama) {
 }
 
 function createLights() {
-  scene.add(new THREE.HemisphereLight(0xdce8ff, 0x94795c, 1.45));
-  sun = new THREE.DirectionalLight(0xffefd8, 2.1);
+  scene.add(new THREE.HemisphereLight(0xdce8ff, isPass ? 0xa4acb7 : 0x94795c, 1.45));
+  sun = new THREE.DirectionalLight(isPass ? 0xfff8ef : 0xffefd8, isPass ? 1.94 : 2.1);
   sun.castShadow = true;
   sun.shadow.mapSize.set(SHADOW_MAP, SHADOW_MAP);
   Object.assign(sun.shadow.camera, {
@@ -420,7 +442,7 @@ function followSun() {
 
 // ---------------------------------------------------------------- 循环
 function simulate(dt, controls) {
-  const running = !state.paused;
+  const running = !state.paused && !state.choosing;
   if (running) {
     drive.step(dt, state.finished ? STOP_INPUT : controls);
     if (!state.finished) {
@@ -458,6 +480,7 @@ function updateUI() {
     cockpit: state.cockpit,
     muted: state.muted,
     paused: state.paused,
+    choosing: state.choosing,
     finished: state.finished,
     hidden: state.hidden,
     heading: carHeading(),
@@ -470,7 +493,7 @@ function render() {
   renderer.render(scene, camera);
   // 后视镜只在车内刷新（限频在 vehicle 内），放在主画面之后以复用本帧阴影。
   if (!state.cockpit) return;
-  const firstMirrorFrame = vehicle.renderMirrors(renderer, scene, performance.now(), state.paused);
+  const firstMirrorFrame = vehicle.renderMirrors(renderer, scene, performance.now(), state.paused || state.choosing);
   sky.position.copy(camera.position); // 天空球跟随过后置相机，移回主相机
   sky.updateMatrixWorld();
   if (firstMirrorFrame) renderer.render(scene, camera); // 刚进车内：本帧就显示镜像
@@ -500,7 +523,7 @@ async function boot() {
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
   scene = new THREE.Scene();
-  scene.fog = new THREE.FogExp2(0xb5b5b2, 0.0011);
+  scene.fog = isPass ? new THREE.FogExp2(0xc2d4e5, 0.00125) : new THREE.FogExp2(0xb5b5b2, 0.0011);
   camera = new THREE.PerspectiveCamera(46, 1, CHASE_NEAR, FAR);
 
   const panorama = await new THREE.TextureLoader().loadAsync(assets['sky.webp']);

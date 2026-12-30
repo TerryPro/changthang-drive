@@ -1,7 +1,5 @@
-// 路线中心线。s = -世界z（米），起点 s=0 在世界 x=0，朝 -Z 前进，x 正方向为右（湖侧）。
+// 路线中心线。s = -世界z（米），起点 s=0 在世界 x=0，朝 -Z 前进，x 正方向为右。
 // roadX / roadY 均为三次样条（C2；仅 s=0 处为 C1），任意 s 可采样，超出节点范围后保持水平直线。
-
-export const LENGTH = 2400;
 
 // [s, 值]。s=0 处两侧斜率单独指定，保证起点方向。
 const X_BACK = [
@@ -84,10 +82,56 @@ const xAhead = makeSpline(X_AHEAD, 0, 0);
 const yBack = makeSpline(Y_BACK, 0, START_SLOPE_Y);
 const yAhead = makeSpline(Y_AHEAD, START_SLOPE_Y, 0);
 
-export function roadX(s) {
-  return s < 0 ? xBack(s) : xAhead(s);
+// G109 唐古拉北坡意象。按游戏里程设计，非实测轨迹。山口后保留一段下坡供远眺。
+const passX = makeSpline([
+  [-600, -28], [-250, 36], [-85, 4], [0, 0], [95, -4], [260, -46],
+  [470, 16], [690, 74], [840, 36], [975, -21], [1100, 12],
+  [1240, 56], [1390, 8], [1550, -62], [1730, -12],
+  // 中段三处收紧的弯心，对应路肩黄黑导向板。
+  [1850, 60], [1890, 71], [1945, 55], [2010, 18],
+  [2145, -42], [2190, -55], [2240, -41], [2290, -12],
+  [2380, 42], [2420, 53], [2465, 44], [2560, 28],
+  [2720, -38], [2880, -24], [3030, 4], [3200, 0], [3480, -48],
+  [3780, 24], [4250, 0],
+], 0, 0);
+const passY = makeSpline([
+  [-600, 70], [-200, 91], [0, 86], [155, 83], [430, 95], [650, 112],
+  [860, 114], [1150, 135], [1350, 141], [1530, 137], [1760, 151],
+  [2000, 171], [2200, 177], [2430, 194], [2630, 210], [2880, 218],
+  [3040, 228], [3200, 231], [3410, 225], [3700, 240], [3980, 266], [4250, 248],
+], 0, 0);
+
+// 逐米累加三维中心线弧长，供里程、进度和均速共用。
+function distanceAlong(length, x, y) {
+  const meters = new Float64Array(length + 1);
+  for (let s = 1; s <= length; s++) {
+    meters[s] = meters[s - 1] + Math.hypot(1, x(s) - x(s - 1), y(s) - y(s - 1));
+  }
+  return (s) => {
+    const i = Math.min(length - 1, Math.floor(s));
+    return meters[i] + (meters[i + 1] - meters[i]) * (s - i);
+  };
 }
 
-export function roadY(s) {
-  return s < 0 ? yBack(s) : yAhead(s);
-}
+const passLength = 3200;
+export const routes = [
+  {
+    id: 'lake', title: '羌塘无人区', subtitle: 'CHANGTHANG · TIBET', goal: '北岸垭口',
+    description: '湖岸砂石路 · 起伏缓弯', length: 2400, baseAltitude: 4718,
+    distanceAt: (s) => s, // 保留原线里程
+    roadX: (s) => s < 0 ? xBack(s) : xAhead(s),
+    roadY: (s) => s < 0 ? yBack(s) : yAhead(s),
+  },
+  {
+    id: 'tanggula', title: '青藏公路', subtitle: 'G109 · TANGGULA', goal: '唐古拉山口',
+    description: '雪岭柏油路 · 连弯爬坡', length: passLength, baseAltitude: 5000,
+    distanceAt: distanceAlong(passLength, passX, passY),
+    roadX: passX, roadY: passY,
+  },
+];
+
+// 每次载入仅构建一个世界，离线 HTML 和网页版都可用查询参数直接选线。
+const routeId = new URLSearchParams(globalThis.location?.search).get('route');
+export const route = routes.find((r) => r.id === routeId) ?? routes[0];
+export const isPass = route.id === 'tanggula';
+export const { length: LENGTH, roadX, roadY } = route;

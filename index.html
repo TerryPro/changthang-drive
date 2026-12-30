@@ -33,6 +33,10 @@
   </header>
 
   <nav class="tools hud" aria-label="游戏控制">
+    <button type="button" class="tool map-tool" data-action="routes" aria-label="选择路线" aria-haspopup="dialog">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m2.5 5 6-2.5 7 2.5 6-2.5V19l-6 2.5-7-2.5-6 2.5ZM8.5 2.5V19m7-14v16.5"/></svg>
+      <span>路线</span><span class="tip">选择路线<kbd>L</kbd></span>
+    </button>
     <button type="button" class="tool" id="btn-camera" data-action="camera" aria-label="切换视角">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.500 8.500a2 2 0 0 1 2-2h2l1.600-2.200h5.800l1.600 2.200h2a2 2 0 0 1 2 2v8.800a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2Z"/><circle cx="12" cy="12.800" r="3.400"/></svg>
       <span class="tip">视角<kbd>C</kbd></span>
@@ -122,6 +126,7 @@
       <button type="button" class="primary" data-action="pause">继续行驶</button>
       <p class="pad-hint for-pad">手柄按<kbd data-pad="a">A</kbd>继续</p>
       <div class="options">
+        <button type="button" data-action="routes">选择路线</button>
         <button type="button" data-action="restart">重新开始</button>
         <button type="button" data-action="reset">回正车辆</button>
         <button type="button" data-action="fullscreen" class="fs">全屏</button>
@@ -133,6 +138,7 @@
           <div><dt><kbd>A</kbd><kbd>D</kbd></dt><dd>转向（方向键同效）</dd></div>
           <div><dt><kbd>空格</kbd></dt><dd>手刹</dd></div>
           <div><dt><kbd>R</kbd></dt><dd>回正车辆</dd></div>
+          <div><dt><kbd>L</kbd></dt><dd>选择路线</dd></div>
           <div><dt><kbd>C</kbd></dt><dd>车内 / 车外</dd></div>
           <div><dt><kbd>M</kbd></dt><dd>静音</dd></div>
           <div><dt><kbd>P</kbd><kbd>Esc</kbd></dt><dd>暂停 / 继续</dd></div>
@@ -155,6 +161,7 @@
           <div><dt><kbd data-pad="a">A</kbd></dt><dd>手刹</dd></div>
           <div><dt><kbd data-pad="x">X</kbd></dt><dd>回正车辆</dd></div>
           <div><dt><kbd data-pad="y">Y</kbd></dt><dd>切换视角</dd></div>
+          <div><dt><kbd data-pad="b">B</kbd></dt><dd>选择路线</dd></div>
           <div><dt><kbd data-pad="menu">Menu</kbd></dt><dd>暂停 / 继续</dd></div>
           <div><dt><kbd data-pad="view">View</kbd></dt><dd>显隐界面</dd></div>
           <div><dt>暂停时<kbd data-pad="a">A</kbd></dt><dd>继续</dd></div>
@@ -174,7 +181,18 @@
         <div><dt>均速</dt><dd><span id="finish-speed">0</span><small>km/h</small></dd></div>
       </dl>
       <button type="button" class="primary" data-action="restart">再走一程</button>
+      <button type="button" class="link" data-action="routes">选择路线</button>
       <p class="pad-hint for-pad">手柄按<kbd data-pad="a">A</kbd>再走一程</p>
+    </div>
+  </div>
+
+  <div class="overlay routes" id="routes" role="dialog" aria-modal="true" aria-labelledby="routes-title" tabindex="-1" hidden>
+    <div class="sheet">
+      <h2 id="routes-title">选择路线</h2>
+      <div id="route-list"></div>
+      <p class="route-note">切换路线将从新起点出发，本次进度不会保留。</p>
+      <p class="pad-hint for-pad">十字键选择 <kbd data-pad="a">A</kbd>确认 <kbd data-pad="b">B</kbd>返回</p>
+      <button type="button" class="link" data-action="routes">返回</button>
     </div>
   </div>
 </div>

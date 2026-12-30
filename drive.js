@@ -5,7 +5,7 @@
 //   forward = (sin h, 0, -cos h), right = (cos h, 0, sin h), Object3D yaw = -h.
 //   steer > 0 turns right. Positive pitch = nose up, positive roll = right side up.
 import * as THREE from 'three';
-import { roadX, roadY, LENGTH } from './route.js';
+import { roadX, roadY, LENGTH, isPass } from './route.js';
 import { heightAt } from './terrain.js';
 
 const ROAD_HALF = 3.8;
@@ -211,7 +211,7 @@ export function createDrive(scene, car, obstacles = []) {
     h = wrap(h + yawRate * dt);
 
     // lateral slip: inertia pushes outward, tyres recover it
-    const grip = hand ? 2.1 : lerp(9.5, 5.5, offAmt);
+    const grip = hand ? 2.1 : lerp(isPass ? 11.5 : 9.5, 5.5, offAmt);
     vLat -= yawRate * v * dt * (hand ? 0.75 : 0.42);
     vLat *= Math.exp(-grip * dt);
     vLat = clamp(vLat, -7, 7);
@@ -234,7 +234,7 @@ export function createDrive(scene, car, obstacles = []) {
 
     // body springs
     const accel = clamp((drive.speed - prev) / dt, -14, 9);
-    const rough = smooth(0.5, 14, Math.abs(drive.speed)) * (0.12 + offAmt);
+    const rough = smooth(0.5, 14, Math.abs(drive.speed)) * ((isPass ? 0.025 : 0.12) + offAmt);
     const pos = x * 0.9 - z * 1.7;
     const bumpA = Math.sin(pos * 2.3) * 0.6 + Math.sin(pos * 5.1 + 1.7) * 0.4;
     const bumpB = Math.sin(pos * 1.7 + x * 3.1) * 0.7 + Math.sin(pos * 4.3) * 0.3;
@@ -314,7 +314,9 @@ export function createDrive(scene, car, obstacles = []) {
 
   function reset(s = 0) {
     s = clamp(Number.isFinite(s) ? s : 0, S_MIN, S_MAX);
-    x = roadX(s); z = -s; h = roadHeading(s);
+    h = roadHeading(s);
+    x = roadX(s) + (isPass ? 1.74 / Math.cos(h) : 0);
+    z = -s;
     vLat = yawRate = throttle = freeTime = offAmt = impact = 0;
     wasHit = false;
     for (const k in spring) spring[k] = 0;
@@ -526,6 +528,7 @@ function createDust(scene) {
           col = mix(vec3(0.27, 0.18, 0.11), vec3(0.74, 0.54, 0.34), lit);
           a *= smoothstep(-0.02, 0.3, vHeight - p.y * vSize * 0.5);
         }
+        ${isPass ? 'col = mix(vec3(0.42, 0.48, 0.56), vec3(0.88, 0.94, 1.0), vInfo.z);' : ''}
         a *= vNear;
         if (a < 0.004) discard;
         gl_FragColor = vec4(col, a);
@@ -571,7 +574,8 @@ function createDust(scene) {
   return {
     emit(dt, e) {
       const av = Math.abs(e.speed);
-      const strength = clamp(smooth(1.5, 24, av) * (0.75 + e.off * 0.8) + smooth(1, 4, e.slip) * 0.7 + e.launch * 0.8, 0, 1.6);
+      const strength = clamp(smooth(1.5, 24, av) * (0.75 + e.off * 0.8) + smooth(1, 4, e.slip) * 0.7 + e.launch * 0.8, 0, 1.6)
+        * (isPass ? e.off : 1);
       if (strength < 0.02) return;
       acc += dt * strength * 190;
       gritAcc += dt * strength * (30 + e.off * 80);

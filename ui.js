@@ -1,20 +1,20 @@
-import { roadX, roadY, LENGTH } from './route.js';
+import { roadX, roadY, LENGTH, route, routes } from './route.js';
 
-const BASE_ALTITUDE = 4718;
+const totalMeters = route.distanceAt(LENGTH);
 const MAX_KMH = 140;
 const LIMIT_KMH = 100;
 const ARC_START = 135; // SVG 角度：0° 指向右，顺时针为正
 const ARC_SWEEP = 270;
 const PAD_LABELS = {
-  xbox: { a: 'A', x: 'X', y: 'Y', lt: 'LT', rt: 'RT', menu: 'Menu', view: 'View' },
-  ps: { a: '×', x: '□', y: '△', lt: 'L2', rt: 'R2', menu: 'Options', view: 'Create' },
-  shanwan: { a: '×', x: '□', y: '△', lt: 'L1/L2', rt: 'R1/R2', menu: 'Start', view: 'Select' },
+  xbox: { a: 'A', b: 'B', x: 'X', y: 'Y', lt: 'LT', rt: 'RT', menu: 'Menu', view: 'View' },
+  ps: { a: '×', b: '○', x: '□', y: '△', lt: 'L2', rt: 'R2', menu: 'Options', view: 'Create' },
+  shanwan: { a: '×', b: '○', x: '□', y: '△', lt: 'L1/L2', rt: 'R1/R2', menu: 'Start', view: 'Select' },
 };
 const TOAST_MS = 3200;
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const angleOf = (kmh) => ARC_START + (clamp(kmh, 0, MAX_KMH) / MAX_KMH) * ARC_SWEEP;
-const altitudeAt = (s) => Math.round(BASE_ALTITUDE + roadY(s));
+const altitudeAt = (s) => Math.round(route.baseAltitude + roadY(s));
 
 function polar(r, deg) {
   const a = (deg * Math.PI) / 180;
@@ -54,7 +54,17 @@ function roadHeading(s) {
 function nextTurn(s) {
   for (let d = 0; d <= 240 && s + d < LENGTH - 40; d += 10) {
     const delta = roadHeading(s + d + 45) - roadHeading(s + d);
-    if (Math.abs(delta) > 0.15) return { d, right: delta > 0, sharp: Math.abs(delta) > 0.45 };
+    if (Math.abs(delta) > 0.15) {
+      const meters = route.distanceAt(s + d + 20) - route.distanceAt(s);
+      // 入弯前就检查同向弯心，避免到弯心才提示急弯。
+      let sharp = Math.abs(delta) > 0.45;
+      for (let i = 10; !sharp && i <= 50 && s + d + i < LENGTH - 40; i += 10) {
+        const bend = roadHeading(s + d + i + 45) - roadHeading(s + d + i);
+        if (bend * delta <= 0) break;
+        sharp = Math.abs(bend) > 0.45;
+      }
+      return { d: Math.round(meters / 10) * 10, right: delta > 0, sharp };
+    }
   }
   return null;
 }
@@ -72,23 +82,66 @@ function gearFor(speed, kmh) {
   return `D${1 + [23, 45, 67, 88].filter((limit) => kmh >= limit).length}`;
 }
 
+// 每条路线的高度剖面按自身高差缩放，横轴按游戏里程采样。
+function routeCard(r) {
+  const length = r.distanceAt(r.length);
+  const samples = Array.from({ length: 161 }, (_, i) => r.length * i / 160);
+  const heights = samples.map(r.roadY);
+  const low = Math.min(...heights), range = Math.max(1, Math.max(...heights) - low);
+  const points = samples.map((s, i) =>
+    (4 + 252 * r.distanceAt(s) / length).toFixed(1) + ',' + (58 - 48 * (heights[i] - low) / range).toFixed(1));
+  const altitude = (s) => Math.round(r.baseAltitude + r.roadY(s));
+  const card = document.createElement('button');
+  card.type = 'button';
+  card.dataset.route = r.id;
+  card.setAttribute('aria-current', String(r === route));
+  card.innerHTML = `
+    <span class="route-meta">${r.title}<b>${r === route ? '当前路线' : '出发 →'}</b></span>
+    <strong>${r.goal}</strong>
+    <span>${r.description}</span>
+    <svg viewBox="0 0 260 68" aria-hidden="true">
+      <path d="M4 12H256 M4 36H256 M4 60H256" stroke="var(--edge)" stroke-dasharray="2 5"/>
+      <path d="M${points.join(' L')} V66 H4 Z" fill="currentColor" opacity=".12" stroke="none"/>
+      <polyline points="${points.join(' ')}" stroke-width="2"/>
+    </svg>
+    <span class="route-meta">${altitude(0)} → ${altitude(r.length)} m<b>${(length / 1000).toFixed(2)} km</b></span>`;
+  return card;
+}
+
 export function createUI(action, input) {
   const $ = (id) => document.getElementById(id);
   const root = $('ui');
+  root.dataset.map = route.id;
   const el = Object.fromEntries(
     ['altitude', 'btn-camera', 'btn-sound', 'notice', 'notice-text', 'dial', 'needle', 'speed', 'gear',
-      'turn', 'turn-text', 'remain', 'track', 'fill', 'car', 'keys', 'restore', 'pause', 'finish',
+      'turn', 'turn-text', 'remain', 'track', 'fill', 'car', 'keys', 'restore', 'pause', 'finish', 'routes',
       'help', 'help-toggle', 'finish-alt', 'finish-time', 'finish-speed', 'loader', 'loader-title',
       'loader-text', 'reload', 'pad-keys', 'pad-toast', 'pad-toast-text', 'pad-note'].map((id) => [id, $(id)]),
   );
   const nodes = [...el.track.querySelectorAll('.node')];
   const hudParts = [...root.querySelectorAll('.hud, .touch, .restore')];
   const sweep = buildDial(el.dial);
+  const cards = routes.map(routeCard);
+  $('route-list').append(...cards);
+  const current = cards[routes.indexOf(route)];
+  function moveRoute(delta) {
+    const index = cards.indexOf(document.activeElement);
+    cards[(index + delta + cards.length) % cards.length].focus();
+  }
+  function confirmRoute() {
+    (cards.includes(document.activeElement) ? document.activeElement : current).click();
+  }
 
   const setText = (node, value) => {
     const text = String(value);
     if (node.textContent !== text) node.textContent = text;
   };
+  setText(root.querySelector('.name h1'), route.title);
+  setText(root.querySelector('.name p'), route.subtitle);
+  setText(root.querySelector('.goal h2'), route.goal);
+  setText($('finish-title'), route.goal);
+  setText(el['loader-title'], route.title);
+  document.title = route.title + ' · ' + route.goal;
 
   // ---------- 触屏：按指针计数，支持多指 ----------
   const holds = [...root.querySelectorAll('[data-hold]')].map((button) => ({
@@ -148,6 +201,13 @@ export function createUI(action, input) {
   root.addEventListener('click', (event) => {
     const button = event.target.closest('button');
     if (!button) return;
+    if (button.dataset.route) {
+      if (button === current) return action('routes');
+      const target = new URL(location.href);
+      target.searchParams.set('route', button.dataset.route);
+      location.assign(target.href);
+      return;
+    }
     if (button.dataset.ui === 'help') setHelp(el.help.hidden);
     const name = button.dataset.action;
     if (!name) return;
@@ -239,6 +299,7 @@ export function createUI(action, input) {
     setHelp(false);
     el.pause.hidden = next !== 'pause';
     el.finish.hidden = next !== 'finish';
+    el.routes.hidden = next !== 'routes';
     root.classList.toggle('is-overlay', next !== null);
     root.classList.toggle('is-finished', next === 'finish');
     for (const part of hudParts) part.inert = next !== null;
@@ -247,11 +308,12 @@ export function createUI(action, input) {
       const seconds = Math.max(0, state.seconds || 0);
       setText(el['finish-alt'], altitudeAt(LENGTH));
       setText(el['finish-time'], formatTime(seconds));
-      setText(el['finish-speed'], seconds > 0 ? Math.round((LENGTH / seconds) * 3.6) : 0);
+      setText(el['finish-speed'], seconds > 0 ? Math.round((totalMeters / seconds) * 3.6) : 0);
     }
     autoHelp();
     // 焦点落在对话框本身，按住中的驾驶键不会误触按钮
-    if (next) el[next].focus({ preventScroll: true });
+    if (next === 'routes') current.focus();
+    else if (next) el[next].focus({ preventScroll: true });
     else document.activeElement?.blur?.();
   }
 
@@ -271,7 +333,7 @@ export function createUI(action, input) {
     const kmh = Math.abs(speed) * 3.6;
 
     syncPad(state);
-    showOverlay(state.finished ? 'finish' : state.paused ? 'pause' : null, state);
+    showOverlay(state.choosing ? 'routes' : state.finished ? 'finish' : state.paused ? 'pause' : null, state);
     refreshPadMessages();
     root.classList.toggle('is-hidden', !!state.hidden);
     root.classList.toggle('is-cockpit', !!state.cockpit);
@@ -295,8 +357,9 @@ export function createUI(action, input) {
 
     // 海拔与路线
     setText(el.altitude, altitudeAt(s));
-    const progress = s / LENGTH;
-    setText(el.remain, ((LENGTH - s) / 1000).toFixed(2));
+    const meters = state.finished ? totalMeters : route.distanceAt(s);
+    const progress = meters / totalMeters;
+    setText(el.remain, ((totalMeters - meters) / 1000).toFixed(2));
     el.fill.style.transform = `scaleX(${progress.toFixed(4)})`;
     el.car.style.left = `${(progress * 100).toFixed(2)}%`;
     el.track.setAttribute('aria-valuenow', String(Math.round(progress * 100)));
@@ -307,7 +370,7 @@ export function createUI(action, input) {
       const turn = nextTurn(s);
       el.turn.hidden = !turn;
       if (turn) {
-        const where = turn.d < 20 ? '前方' : `${turn.d + 20} m`;
+        const where = turn.d < 40 ? '前方' : `${turn.d} m`;
         setText(el['turn-text'], `${where} ${turn.right ? '右' : '左'}${turn.sharp ? '急弯' : '弯'}`);
         el.turn.classList.toggle('left', !turn.right);
       }
@@ -340,5 +403,5 @@ export function createUI(action, input) {
     el.reload.hidden = false;
   }
 
-  return { update, ready, error };
+  return { update, ready, error, moveRoute, confirmRoute };
 }

@@ -4,6 +4,7 @@ import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { routes } from './route.js';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const htmlFile = path.join(root, '羌塘无人区.html');
@@ -310,6 +311,15 @@ try {
         assert(c.s > b.s + 0.3, '继续后没有前进');
       });
 
+      await padCheck('B 选线、十字键选择、B 返回', async () => {
+        await push(1);
+        assert(await pad.locator('#routes').isVisible(), '未显示选线');
+        await push(PAD.RIGHT);
+        const id = await pad.evaluate(() => document.activeElement.dataset.route);
+        await push(1);
+        assert(id === 'tanggula' && !await pad.locator('#routes').isVisible(), '选线或返回失败');
+      });
+
       await padCheck('X 回正', async () => {
         await run(press(PAD.RT), 90);
         await run({}, 3);
@@ -577,10 +587,12 @@ try {
       return shot('lakeside.jpg');
     });
 
-    await check('实时跑完全程 midway.jpg / finish.jpg（从 s=0，不瞬移）', async () => {
-      const { LENGTH, roadX } = await import('./route.js');
-      const road = Array.from({ length: LENGTH + 121 }, (_, s) => roadX(s));
-      const MID_S = 420; // 湖畔右弯
+    async function runRoute(route, MID_S, prefix = '') {
+      const { length: LENGTH, roadX } = route;
+      const road = Array.from({ length: LENGTH + 121 }, (_, s) => {
+        const slope = roadX(s + 0.5) - roadX(s - 0.5);
+        return roadX(s) + (route.id === 'tanggula' ? 1.74 * Math.hypot(1, slope) : 0);
+      });
       await releaseAll();
       await action('restart');
 
@@ -642,9 +654,9 @@ try {
         const run = (untilS, frames) => page.evaluate(([s, n]) => window.testRun.drive(s, n), [untilS, frames]);
         const mid = await run(MID_S, 60 * 180);
         assert(mid.startS < 1, `起点不是 s=0：${mid.startS}`);
-        assert(mid.s >= MID_S, `没开到湖畔弯道，停在 s=${mid.s.toFixed(1)}`);
-        assert(mid.speed > 40, `湖畔弯道车速过低：${mid.speed.toFixed(0)} km/h`);
-        await shot('midway.jpg');
+        assert(mid.s >= MID_S, `没开到指定弯道，停在 s=${mid.s.toFixed(1)}`);
+        assert(mid.speed > 40, `弯道车速过低：${mid.speed.toFixed(0)} km/h`);
+        await shot(prefix + 'midway.jpg');
 
         const end = await run(LENGTH, 60 * 180);
         assert(end.finished, `未完赛，停在 s=${end.s.toFixed(1)}`);
@@ -655,17 +667,17 @@ try {
           for (let i = 0; i < 180; i++) step(1 / 60); // 过线后让游戏自己刹停
         });
         await page.waitForTimeout(800);
-        await shot('finish.jpg');
+        await shot(prefix + 'finish.jpg');
 
         const ui = await page.evaluate(() => ({
           time: document.querySelector('#finish-time').textContent.trim(),
           speed: Number(document.querySelector('#finish-speed').textContent),
         }));
         const seconds = end.frames / 60;
-        const average = LENGTH / seconds * 3.6;
+        const average = route.distanceAt(LENGTH) / seconds * 3.6;
         const offroad = end.offroad / 60;
         const summary = `结算用时 ${ui.time}、均速 ${ui.speed} km/h；物理 ${seconds.toFixed(1)} s，最高 ${end.maxSpeed.toFixed(0)} km/h，` +
-          `弯道截图 ${mid.speed.toFixed(0)} km/h @ s=${Math.round(mid.s)}，最大偏离中线 ${end.maxLateral.toFixed(2)} m，偏离路面 ${offroad.toFixed(2)} s`;
+          `弯道截图 ${mid.speed.toFixed(0)} km/h @ s=${Math.round(mid.s)}，最大偏离目标线 ${end.maxLateral.toFixed(2)} m，偏离路面 ${offroad.toFixed(2)} s`;
         assert(end.maxJump < 1, `单帧位移 ${end.maxJump.toFixed(2)} m，疑似瞬移`);
         assert(seconds > 70 && seconds < 150, `用时不合理：${summary}`);
         assert(ui.speed > 55 && ui.speed < 115 && Math.abs(ui.speed - average) < 3, `结算均速异常：${summary}`);
@@ -679,6 +691,57 @@ try {
           delete window.testRun;
         });
       }
+    }
+
+    const [lake, pass] = routes;
+    await check('北岸垭口全程（从 s=0，不瞬移）', () => runRoute(lake, 420));
+
+    async function switchRoute(id) {
+      await page.locator(`[data-route="${id}"]`).click();
+      await page.waitForURL((u) => u.searchParams.get('route') === id);
+      await page.waitForFunction(() => !!window.game, null, { timeout: 120000 });
+      await page.locator('#loader').waitFor({ state: 'hidden' });
+    }
+
+    await check('切换到青藏公路，核对起点、暂停和回正', async () => {
+      await page.locator('#finish [data-action="routes"]').click();
+      await switchRoute(pass.id);
+      const value = (id) => page.locator('#' + id).textContent();
+      assert(await value('altitude') === '5086' && await value('remain') === '3.40', '新路线起点数据异常');
+      await shot('.tools/tanggula-start.jpg');
+      await holding(['KeyW'], () => step(90));
+      const before = await state();
+      await page.keyboard.press('KeyL');
+      await step(60);
+      assert(before.speed > 0 && (await state()).s === before.s, '选线时车辆没有暂停');
+      await page.keyboard.press('Escape');
+      await reset(2100);
+      await holding(['KeyW', 'KeyA'], () => step(50));
+      await action('reset');
+      const car = await state();
+      const dx = pass.roadX(car.s + 0.5) - pass.roadX(car.s - 0.5);
+      const lateral = (car.pos[0] - pass.roadX(car.s)) / Math.hypot(1, dx);
+      assert(car.speed === 0 && Math.abs(lateral - 1.74) < 0.02, '回正未停在右侧车道');
+      await reset(3150);
+      await shot('.tools/tanggula-summit.jpg');
+    });
+    await check('唐古拉山口全程（右侧车道，从 s=0，不瞬移）', async () => {
+      const summary = await runRoute(pass, 1860, '.tools/tanggula-');
+      assert(await page.locator('#finish-title').textContent() === pass.goal, '终点名称异常');
+      assert(await page.locator('#finish-alt').textContent() === '5231', '终点海拔异常');
+      assert(await page.locator('#remain').textContent() === '0.00', '终点剩余里程异常');
+      return summary;
+    });
+    await check('重开保留新线，从暂停菜单返回湖岸', async () => {
+      await action('restart');
+      assert((await state()).s === 0 && await page.locator('#remain').textContent() === '3.40', '重开异常');
+      await action('pause');
+      await page.locator('#pause [data-action="routes"]').click();
+      await page.keyboard.press('Escape');
+      assert(await page.locator('#pause').isVisible(), '选线返回后应继续暂停');
+      await page.locator('#pause [data-action="routes"]').click();
+      await switchRoute(lake.id);
+      assert(await page.locator('#remain').textContent() === '2.40', '湖岸里程异常');
     });
 
     await check('碰撞框截图 debug.jpg', async () => {
