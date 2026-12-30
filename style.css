@@ -251,6 +251,31 @@ kbd {
 }
 .turn svg { width: 20px; height: 20px; stroke-width: 1.5; color: var(--white); }
 .turn.left svg { transform: scaleX(-1); }
+#stage {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-bottom: 10px;
+  font-size: 12px;
+  letter-spacing: .07em;
+}
+#stage b { font-weight: 600; white-space: pre; }
+#stage span { color: var(--soft); border-left: 1px solid var(--dim); padding-left: 10px; }
+[data-map="lake"] .route {
+  isolation: isolate;
+}
+[data-map="lake"] .route::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: -26px -44px;
+  background: radial-gradient(closest-side, rgba(5, 10, 14, .54), rgba(5, 10, 14, .21) 66%, transparent);
+}
+@media (max-width: 660px) {
+  #stage { font-size: 10px; gap: 6px; letter-spacing: 0; }
+  #stage span { padding-left: 6px; }
+}
 .goal { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
 .pin { width: 21px; height: 21px; }
 .pin .diamond { stroke: var(--amber); stroke-width: 1.4; }

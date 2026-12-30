@@ -2,7 +2,7 @@
 // 坐标约定：s = -z，朝 -Z 前进，+X 为右；heading 从 -Z 向右为正（弧度），Object3D 偏航 = -heading。
 import * as THREE from 'three';
 import assets from 'game-assets';
-import { LENGTH, isPass } from './route.js';
+import { LENGTH, isPass, stages } from './route.js';
 import { createTerrain, heightAt } from './terrain.js';
 import { createLandmarks } from './landmarks.js';
 import { createVehicle } from './vehicle.js';
@@ -47,6 +47,9 @@ const state = {
 };
 
 let renderer, scene, camera, sky, sun, vehicle, drive, land, props;
+const dusk = { value: 0 };
+const sunlight = new THREE.Color(0xffefd8), alpenglow = new THREE.Color(0xffb785);
+const dayHaze = new THREE.Color(0xb5b5b2), roseHaze = new THREE.Color(0xd9aaa0);
 let audioUnlocked = false, audioOn = false, failed = false;
 
 const ui = createUI(action, input);
@@ -277,6 +280,7 @@ function settle() {
   view.pivotY = vehicle.root.position.y + PIVOT_HEIGHT;
   vehicle.update(0, drive.speed, drive.steer, drive.brake, state.cockpit);
   vehicle.invalidateMirrors();
+  props.update(0, drive.s);
   updateCamera(0);
   land.update(0, camera);
   followSun();
@@ -355,7 +359,7 @@ function updateCamera(dt) {
 // ---------------------------------------------------------------- 天空与光照
 function createSky(panorama) {
   const material = new THREE.ShaderMaterial({
-    uniforms: { panorama: { value: panorama } },
+    uniforms: { panorama: { value: panorama }, dusk },
     vertexShader: /* glsl */`
       varying vec3 vDir;
       void main() {
@@ -364,6 +368,7 @@ function createSky(panorama) {
       }`,
     fragmentShader: /* glsl */`
       uniform sampler2D panorama;
+      uniform float dusk;
       varying vec3 vDir;
       void main() {
         vec3 dir = normalize(vDir);
@@ -376,6 +381,10 @@ function createSky(panorama) {
         dx.x -= floor(dx.x + 0.5);
         dy.x -= floor(dy.x + 0.5);
         gl_FragColor = textureGrad(panorama, uv, dx, dy);
+        float horizon = 1.0 - smoothstep(0.02, 0.48, dir.y);
+        vec3 evening = gl_FragColor.rgb * vec3(0.92, 0.54, 0.51)
+          + vec3(0.17, 0.055, 0.043) * horizon + vec3(0.01, 0.014, 0.07);
+        gl_FragColor.rgb = mix(gl_FragColor.rgb, evening, dusk);
         #include <colorspace_fragment>
       }`,
     side: THREE.BackSide,
@@ -432,6 +441,11 @@ const lightUp = new THREE.Vector3().crossVectors(SUN_DIR, lightRight);
 
 // 阴影框跟车；按阴影贴图的纹素对齐移动，避免行驶时阴影边缘闪烁。
 function followSun() {
+  if (!isPass) {
+    dusk.value = THREE.MathUtils.smoothstep(drive.s, stages[6].s, LENGTH - 300);
+    sun.color.lerpColors(sunlight, alpenglow, dusk.value);
+    scene.fog.color.lerpColors(dayHaze, roseHaze, dusk.value);
+  }
   const texel = SHADOW_SPAN / SHADOW_MAP;
   const target = sun.target.position.copy(vehicle.root.position);
   const r = target.dot(lightRight), u = target.dot(lightUp);
@@ -455,7 +469,7 @@ function simulate(dt, controls) {
       }
     }
     vehicle.update(dt, drive.speed, drive.steer, drive.brake, state.cockpit);
-    props.update(dt);
+    props.update(dt, drive.s);
   }
   updateCamera(dt);
   land.update(running ? dt : 0, camera);

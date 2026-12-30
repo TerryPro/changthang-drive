@@ -4,7 +4,7 @@ import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { routes } from './route.js';
+import { routes, stages } from './route.js';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const htmlFile = path.join(root, '羌塘无人区.html');
@@ -658,7 +658,7 @@ try {
         assert(mid.speed > 40, `弯道车速过低：${mid.speed.toFixed(0)} km/h`);
         await shot(prefix + 'midway.jpg');
 
-        const end = await run(LENGTH, 60 * 180);
+        const end = await run(LENGTH, 60 * Math.ceil(route.distanceAt(LENGTH) / 14));
         assert(end.finished, `未完赛，停在 s=${end.s.toFixed(1)}`);
         await releaseAll();
         await page.evaluate(() => {
@@ -679,7 +679,7 @@ try {
         const summary = `结算用时 ${ui.time}、均速 ${ui.speed} km/h；物理 ${seconds.toFixed(1)} s，最高 ${end.maxSpeed.toFixed(0)} km/h，` +
           `弯道截图 ${mid.speed.toFixed(0)} km/h @ s=${Math.round(mid.s)}，最大偏离目标线 ${end.maxLateral.toFixed(2)} m，偏离路面 ${offroad.toFixed(2)} s`;
         assert(end.maxJump < 1, `单帧位移 ${end.maxJump.toFixed(2)} m，疑似瞬移`);
-        assert(seconds > 70 && seconds < 150, `用时不合理：${summary}`);
+        assert(seconds > route.distanceAt(LENGTH) / 32 && seconds < route.distanceAt(LENGTH) / 15, `用时不合理：${summary}`);
         assert(ui.speed > 55 && ui.speed < 115 && Math.abs(ui.speed - average) < 3, `结算均速异常：${summary}`);
         assert(end.maxSpeed < 115, `最高车速异常：${summary}`);
         assert(offroad === 0, `驶出路面：${summary}`);
@@ -694,7 +694,31 @@ try {
     }
 
     const [lake, pass] = routes;
-    await check('北岸垭口全程（从 s=0，不瞬移）', () => runRoute(lake, 420));
+    await check('羌塘沿路 20 公里和八段地貌，检查路面、导航与回正', async () => {
+      let length = 0;
+      for (let s = 0; s < lake.length; s += 0.5) {
+        const t = Math.min(lake.length, s + 0.5);
+        length += Math.hypot(t - s, lake.roadX(t) - lake.roadX(s), lake.roadY(t) - lake.roadY(s));
+      }
+      assert(Math.abs(length - 20000) < 0.1, '中心线长度异常 ' + length);
+      for (const [i, s] of [0, 3098, 5330, 7650, 10250, 12810, 14570, 17870].entries()) {
+        await reset(s);
+        await action('reset');
+        const car = await state();
+        assert(Math.abs(car.pos[0] - lake.roadX(s)) < 0.05 && Math.abs(car.pos[1] - lake.roadY(s)) < 0.4, '回正位置异常 ' + s);
+        assert((await page.locator('#stage-name').textContent()).includes(stages[i].name), '路段异常 ' + s);
+        assert(await page.locator('#remain').textContent() === ((20000 - lake.distanceAt(s)) / 1000).toFixed(2), '里程异常 ' + s);
+        if (i) await shot('.tools/changthang-' + i + '.jpg');
+      }
+      return length.toFixed(2) + ' m';
+    });
+      await check('北岸垭口全程（从 s=0，不瞬移）', async () => {
+        const summary = await runRoute(lake, 420);
+        assert(await page.locator('#finish-title').textContent() === lake.goal, '终点名称异常');
+        assert(await page.locator('#finish-alt').textContent() === '4911', '终点海拔异常');
+        assert(await page.locator('#remain').textContent() === '0.00', '终点剩余里程异常');
+        return summary;
+      });
 
     async function switchRoute(id) {
       await page.locator(`[data-route="${id}"]`).click();
@@ -741,7 +765,7 @@ try {
       assert(await page.locator('#pause').isVisible(), '选线返回后应继续暂停');
       await page.locator('#pause [data-action="routes"]').click();
       await switchRoute(lake.id);
-      assert(await page.locator('#remain').textContent() === '2.40', '湖岸里程异常');
+      assert(await page.locator('#remain').textContent() === '20.00', '湖岸里程异常');
     });
 
     await check('碰撞框截图 debug.jpg', async () => {

@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { roadX, roadY, LENGTH, isPass } from './route.js';
 import { createPassRoadside } from './pass-roadside.js';
+import { createPlateau } from './plateau.js';
 import { heightAt } from './terrain.js';
 
 const CLEAR = 4.65;                       // 固体外缘到路中心的最小距离
@@ -797,6 +798,7 @@ export function createLandmarks(scene) {
   };
 
   if (isPass) createPassRoadside(group, { roadPoint, solid, canvasTexture });
+  const updatePlateau = isPass ? null : createPlateau(group, { roadPoint, solid, random: mulberry32(718) });
 
   // ① 湖岸起点左侧路肩
   if (!isPass) batch(() => {
@@ -860,6 +862,22 @@ export function createLandmarks(scene) {
     addCairn(1531, -10.2, 1.2, 1.5);
   });
 
+  // 沿途观景点的风马旗；长堤两侧留出湖面视线。
+  if (!isPass) for (const [s, side] of [
+    [2400, -1], [4560, 1], [6330, -1], [8130, 1], [9550, 1], [10660, -1],
+    [12430, 1], [14100, -1], [16170, 1], [17900, -1], [18650, 1],
+  ]) {
+    batch(() => {
+      const a = addPole(s, 6.9 * side, 6.2);
+      const b = addPole(s + 18, 8.4 * side, 4.1);
+      link(a, 0.08, b, 0.05, { sag: 0.78, size: 1.2 });
+      link(a, 0.68, b, 0.74, { sag: 1.06 });
+      if (a) poleStreamers(a, [0, 2, 4]);
+      guy(a, 0.32, s - 7, 8.2 * side, { sag: 0.44 });
+      addCairn(s + 4, 7.9 * side, 0.88, 1.14, { slabs: [0.2] });
+    });
+  }
+
   // ④ 终点经幡门
   batch(() => {
     const topY = roadY(LENGTH) + 7.7;
@@ -887,7 +905,12 @@ export function createLandmarks(scene) {
   });
 
   // ── 零星旧路桩（弯道外侧） ──
-  if (!isPass) for (const [s, n] of [[168, 3], [455, 2], [985, 3], [1362, 2], [1890, 3], [2262, 2]]) {
+  if (!isPass) for (const [s, n] of [
+    [168, 3], [455, 2], [985, 3], [1362, 2], [1890, 3], [2262, 2],
+    [5145, 5], [5420, 4], [5840, 5], [6470, 5], [6725, 4], [7485, 6], [7850, 4],
+    [8310, 5], [11430, 4], [12705, 5], [14320, 5], [14570, 6], [14890, 6],
+    [15510, 5], [15810, 5], [16120, 6], [16820, 4], [17940, 5], [18740, 6],
+  ]) {
     const curv = roadX(s + 8) - 2 * roadX(s) + roadX(s - 8);
     const side = curv > 0 ? -1 : 1; // 右弯外侧在左
     for (let i = 0; i < n; i++) {
@@ -902,7 +925,7 @@ export function createLandmarks(scene) {
   }
 
   // ── 路缘零星枯草与碎石（非固体） ──
-  for (let s = -40; !isPass && s < LENGTH + 80; s += range(3.5, 11)) {
+  for (let s = -40; !isPass && s < 2500; s += range(3.5, 11)) {
     const lat = (rnd() < 0.5 ? -1 : 1) * range(5.3, 11);
     const c = roadPoint(s, lat);
     scatterGrass(c.x, c.z, 0, 0.9, 2 + ((rnd() * 5) | 0));
@@ -1025,7 +1048,10 @@ export function createLandmarks(scene) {
   scene.add(group);
 
   return {
-    update(dt) { uniforms.uTime.value += Math.min(Math.max(dt || 0, 0), 0.1); },
+    update(dt, s) {
+      uniforms.uTime.value += Math.min(Math.max(dt || 0, 0), 0.1);
+      updatePlateau?.(uniforms.uTime.value, s);
+    },
     obstacles,
   };
 }

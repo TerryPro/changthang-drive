@@ -10,7 +10,7 @@
 //   scree_diff              brown_mud_rocks_01
 
 import * as THREE from 'three';
-import { roadX, roadY, LENGTH, isPass } from './route.js';
+import { roadX, roadY, LENGTH, isPass, landscape, stages } from './route.js';
 
 /* ------------------------------------------------------------------ 噪声 */
 
@@ -214,12 +214,63 @@ function passLand(s, d, p, x, z, ry) {
   return y;
 }
 
+// 两侧各自的地貌剖面。湖水共用 y=0，山谷和垭口的谷底始终高于湖面。
+function plateau(s, p, x, z, ry, w) {
+  const q = Math.abs(p), left = p < 0;
+  if (w[0] === 1) return left ? leftLand(s, q, x, z, ry) : rightLand(s, q, x, z, ry);
+  const rough = noise(x / 3, z / 3) * 0.12 + noise(x / 13, z / 13) * 0.46;
+  const hills = q > 12 ? fbm(x / 74, z / 74, 3) : 0;
+  const foot = smooth(5, 14, q);
+  const apron = ry + foot * (rough - 0.35);
+  const distant = q > 95 ? smooth(95, 620, q) * (29 + 72 * ridged(x / 320, z / 320, 4) + hills * 18) : 0;
+  let h = 0;
+  if (w[0]) h += w[0] * (left ? leftLand(s, q, x, z, ry) : rightLand(s, q, x, z, ry));
+  if (w[1]) {
+    const knoll = smooth(12, 155, q) * (11 + hills * 11 + noise(x / 220, z / 220) * 12);
+    h += w[1] * (apron + knoll + distant * 0.62);
+  }
+  if (w[2] || w[6]) {
+    // 山嘴错开，裸露的红层在沟口呈现阶梯状断面。
+    const wall = 0.5 + 0.5 * noise(s / 280, left ? 24 : 76);
+    const rim = q + hills * 15 + rough * 1.9;
+    const ridges = q > 12 ? ridged(x / 118, z / 118, 3) : 0;
+    const crag = smooth(10, 37 + 65 * wall, rim) * (23 + 28 * ridges)
+      + smooth(27, 168, rim) * (20 + 34 * ridges) + distant * 0.5;
+    const level = crag / 5.5;
+    const bench = 5.5 * (Math.floor(level) + smooth(0.26, 0.96, level % 1));
+    h += w[2] * (apron + lerp(crag, bench, 0.58) * smooth(8, 18, q));
+    const spur = smooth(0.23, 0.7, 0.5 + (left ? 0.5 : -0.5) * noise(s / 320, 12));
+    h += w[6] * (apron + crag * spur * 0.82 - smooth(9, 94, q) * (1 - spur) * 30 + distant * 0.52);
+  }
+  if (w[3]) {
+    h += w[3] * (left ? rightLand(s, q, x, z, ry)
+      : apron + smooth(9, 90, q) * (19 + 31 * hills) + distant);
+  }
+  if (w[4]) {
+    const edge = 22 + 10 * noise(s / 190, left ? 5 : 14) + 5 * hills + rough * 5;
+    const flats = lerp(apron, 0.33 + rough * 0.26, smooth(5, Math.max(10, edge), q));
+    const basin = flats - smooth(edge, edge + 32, q) * 4.6;
+    h += w[4] * (basin + smooth(425, 630, q) * (13 + distant * 0.45));
+  }
+  if (w[5]) {
+    const channel = Math.abs(q - 54 - 33 * noise(s / 210, left ? 18 : 46) + hills * 19);
+    const marsh = 0.58 + hills * 2.2 + rough * 0.55 - 3 * gauss(channel, 15);
+    h += w[5] * (lerp(apron, marsh, smooth(6, 18 + ry * 2.4, q)) + distant * 0.66);
+  }
+  if (w[7]) {
+    const spine = q > 10 ? ridged(x / 155, z / 155, 4) : 0;
+    const peak = smooth(10, 160, q) * (56 * spine + 22 * hills);
+    const shelf = left ? 1 : smooth(0.18, 0.68, noise(s / 620, 19));
+    h += w[7] * (apron + peak * shelf - (1 - shelf) * smooth(8, 155, q) * 62 + distant);
+  }
+  return h;
+}
+
 /** 解析高度（网格采样源） */
-function rawHeight(s, d, cosT, rx) {
+function rawHeight(s, d, cosT, rx, ry, w) {
   const p = d * cosT;
   const x = rx + d, z = -s;
   const a = Math.abs(p);
-  const ry = roadY(s);
 
   if (isPass) {
     const crown = ry + 0.062 - 0.016 * a + 0.003 * noise(x / 2, z / 2);
@@ -230,14 +281,15 @@ function rawHeight(s, d, cosT, rx) {
   let road = 0;
   if (a < 6.6) {
     const c = 0.95 + noise(s / 31, 0.3) * 0.11;
-    const rutDepth = 0.07 * (0.75 + 0.25 * noise(s / 13, 3.7));
+    const rutDepth = (0.07 + w[5] * 0.034 - w[4] * 0.045) * (0.75 + 0.25 * noise(s / 13, 3.7));
     road = ry + 0.06 * Math.max(0, 1 - (p / ROAD_HALF) ** 2)
       - rutDepth * (gauss(p - c, 0.3) + gauss(p + c, 0.3))
       + gauss(a - 4.0 - noise(x / 4.3, z / 4.3) * 0.45, 0.36) * (0.075 + noise(x / 1.7, z / 1.7) * 0.05)
       + noise(x / 1.9, z / 1.9) * 0.012 + noise(x / 0.63, z / 0.63) * 0.004;
+    road += (w[2] + w[6]) * (0.021 * Math.sin(s * 2.1) + 0.026 * noise(x / 1.5, z / 2.2));
     if (a < 3.1) return road;
   }
-  const land = p < 0 ? leftLand(s, -p, x, z, ry) : rightLand(s, p, x, z, ry);
+  const land = plateau(s, p, x, z, ry, w);
   if (a >= 6.6) return land;
   return lerp(road, land, smooth(3.65, 6.1, a + noise(x / 3.1, z / 3.1) * 0.5));
 }
@@ -258,8 +310,10 @@ function graded(segments) {
 }
 const mirror = (cols) => cols.map((v) => -v).reverse();
 
-const FINE_COLS = graded([
+const FINE_COLS = isPass ? graded([
   [-16, -9, 0.55], [-9, -6, 0.42], [-6, -4.6, 0.32], [-4.6, 4.6, 0.2], [4.6, 6, 0.32], [6, 9, 0.42], [9, 16, 0.55],
+]) : graded([
+  [-16, -6, 1], [-6, -2, 0.43], [-2, 2, 0.2], [2, 6, 0.43], [6, 16, 1],
 ]);
 const MID_R = graded([[16, 40, 1.5], [40, 80, 2.6], [80, 130, 4]]);
 const FAR_R = graded([[130, 300, 7], [300, 560, 14], [560, 900, 20], [900, 1900, 45]]);
@@ -288,27 +342,28 @@ function stitch(strip, col, ratio) {
 function buildGrids() {
   if (strips) return strips;
   const fine = makeStrip(FINE_COLS, 1, 'fine');
-  const midL = makeStrip(mirror(MID_R), 2, 'midL');
-  const midR = makeStrip(MID_R, 2, 'midR');
+  const midStep = isPass ? 2 : 4;
+  const midL = makeStrip(mirror(MID_R), midStep, 'midL');
+  const midR = makeStrip(MID_R, midStep, 'midR');
   const farL = makeStrip(FAR_L, 16, 'farL');
   const farR = makeStrip(FAR_R, 16, 'farR');
   for (const st of [fine, midL, midR, farL, farR]) {
     for (let i = 0; i < st.rows; i++) {
       const s = S0 + i * st.ds;
-      const rx = roadX(s);
+      const rx = roadX(s), ry = roadY(s), w = isPass ? null : landscape(s);
       const slope = (roadX(s + 1) - roadX(s - 1)) / 2;
       const cosT = 1 / Math.sqrt(1 + slope * slope);
       for (let j = 0; j < st.nc; j++) {
         const k = i * st.nc + j;
         st.x[k] = rx + st.cols[j];
-        st.h[k] = rawHeight(s, st.cols[j], cosT, rx);
+        st.h[k] = rawHeight(s, st.cols[j], cosT, rx, ry, w);
       }
     }
   }
-  stitch(midL, 0, 8);
-  stitch(midR, midR.nc - 1, 8);
-  stitch(fine, 0, 2);
-  stitch(fine, fine.nc - 1, 2);
+  stitch(midL, 0, farL.ds / midStep);
+  stitch(midR, midR.nc - 1, farR.ds / midStep);
+  stitch(fine, 0, midStep);
+  stitch(fine, fine.nc - 1, midStep);
   strips = { fine, midL, midR, farL, farR };
   return strips;
 }
@@ -497,11 +552,7 @@ const TERRAIN_ALBEDO = /* glsl */`
     vec3 rz = texture2D(tRock, vec2(vW.x, vW.y * 1.4) / 9.0).rgb;
     vec3 rk = (rx * bw.x + ry * bw.y + rz * bw.z) / M_ROCK;
     rk = mix(vec3(lum(rk)), rk, 0.55);
-    #ifdef TANGGULA
     float band = 0.45 * n2 + 0.3 * n3 + 0.25 * vn(vec2(vW.y / 7.0, uv.x / 12.0));
-    #else
-    float band = vn(vec2((vW.y + n2 * 2.4 + uv.x * 0.035) / 1.15, uv.x / 190.0 + 3.0));
-    #endif
     vec3 rc = mix(vec3(0.105, 0.07, 0.052), vec3(0.31, 0.17, 0.078), smoothstep(0.34, 0.66, band));
     rc = mix(rc, vec3(0.34, 0.245, 0.14), smoothstep(0.68, 0.82, band));
     rc = mix(rc, vec3(0.07, 0.056, 0.048), smoothstep(0.55, 0.75, n1) * 0.7);
@@ -542,6 +593,24 @@ const TERRAIN_ALBEDO = /* glsl */`
     gRough = mix(gRough, 0.83 - 0.08 * wear, paving);
   }
   #else
+  // 与 landscape 相同的分段，按世界坐标连续混合，不增加长线网格属性。
+  ${stages.slice(1).map(({s}, i) => `float t${i + 1} = smoothstep(${s - 180}.0, ${s + 180}.0, s);`).join('\n')}
+  float meadow = t1 - t2, red = t2 - t3, cliff = t3 - t4, saltPan = t4 - t5;
+  float marsh = t5 - t6, slate = t6 - t7, summit = t7;
+  float grass = (meadow + marsh) * (1.0 - smoothstep(0.12, 0.32, slope));
+  vec3 turf = mix(vec3(0.08, 0.127, 0.034), vec3(0.38, 0.34, 0.087), smoothstep(0.23, 0.77, 0.5*n1 + 0.3*n2 + 0.2*n3));
+  col = mix(col, turf * (0.62 + 0.38 * lum(soil)) * (0.75 + 0.5*n4), grass * 0.91);
+  float vein = vn(vec2((vW.y + 6.0*n2 + 1.4*n3 + 0.06*uv.x)/5.0, uv.x/90.0));
+  col *= mix(vec3(1.0), mix(vec3(1.05, 0.46, 0.27), vec3(1.53, 0.93, 0.66), vein), red);
+  col = mix(col, vec3(0.72, 0.84, 0.94) * lum(col), 0.87*slate + 0.24*cliff + 0.72*summit);
+  float crust = saltPan * smoothstep(0.24, 0.56, 0.43*n1 + 0.24*n2 + 0.33*n4);
+  col = mix(col, vec3(0.78, 0.83, 0.82) * (0.75 + 0.32*n3 + 0.12*n5), crust);
+  float snow = summit * smoothstep(0.52, 0.69, n1*0.46 + n2*0.24 + n3*0.21 + n5*0.09
+    + 0.36*smoothstep(104.0, 204.0, vW.y) - slope*0.53);
+  col = mix(col, vec3(0.69, 0.79, 0.95) * (0.78 + 0.27*n4), snow);
+  bump *= 1.0 - 0.78 * snow;
+  rockOff *= 1.0 - snow;
+
   // ---- 土路
   float a = abs(lat);
   float ae = a + (vn(uv / 1.9 + 23.0) - 0.5) * 1.15 + (n5 - 0.5) * 0.3 + (vn(uv / 7.0) - 0.5) * 0.9;
@@ -565,6 +634,14 @@ const TERRAIN_ALBEDO = /* glsl */`
     vec3 loose = mix(vec3(1.0), gr, 0.92) * base * (0.82 + 0.34 * n4);
     vec3 packed = mix(vec3(1.0), mix(fineS, gr, 0.28), 0.6) * base * vec3(0.9, 0.86, 0.8);
     vec3 rc = mix(loose, packed, compact);
+    float tracks = smoothstep(0.35, 0.7, abs(lat)) * (1.0 - smoothstep(1.27, 1.79, abs(lat)));
+    rc = mix(rc, turf * (0.67 + 0.38 * lum(gr)), meadow * (1.0 - tracks) * 0.73);
+    rc *= mix(vec3(1.0), vec3(1.04, 0.67, 0.49), red);
+    rc = mix(rc, vec3(0.76, 0.82, 0.88) * lum(rc), slate * 0.92);
+    rc = mix(rc, vec3(0.57, 0.51, 0.43) * (0.74 + 0.28*lum(gr) - 0.2*tracks), saltPan*0.93);
+    float wetRut = marsh * (0.48 + 0.52*tracks) * smoothstep(0.14, 0.67, n3 + 0.38*n2);
+    rc *= 1.0 - 0.68*wetRut;
+    rc = mix(rc, vec3(0.64, 0.72, 0.83) * (0.68 + 0.41*n3), snow * (0.77 - tracks*0.65));
     // 中脊与路边堆积的粗砾
     float ridge = exp(-lat * lat / 0.2) + exp(-pow((a - 2.6) / 0.6, 2.0));
     float stone = smoothstep(0.74, 0.86, vn(rot(uv) / 0.085)) * (1.0 - compact) * (1.0 - smoothstep(14.0, 40.0, dist));
@@ -591,7 +668,7 @@ const TERRAIN_ALBEDO = /* glsl */`
     col = mix(col, mix(col, mix(vec3(1.0), gr, 0.9) * base * 0.92, 0.7), spill * smoothstep(0.3, 0.7, n3 + n4 - 0.5));
     col = mix(col, rc, roadW);
     bump = mix(bump, roadBump, max(roadW, spill * 0.5));
-    gRough = mix(0.96, 0.86, compact * roadW);
+    gRough = mix(0.96, 0.86, compact * roadW) - wetRut * roadW * 0.63;
   }
 
   // ---- 湖岸：湿砂、盐碱白边、水下
@@ -628,6 +705,11 @@ function makeTerrainMaterial(uniforms) {
       .replace('#include <common>', '#include <common>\nattribute vec4 aData;\nvarying vec3 vW;\nvarying vec3 vNw;\nvarying vec4 vData;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>
 vW = (modelMatrix * vec4(transformed, 1.0)).xyz;
+#ifndef TANGGULA
+// 让远处其他路段的山体沉入全景山脚，避免雾化的近景轮廓遮掉雪峰。
+transformed.y -= max(0.0, vW.y - cameraPosition.y - 6.0)
+  * smoothstep(540.0, 1460.0, length(vW.xz - cameraPosition.xz));
+#endif
 vNw = normalize(mat3(modelMatrix) * objectNormal);
 vData = aData;`);
     sh.fragmentShader = sh.fragmentShader
@@ -664,21 +746,33 @@ function bakeLighting(st) {
     for (let j = 0; j < nc; j++) {
       const k = i * nc + j, px = x[k], y = h[k];
       const e = Math.max(far ? 8 : 0.3, Math.min(base * 2, j ? st.cols[j] - st.cols[j - 1] : st.cols[1] - st.cols[0]));
-      const nx = (gridHeight(px - e, z) - gridHeight(px + e, z)) / (2 * e);
-      const nz = (gridHeight(px, z - e) - gridHeight(px, z + e)) / (2 * e);
+      let nx, nz, occ = 0;
+      if (!isPass && j && j < nc - 1 && i && i < rows - 1) {
+        // 网格随路线横向平移。沿列的高差要扣除横坡引起的分量。
+        nx = (h[k - 1] - h[k + 1]) / (x[k + 1] - x[k - 1]);
+        nz = (h[k + nc] - h[k - nc] + nx * (x[k + nc] - x[k - nc])) / (2 * ds);
+        const dj = Math.min(j, nc - 1 - j, mid || far ? 1 : 4);
+        occ = clamp((h[k - dj] + h[k + dj] - 2*y) / (x[k + dj] - x[k - dj]), 0, 0.55);
+      } else {
+        nx = (gridHeight(px - e, z) - gridHeight(px + e, z)) / (2 * e);
+        nz = (gridHeight(px, z - e) - gridHeight(px, z + e)) / (2 * e);
+        for (const r of radii) {
+          const avg = (gridHeight(px - r, z) + gridHeight(px + r, z) + gridHeight(px, z - r) + gridHeight(px, z + r)) / 4;
+          occ += clamp((avg - y) / r, 0, 0.6);
+        }
+      }
       const il = 1 / Math.sqrt(nx * nx + 1 + nz * nz);
       nor[k * 3] = nx * il;
       nor[k * 3 + 1] = il;
       nor[k * 3 + 2] = nz * il;
 
-      let occ = 0;
-      for (const r of radii) {
-        const avg = (gridHeight(px - r, z) + gridHeight(px + r, z) + gridHeight(px, z - r) + gridHeight(px, z + r)) / 4;
-        occ += clamp((avg - y) / r, 0, 0.6);
-      }
       ao[k] = clamp(1 - occ * (far ? 1.6 : 0.95), 0.4, 1);
 
       let sh = 0;
+      if (!isPass && Math.abs(st.cols[j]) < 6 && (z > -4700 || (z < -7500 && z > -13800))) {
+        sun[k] = 1;
+        continue;
+      }
       for (const t of steps) {
         const over = gridHeight(px + sx * t, z + sz * t) - (y + rise * t);
         if (over > -0.02 * t) sh = Math.max(sh, clamp((over + 0.02 * t) / (0.07 * t + 0.08), 0, 1));
@@ -746,7 +840,7 @@ function chunkGeometry(st, i0, i1) {
     aData: new THREE.BufferAttribute(data, 4),
   };
   const make = (stride) => {
-    const idx = new Uint32Array((rows - 1) * (nc - 1) * 6);
+    const idx = new Uint16Array((rows - 1) * (nc - 1) * 6);
     let c = 0;
     for (let r = 0; r < rows - 1; r += stride) {
       const r2 = Math.min(rows - 1, r + stride);
@@ -942,14 +1036,16 @@ function roadFrame(s) {
   return { rx: roadX(s), cosT: 1 / Math.sqrt(1 + slope * slope) };
 }
 
-const DETAIL = 40; // 细节分块长度
+const DETAIL = isPass ? 40 : 64; // 细节分块长度
 
-function scatterAll() {
+// 只预建参与碰撞的路肩石块。装饰物按块独立取种，倒车、重开时位置不变。
+function scatter(chunk = null) {
   const out = new Scatter();
   const obstacles = [];
-  const r = mulberry32(4242);
-  const S_MIN = -200, S_MAX = LENGTH + 500;
-  const chunkOf = (s) => Math.floor((s - S_MIN) / DETAIL);
+  const r = mulberry32(chunk === null ? 4242 : 27183 + chunk);
+  const S_MIN = chunk === null ? 0 : chunk * DETAIL;
+  const S_MAX = chunk === null ? 0 : S_MIN + DETAIL;
+  const chunkOf = (s) => Math.floor(s / DETAIL);
   const at = (s, p) => {
     const f = roadFrame(s);
     const x = f.rx + p / f.cosT, z = -s;
@@ -966,9 +1062,9 @@ function scatterAll() {
 
   for (let s = S_MIN; s < S_MAX; s += 1) {
     const ry = roadY(s);
-    const sh = isPass ? Infinity : shoreDist(s, ry);
+    const sh = isPass || s > 2530 ? Infinity : shoreDist(s, ry);
     // 碎石：路肩密、路中脊零星
-    for (let i = 0; i < 17; i++) {
+    for (let i = 0; i < (s < 2530 || isPass ? 17 : 8); i++) {
       const side = r() < 0.5 ? -1 : 1;
       const u = r();
       const p = side * (i < 9 ? 3.05 + Math.abs(r() + r() - 1) * 3.0 + u * 0.4 : 4.5 + u * u * 11);
@@ -999,7 +1095,7 @@ function scatterAll() {
       if (r() < 0.6) rock(s + r(), (r() < 0.5 ? -1 : 1) * (4.8 + r() * 8), 0.09 + r() * r() * 0.15, 'stone' + ((r() * 3) | 0), 1.0, 0.3, 0.8);
     }
     // 湖岸乱石
-    if (!isPass && noise(s / 46, 12.2) > -0.15 && r() < 0.7) {
+    if (Number.isFinite(sh) && noise(s / 46, 12.2) > -0.15 && r() < 0.7) {
       for (let i = 0; i < 3; i++) {
         const p = Math.max(13, sh - 3 + (r() - 0.5) * 9);
         rock(s + r() * 2, p, 0.14 + Math.pow(r(), 3) * 1.0, 'stone' + ((r() * 3) | 0), 1.7);
@@ -1023,7 +1119,7 @@ function scatterAll() {
   }
 
   // 路肩大石（有碰撞）：垂距保证 |p|-r >= 5.3，且在车辆可达的 ±12m 内
-  for (let s = 26; s < LENGTH; s += 11 + r() * 20) {
+  for (let s = 26; chunk === null && s < LENGTH; s += 11 + r() * 20) {
     const side = r() < 0.5 ? -1 : 1;
     const size = 0.48 + r() * r() * 0.5;
     const radius = size * 0.95;
@@ -1040,11 +1136,14 @@ function scatterAll() {
   }
 
   // 草簇
-  const g = mulberry32(999);
+  const g = mulberry32(999 + chunk);
   for (let s = S_MIN; s < S_MAX; s += 1) {
     if (isPass && (s > 1500 || g() < 0.85)) continue;
-    const sh = isPass ? Infinity : shoreDist(s, roadY(s));
-    for (let i = 0; i < 76; i++) {
+    const sh = isPass || s > 2530 ? Infinity : shoreDist(s, roadY(s));
+    const w = isPass ? null : landscape(s);
+    const pasture = w && (w[1] + w[5] > 0.5);
+    const density = isPass || s < 2530 ? 76 : pasture ? 92 : (w[4] + w[7] > 0.5 ? 2 : 19);
+    for (let i = 0; i < density; i++) {
       const side = g() < 0.5 ? -1 : 1;
       const u = g();
       const p = side * (4.15 + u * u * (i < 48 ? 24 : 68) + g() * 0.8);
@@ -1058,6 +1157,7 @@ function scatterAll() {
       const k = 0.55 + g() * 0.8 + Math.max(0, patch) * 0.55;
       const wet = g();
       const col = wet < 0.12 ? [0.62, 0.72, 0.55] : wet < 0.55 ? [1.08, 1.0, 0.82] : wet < 0.86 ? [0.95, 0.82, 0.62] : [1.3, 1.22, 1.05];
+      if (pasture) { col[0] *= 0.64; col[1] *= 1.16; col[2] *= 0.74; }
       const kk = Math.abs(p) < 5.2 ? k * 0.55 : k;
       out.add(chunkOf(sj), 'grass', q.x, q.y - 0.02, q.z, kk, kk * (0.8 + g() * 0.45), kk, g() * 6.283, 0, 0, col);
     }
@@ -1169,14 +1269,17 @@ function buildWater(material) {
   const group = new THREE.Group();
   group.name = 'lake';
   const offs = graded([[0, 36, 2], [36, 110, 3.5], [110, 260, 8], [260, 520, 16], [520, 1240, 36]]);
-  const ds = 4, nc = offs.length;
+  const banks = [...mirror(offs), ...offs.slice(1)];
+  const ds = 4, nc = banks.length;
   for (let c = 0; c < NCHUNK; c++) {
+    const center = S0 + (c + 0.5) * CHUNK;
+    if (center > 2900 && (center < 6950 || center > 14400)) continue;
     const rows = CHUNK / ds + 1;
     const pos = new Float32Array(rows * nc * 3), depth = new Float32Array(rows * nc);
     for (let i = 0; i < rows; i++) {
       const s = S0 + c * CHUNK + i * ds;
       for (let j = 0; j < nc; j++) {
-        const x = roadX(s) + 9 + offs[j], k = i * nc + j;
+        const x = roadX(s) + banks[j], k = i * nc + j;
         pos[k * 3] = x;
         pos[k * 3 + 1] = 0;
         pos[k * 3 + 2] = -s;
@@ -1232,12 +1335,12 @@ export async function createTerrain(scene, assets, panorama) {
     bakeLighting(st);
     await nextFrame();
   }
-  const { out, obstacles } = scatterAll(); // 会把石块接触阴影写进细网格，须在建网格之前
+  const { out, obstacles } = scatter(); // 会把石块接触阴影写进细网格，须在建网格之前
   await nextFrame();
 
   // 地面分块
   const terrainMat = makeTerrainMaterial(uniforms);
-  const fineChunks = [];
+  const chunks = [];
   for (const st of Object.values(g)) {
     const per = CHUNK / st.ds;
     for (let c = 0; c < NCHUNK; c++) {
@@ -1247,8 +1350,10 @@ export async function createTerrain(scene, assets, panorama) {
       mesh.receiveShadow = true;
       mesh.matrixAutoUpdate = false;
       root.add(mesh);
-      if (geo.half) fineChunks.push({ mesh, geo });
+      chunks.push({ mesh, geo, s: S0 + (c + 0.5) * CHUNK });
     }
+    // 投影和法线已写进渲染网格，只保留轮胎采样用的高度条带。
+    st.nor = st.ao = st.sun = null;
     await nextFrame();
   }
 
@@ -1262,16 +1367,38 @@ export async function createTerrain(scene, assets, panorama) {
     boulder: [0, 1, 2].map((i) => rockGeometry(2, 307 + i * 19, 0.95)),
   };
   const grassNear = tuftGeometry(30, 3, 1.15), grassFar = tuftGeometry(9, 4, 3.0);
-  const RANGE = { pebble: 75, stone: 300, block: 450, boulder: 1100, grass: 150 };
-  const details = [];
-  for (const e of out.map.values()) {
+  const RANGE = { pebble: 75, stone: 300, block: 450, boulder: isPass ? 1100 : 540, grass: 150 };
+  const details = new Map();
+  function detailMesh(e) {
     const kind = e.kind.replace(/\d$/, '');
     const geo = kind === 'grass' ? grassNear : geos[kind][+e.kind.slice(-1)];
     const mesh = instanced(geo, kind === 'grass' ? grassMat : rockMat, e);
     mesh.castShadow = kind === 'block' || kind === 'boulder' || kind === 'stone';
-    root.add(mesh);
     const sphere = mesh.boundingSphere;
-    details.push({ mesh, kind, x: sphere.center.x, z: sphere.center.z, range: RANGE[kind] });
+    root.add(mesh);
+    return { mesh, kind, x: sphere.center.x, z: sphere.center.z, range: RANGE[kind] };
+  }
+  const blocks = Array.from(out.map.values(), detailMesh);
+  let lastChunk = null;
+  function streamDetails(center) {
+    if (lastChunk === center) return;
+    lastChunk = center;
+    const reach = Math.ceil(RANGE.boulder / DETAIL) + 1;
+    for (const [index, items] of details) {
+      if (Math.abs(index - center) <= reach + 1) continue;
+      for (const { mesh } of items) {
+        root.remove(mesh);
+        mesh.dispose(); // 几何体和材质由所有路段共用，仅释放该批实例缓冲
+      }
+      details.delete(index);
+    }
+    const first = Math.max(center - reach, Math.floor(S0 / DETAIL));
+    const last = Math.min(center + reach, Math.ceil((LENGTH + 500) / DETAIL));
+    for (let i = first; i <= last; i++) {
+      if (details.has(i)) continue;
+      const { out } = scatter(i);
+      details.set(i, Array.from(out.map.values(), detailMesh));
+    }
   }
 
   // 水面
@@ -1292,13 +1419,20 @@ export async function createTerrain(scene, assets, panorama) {
     if (!camera) return;
     camera.getWorldPosition(camPos);
     const cs = -camPos.z;
-    for (const f of fineChunks) {
-      const bs = f.geo.full.boundingSphere;
-      const far = Math.abs(bs.center.z + cs) > CHUNK * 1.6;
+    for (const f of chunks) {
+      const dist = Math.abs(f.s - cs);
+      f.mesh.visible = dist < 2450;
+      if (!f.mesh.visible || !f.geo.half) continue;
+      const far = dist > CHUNK * 1.6;
       const want = far ? f.geo.half : f.geo.full;
       if (f.mesh.geometry !== want) f.mesh.geometry = want;
     }
-    for (const d of details) {
+    streamDetails(Math.floor(cs / DETAIL));
+    updateDetails(blocks);
+    for (const items of details.values()) updateDetails(items);
+  }
+  function updateDetails(items) {
+    for (const d of items) {
       // 分块在路向上长 DETAIL，横向很宽：按路向距离为主裁剪
       const dz = Math.max(0, Math.abs(d.z - camPos.z) - DETAIL * 0.6);
       const dx = Math.max(0, Math.abs(d.x - camPos.x) - (d.kind === 'boulder' ? 120 : 45));

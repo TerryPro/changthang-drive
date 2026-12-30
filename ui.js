@@ -1,4 +1,4 @@
-import { roadX, roadY, LENGTH, route, routes } from './route.js';
+import { roadX, roadY, LENGTH, route, routes, isPass, stages, stageAt } from './route.js';
 
 const totalMeters = route.distanceAt(LENGTH);
 const MAX_KMH = 140;
@@ -118,7 +118,16 @@ export function createUI(action, input) {
       'help', 'help-toggle', 'finish-alt', 'finish-time', 'finish-speed', 'loader', 'loader-title',
       'loader-text', 'reload', 'pad-keys', 'pad-toast', 'pad-toast-text', 'pad-note'].map((id) => [id, $(id)]),
   );
-  const nodes = [...el.track.querySelectorAll('.node')];
+  const stage = $('stage'), stageName = $('stage-name'), surface = $('surface');
+  stage.hidden = isPass;
+  const stops = isPass ? [0, 0.5, 1] : [...stages.map(({ s }) => route.distanceAt(s) / totalMeters), 1];
+  const nodes = stops.map((progress) => {
+    const node = document.createElement('i');
+    node.className = 'node';
+    node.style.left = (progress * 100) + '%';
+    el.track.insertBefore(node, el.car);
+    return node;
+  });
   const hudParts = [...root.querySelectorAll('.hud, .touch, .restore')];
   const sweep = buildDial(el.dial);
   const cards = routes.map(routeCard);
@@ -363,7 +372,12 @@ export function createUI(action, input) {
     el.fill.style.transform = `scaleX(${progress.toFixed(4)})`;
     el.car.style.left = `${(progress * 100).toFixed(2)}%`;
     el.track.setAttribute('aria-valuenow', String(Math.round(progress * 100)));
-    nodes.forEach((node, i) => node.classList.toggle('passed', progress >= i / 2 - 0.001));
+    nodes.forEach((node, i) => node.classList.toggle('passed', progress >= stops[i]));
+    if (!isPass) {
+      const i = stageAt(s);
+      setText(stageName, '0' + (i + 1) + '  ' + stages[i].name);
+      setText(surface, stages[i].surface);
+    }
 
     if (lastTurnS === null || Math.abs(s - lastTurnS) >= 3) {
       lastTurnS = s;
