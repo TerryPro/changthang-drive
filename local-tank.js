@@ -3,7 +3,9 @@ import * as T from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { digitalDashboard } from './dashboard.js';
+import { tankDisplay } from './tank-display.js';
+import { detailCabin } from './tank-cabin.js';
+import { settings } from './conditions.js';
 import { createMirrors } from './mirrors.js';
 import { createWindscreen } from './windscreen.js';
 import { mirrorGeometry, decalTexture } from './vehicle.js';
@@ -55,11 +57,11 @@ function materials(maps, envMap) {
       clearcoat:1,clearcoatRoughness:0.1,envMap}),
     rubber:surface(0x25262a,0.52,0.05),
     glass:surface(0x364854,0.09,0.52,{envMap,transparent:true,opacity:0.59,depthWrite:false,side:T.DoubleSide}),
-    roof:surface(0x13191e,0.1,0.48), liner:surface(0xa69e94,0.83),
+    roof:surface(0x13191e,0.1,0.48), liner:surface(0xe8dcd4,0.86),
     satin:surface(0x72757a,0.33,0.72,{envMap}), chrome, hub:chrome, badge:chrome,
-    seats:surface(0xffffff,0.67,0,{map:maps[3],side:T.DoubleSide}),
+    seats:surface(0xffffff,0.67,0,{map:maps[3],side:T.DoubleSide,emissive:0x2b0807,emissiveIntensity:0}),
     trim, steer:trim, cowl:surface(0x181a1c,0.69),
-    door:surface(0xffffff,0.6,0.03,{map:maps[4],side:T.DoubleSide}),
+    door:surface(0xffffff,0.6,0.03,{map:maps[4],side:T.DoubleSide,emissive:0x121726,emissiveIntensity:0}),
     spare:surface(0x303034,0.57), staticMirror:surface(0x8095a5,0.12,0.8),
     lens:surface(0x88a1b5,0.04,0.37,{envMap,transparent:true,opacity:0.22,depthWrite:false}),
     reflector:surface(0x8c97a3,0.24,0.86,{envMap}),
@@ -90,13 +92,12 @@ function mesh(parent,name,geo,mat) {
 }
 
 // Use the existing curved display surface, including its rounded perimeter.
-// The two upper 300px sections of the live canvas fit the wide, low screen.
 function remapDisplay(geometry) {
   const {position:p,uv}=geometry.attributes;
   for(let i=0;i<p.count;i++) {
     const u=T.MathUtils.clamp((p.getX(i)+0.524)/0.666,0,1);
     const v=T.MathUtils.clamp((p.getY(i)-1.145)/0.13,0,1);
-    uv.setXY(i,u,1-(1-v)*300/432);
+    uv.setXY(i,u,v);
   }
 }
 
@@ -130,9 +131,9 @@ export function createLocalTank(scene,{parts,maps}) {
   const root=new T.Group();
   root.name='tank300';
   root.userData.localTank=true;
-  const eye=new T.Vector3(-0.344,1.478,0.177);
+  const eye=new T.Vector3(-0.366,1.469,0.151);
   const M=materials(maps,scene.environment);
-  const display=digitalDashboard(96);
+  const display=tankDisplay();
   M.display=display.material;
   remapDisplay(parts.get('display'));
   remapPlates(parts.get('plate'));
@@ -164,6 +165,7 @@ export function createLocalTank(scene,{parts,maps}) {
   column.updateMatrix();
   const wheel=group(column,'steeringWheel');
   const inverse=column.matrix.clone().invert();
+  const clock=detailCabin(cabin,wheel,parts,M);
   const outside=group(root,'exteriorDetail');
   const panes=[];
   for(const [part,geo] of parts) {
@@ -202,12 +204,21 @@ export function createLocalTank(scene,{parts,maps}) {
   frame.scale.set(0.892,0.986,1);
 
   let time=0, steering=0, roll=0, dark=false, rain=false, lamps='off', wipers='off', inside=false;
-  const nav={};
+  const nav={},direction=new T.Vector3();
+  const screen=cabin.getObjectByName('interior:digitalDashboard');
+  const ray=new T.Raycaster();
+  function touchScreen(camera,point){
+    ray.setFromCamera(point,camera);
+    const hit=ray.intersectObject(screen,false)[0];
+    if(hit && !ray.intersectObject(wheel,true).some(item=>item.distance<hit.distance))display.press(hit.uv);
+  }
   function setConditions(lights,mode,wet,night,s,x,branch) {
     lamps=lights; wipers=mode; dark=night; rain=wet;
     Object.assign(nav,{s,x,branch});
     M.head.emissiveIntensity=lights==='high'?7:lights==='off'?0.17:3.6;
-    M.trim.emissiveIntensity=night?0.053:0;
+    M.trim.emissiveIntensity=night?0.075:0;
+    M.door.emissiveIntensity=night?0.24:0;
+    M.seats.emissiveIntensity=night?0.48:0;
     M.fog.emissiveIntensity=lights==='fog'?3:0;
     M.paint.clearcoatRoughness=wet?0.045:0.115;
     const level=scene.environmentIntensity;
@@ -236,10 +247,22 @@ export function createLocalTank(scene,{parts,maps}) {
     wipe(dt,wipers,rain,dark,speed);
     if(cockpit||!dt) {
       const kmh=Math.abs(speed)*3.6;
+      const base={dawn:390,day:918,dusk:1130,night:1330,auto:918}[settings.time];
+      nav.clock=clock(base+time/60);
+      nav.lamps=lamps;
+      nav.brake=brake;
+      direction.set(0,0,-1).applyQuaternion(root.parent?.quaternion??root.quaternion);
+      nav.heading=Math.atan2(direction.x,-direction.z);
       display.refresh(time,nav,speed,0.8+Math.min(kmh/40,1)*1.4+(kmh%40)*0.03,dark,!inside||!dt);
     }
     inside=cockpit;
   }
   const chassis={frontAxle:-1.376,wheelbase:2.752,track:1.612,acceleration:8.65,suspension:0.79};
-  return {root,eye,chassis,glance,pitch:-0.186,beams,update,setConditions,...mirrors};
+  const views=[
+    {label:'中控屏',eye:new T.Vector3(-0.02,1.399,-0.115),pitch:-0.404,fov:29},
+    {label:'仪表盘',eye:new T.Vector3(-0.36,1.308,-0.348),pitch:-0.35,fov:43},
+    {label:'座舱全景',eye:new T.Vector3(0,1.414,0.425),pitch:-0.177,fov:66},
+  ];
+  return {root,eye,chassis,glance,pitch:-0.186,beams,update,setConditions,
+    views,touchScreen,toggleScreen:display.toggle,...mirrors};
 }

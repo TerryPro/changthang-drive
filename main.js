@@ -90,6 +90,7 @@ function applyQuality() {
 }
 
 function attachVehicle() {
+  view.detail=0;
   if (vehicle) chassis.remove(vehicle.root);
   if (!models.has(settings.car)) {
     const tank = settings.car === 'tank300';
@@ -124,7 +125,7 @@ function configure(key, value) {
 // ---------------------------------------------------------------- 输入
 const held = new Set();
 const drag = { id: null, x: 0, y: 0 };
-const view = { glance: 0, yaw: 0, pitch: 0, zoom: 1, idle: 10, heading: 0, pivotY: 0, lag: 0 };
+const view = { detail: 0, glance: 0, yaw: 0, pitch: 0, zoom: 1, idle: 10, heading: 0, pivotY: 0, lag: 0 };
 const gamepad = createGamepad();
 let pad = { connected: false, type: 'generic' };
 
@@ -180,6 +181,20 @@ window.addEventListener('keydown', (e) => {
     }
     return;
   }
+  if (__LOCAL_TANK__ && state.cockpit && vehicle.views && !frozen() && !e.repeat) {
+    if(e.code==='KeyU') {
+      ui.toast(vehicle.toggleScreen());
+      return;
+    }
+    if(e.code==='KeyI') {
+      view.detail=(view.detail+1)%(vehicle.views.length+1);
+      view.yaw=view.pitch=view.glance=0;
+      ui.toast(vehicle.views[view.detail-1]?.label ?? '驾驶位');
+      updateCamera(0);
+      return;
+    }
+    if(e.code==='KeyQ'||e.code==='KeyE') view.detail=0;
+  }
   if (state.cockpit && (e.code === 'KeyQ' || e.code === 'KeyE')) {
     if (!e.repeat && !frozen()) held.add(e.code);
     return;
@@ -234,17 +249,23 @@ canvas.addEventListener('pointerdown', (e) => {
   drag.id = e.pointerId;
   drag.x = e.clientX;
   drag.y = e.clientY;
+  drag.distance = 0;
   view.idle = 0;
   canvas.setPointerCapture?.(e.pointerId);
 });
 canvas.addEventListener('pointermove', (e) => {
   if (e.pointerId !== drag.id) return;
+  drag.distance += Math.hypot(e.clientX-drag.x,e.clientY-drag.y);
   lookBy(-(e.clientX - drag.x) * 0.005, -(e.clientY - drag.y) * 0.004);
   drag.x = e.clientX;
   drag.y = e.clientY;
 });
 const endDrag = (e) => {
   if (e.pointerId !== drag.id) return;
+  if (__LOCAL_TANK__ && e.type==='pointerup' && drag.distance<5 && state.cockpit && !frozen() && vehicle.touchScreen) {
+    const box=canvas.getBoundingClientRect();
+    vehicle.touchScreen(camera,{x:2*(e.clientX-box.left)/box.width-1,y:1-2*(e.clientY-box.top)/box.height});
+  }
   drag.id = null;
   view.idle = 0;
 };
@@ -370,6 +391,8 @@ function action(name) {
       held.delete('KeyE');
       view.glance = 0;
       state.cockpit = name === 'camera' && !state.drone && !state.cockpit;
+      view.detail=0;
+      if (__LOCAL_TANK__ && state.cockpit && vehicle.views) ui.toast('I 切换座舱视角 · U 电台 / 导航');
       state.drone = name === 'drone' ? (state.drone + 1) % 4 : 0;
       state.orbit = 0;
       view.yaw = view.pitch = 0;
@@ -439,6 +462,7 @@ function restart(s, branch = false) {
 
 /** 瞬移后让模型、相机、地形与阴影立即到位，不带阻尼残留。 */
 function settle() {
+  view.detail=0;
   view.glance = view.yaw = view.pitch = view.lag = 0;
   view.idle = 10;
   view.heading = carHeading();
@@ -520,7 +544,8 @@ function updateCamera(dt, exterior = false) {
     if (state.drone === 1) camera.rotateX(0.15);
   } else if (state.cockpit && !exterior) {
     car.updateWorldMatrix(true, false);
-    camera.position.copy(vehicle.eye).applyMatrix4(car.matrixWorld);
+    const detail=vehicle.views?.[view.detail-1];
+    camera.position.copy(detail?.eye ?? vehicle.eye).applyMatrix4(car.matrixWorld);
     const glance = frozen() ? 0 : Number(held.has('KeyQ')) - Number(held.has('KeyE'));
     if (glance) {
       view.yaw = view.pitch = 0;
@@ -529,13 +554,13 @@ function updateCamera(dt, exterior = false) {
     view.glance = approach(view.glance, glance, 13, dt);
     if (Math.abs(view.glance) < 0.001) view.glance = 0;
     const weight = Math.abs(view.glance), left = view.glance > 0;
-    const fov = COCKPIT_FOV - weight*(left ? 33 : 42);
+    const fov = detail ? THREE.MathUtils.radToDeg(2*Math.atan(Math.tan(THREE.MathUtils.degToRad(detail.fov/2))*Math.max(1,1.56/camera.aspect))) : COCKPIT_FOV - weight*(left ? 33 : 42);
     if (camera.fov !== fov) {
       camera.fov = fov;
       camera.updateProjectionMatrix();
     }
     const aim = vehicle.glance?.[left ? 0 : 1];
-    lookEuler.set(THREE.MathUtils.lerp((vehicle.pitch ?? COCKPIT_PITCH) + view.pitch, aim?.pitch ?? (left ? -0.134 : -0.084), weight),
+    lookEuler.set(THREE.MathUtils.lerp((detail?.pitch ?? vehicle.pitch ?? COCKPIT_PITCH) + view.pitch, aim?.pitch ?? (left ? -0.134 : -0.084), weight),
       THREE.MathUtils.lerp(view.yaw, aim?.yaw ?? (left ? 0.735 : -1.09), weight), 0);
     camera.quaternion.copy(car.quaternion).multiply(lookQuat.setFromEuler(lookEuler));
   } else {

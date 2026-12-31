@@ -59,9 +59,50 @@ try {
     assert(await page.evaluate(wet=>{
       const get=name=>game.car.getObjectByName(name);
       return get('cockpitDetail').visible && !get('glass').visible && get('mirrorInterior').visible &&
-        get('windscreenRain').visible===wet && get('interior:digitalDashboard').material.map.image.width===1536;
+        get('windscreenRain').visible===wet && get('interior:digitalDashboard').material.map.image.width===2048 &&
+        get('interior:clock') && get('interior:climate') && get('seats').material.vertexColors;
     },weather==='rain'),'cockpit, mirrors or weather');
     if(route==='lake') {
+      const detail=async (name,fov)=>{
+        await page.keyboard.press('i');
+        await step(3);
+        await shot(name);
+        assert(Math.abs(await page.evaluate(()=>game.camera.fov)-fov)<0.01,name);
+      };
+      const screen=()=>page.evaluate(()=>game.car.getObjectByName('interior:digitalDashboard').material.map.image.toDataURL());
+      await detail('radio',29);
+      // Project a point on the glass and use real pointer events at that location.
+      const press=async(x,y)=>{
+        const pt=await page.evaluate(([x,y])=>{
+          const p=game.camera.position.clone().set(-0.524+0.666*x/2048,1.275-0.13*y/426,-0.643+0.048*y/426);
+          p.applyMatrix4(game.car.matrixWorld).project(game.camera);
+          return [(p.x+1)*innerWidth/2,(1-p.y)*innerHeight/2];
+        },[x,y]);
+        await page.mouse.click(...pt);
+        await step(2);
+      };
+      const initial=await screen();
+      await press(1840,198);
+      assert(await screen()!==initial,'touch tuning');
+      await press(1512,198);
+      assert(await screen()===initial,'return to 100.7');
+      await press(1434,343);
+      const stored=await screen();
+      assert(stored!==initial,'save preset');
+      await press(1840,198);
+      await press(1434,343);
+      assert(await screen()===stored,'recall preset');
+      await press(1434,343);
+      assert(await screen()===initial,'clear preset');
+      await press(1123,134);
+      assert(await screen()!==initial,'touch navigation');
+      await shot('navigation');
+      await page.keyboard.press('u');
+      await step(2);
+      assert(await screen()===initial,'keyboard radio');
+      await detail('instruments',43);
+      await detail('interior',66);
+      await detail('driver',67);
       for(const [key,id] of [['KeyQ','Left'],['KeyE','Right']]){
         await page.keyboard.down(key);
         await step(34);
@@ -75,6 +116,18 @@ try {
         await page.keyboard.up(key);
         await step(45);
       }
+    }
+    if(time==='night'){
+      await page.keyboard.press('i');
+      await step(3);
+      await shot('night-radio');
+      await page.keyboard.press('i');
+      await step(3);
+      await shot('night-instruments');
+      await page.keyboard.press('i');
+      await step(3);
+      await shot('night-interior');
+      await page.keyboard.press('i');
     }
     await page.keyboard.down('KeyW');
     await page.keyboard.down('KeyD');
