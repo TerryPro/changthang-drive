@@ -1,3 +1,4 @@
+import {isGlacier,isPass} from './route.js';
 import * as THREE from 'three';
 
 // sky.webp 将山体和天空烘焙到了一起。以原图四分之一尺寸标注山脊控制点，
@@ -89,6 +90,7 @@ function cloudNoise() {
 }
 
 export const atmosphere = {
+  solar: { value: new THREE.Vector3(-.8,.53,.38).normalize() },
   cloudField: { value: null }, skyline: { value: null },
   wind: { value: new THREE.Vector2() }, cover: { value: 0 }, golden: { value: 0 },
 };
@@ -102,17 +104,18 @@ export function initAtmosphere(image) {
 export const cloudGLSL = /* glsl */`
   uniform sampler2D cloudField;
   uniform vec2 wind;
+  uniform vec3 solar;
   uniform float cover, golden;
 
   // 风场坐标以米为单位，云底高 550 m。太阳方向与场景平行光一致。
   float vapor(vec2 p) {
-    vec2 q = (p - wind) / 2740.0;
+    vec2 q = (p - wind) / 4200.0;
     float mass = texture2D(cloudField,q).r;
     float edges = texture2D(cloudField,q*3.11 + wind/26000.0).r;
     return mass*0.76 + edges*0.24;
   }
   float cloudShade(vec3 pos) {
-    vec2 shadow = pos.xz + vec2(-0.80,0.38) * (550.0-pos.y)/0.53;
+    vec2 shadow = pos.xz + solar.xz * (550.0-min(470.0,pos.y))/max(.16,solar.y);
     float shade = smoothstep(0.51,0.68,vapor(shadow)+cover*0.17);
     return 1.0 - shade * (0.39 - 0.18*cover);
   }
@@ -125,10 +128,14 @@ export const skyGLSL = /* glsl */`
   uniform float dusk, dawn, night, clouds;
   uniform vec3 haze;
 
+  const float panoStretch=${isPass ? '1.46':'1.08'};
+  vec2 skyUV(vec2 uv){
+    return vec2(fract(uv.x+${isGlacier?'0.32':isPass?'0.68':'0.0'}),.5+(uv.y-.5)*panoStretch);
+  }
   vec3 skyLight(vec3 dir, float u, vec3 day) {
     float ridge = (448.0 - texture2D(skyline,vec2(u,0.5)).r * 510.0) * (3.14159265/4096.0);
     float elevation = asin(clamp(dir.y,-1.0,1.0));
-    float above = smoothstep(-0.001,0.002,elevation-ridge);
+    float above = smoothstep(-0.001,0.002,elevation-ridge/panoStretch);
     float altitude = smoothstep(0.04,0.30,dir.y);
     float luma = dot(day, vec3(0.22,0.64,0.14));
     float sunset = max(dawn,dusk);
@@ -156,6 +163,11 @@ export const skyGLSL = /* glsl */`
     dark += star * altitude * vec3(0.78,0.89,1.0);
     float moon = length(dir-normalize(vec3(-0.19,0.228,-1.0)));
     dark += vec3(0.76,0.85,1.0) * (1.0-smoothstep(0.017,0.0185,moon) + 0.09*exp(-moon*31.0));
+    float belt = abs(dot(dir,normalize(vec3(0.65,0.28,0.52))));
+    float nebula = texture2D(cloudField,dir.xy*1.1+dir.z*.23).r;
+    dark += vec3(.055,.048,.092)*exp(-12.*belt)*nebula*nebula*altitude;
+    float disc=length(dir-solar);
+    litSky += vec3(1.,.86,.63)*(3.*(1.-smoothstep(.008,.012,disc))+.68*exp(-disc*14.)+.14*exp(-disc*2.));
     litSky = mix(litSky,dark,night);
 
     vec2 p = cameraPosition.xz + dir.xz * (550.0-cameraPosition.y)/max(0.065,dir.y);
@@ -164,11 +176,17 @@ export const skyGLSL = /* glsl */`
     // 在云底上方再取一层，堆出云团上缘的厚度。
     vec2 top = p + dir.xz * (76.0/max(dir.y,0.065));
     float crown = vapor(top);
-    float density = smoothstep(0.50,0.66,max(mass, crown-0.04)+cover*0.21+0.12*(fringe-0.5));
-    float edge = clamp(0.46 + (mass-vapor(p+vec2(-65.0,29.0)))*2.9 + 1.48*(crown-mass) - 0.24*mass + 0.31*fringe,0.0,1.0);
+    vec2 ray = dir.xz/max(.085,dir.y);
+    crown = max(crown, vapor(top+ray*58.)-.05);
+    float wisps = vapor(p+ray*230.+wind*.28);
+    litSky = mix(litSky,vec3(.78,.84,.94),.25*smoothstep(.53,.76,wisps)*(1.-night));
+    float density = smoothstep(0.50,0.69,max(mass, crown-0.04)+cover*0.21+0.075*(fringe-0.5));
+    float edge = clamp(0.46 + (mass-vapor(p+solar.xz*79.))*2.9 + 1.48*(crown-mass) - 0.24*mass + 0.31*fringe,0.0,1.0);
     vec3 cumulus = mix(vec3(0.26,0.36,0.53),vec3(1.02,0.98,0.87),edge);
     cumulus = mix(cumulus, mix(vec3(0.20,0.13,0.24),vec3(1.0,0.52,0.23),edge),sunset);
     cumulus = mix(cumulus,vec3(0.016,0.024,0.047)*(0.7+edge*0.8),night);
+    float silver = smoothstep(.4,.6,density)*(1.-smoothstep(.6,.94,density));
+    cumulus += vec3(1.,.83,.57)*silver*exp(-disc*3.5)*(1.-night);
     litSky = mix(litSky,cumulus,density*(0.96-0.22*night));
     vec3 result = mix(peaks,litSky,above);
     vec3 overcast = haze * (0.62 + 0.46*mix(luma,edge,above) + 0.14*altitude);

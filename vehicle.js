@@ -10,6 +10,7 @@ import { instrumentState } from './experience.js';
 import * as THREE from 'three';
 import { createMirrors, sideMirror } from './mirrors.js';
 import { digitalDashboard } from './dashboard.js';
+import { addWeathering } from './weathering.js';
 import { createWindscreen } from './windscreen.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -858,7 +859,7 @@ export function createVehicle(tank = false, scene = null, tankParts = null) {
     }
     M.legends.color.setHex(off?0x16171b:dark?0x89caff:0xffffff);
   }
-  return { root, chassis, update, setConditions, eye: new THREE.Vector3(...EYE).multiply(root.scale), renderMirrors, invalidateMirrors, prewarmMirrors };
+  return { root, chassis, weathering:addWeathering(root,M.paint), update, setConditions, eye: new THREE.Vector3(...EYE).multiply(root.scale), renderMirrors, invalidateMirrors, prewarmMirrors };
 
   // ═══════════════════════ 构件 ═══════════════════════
 

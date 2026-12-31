@@ -1,7 +1,7 @@
 // 雪峰在世界坐标系中固定。近处有真实遮挡和视差，远端过渡到全景天空。
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { isGlacier, LENGTH, roadX, roadY, spurs, spurX } from './route.js';
+import { isGlacier, geoMode, LENGTH, roadX, roadY, spurs, spurX } from './route.js';
 import { heightAt, noise, ridged } from './terrain.js';
 
 const { smoothstep } = THREE.MathUtils;
@@ -225,7 +225,9 @@ export function createAlpine(group, {random, canvasTexture, solid, rock}) {
   const material = new THREE.MeshLambertMaterial({vertexColors:true});
   surface(material, rock, false);
   const spacing = isGlacier ? 635 : 1460;
-  for(let i=0, s=550; s<LENGTH+1250; i++,s+=spacing) {
+  // Real corridors can move several kilometres sideways. Use the DEM here
+  // and reserve the fixed decorative ranges for the classic road layout.
+  for(let i=0, s=550; !geoMode && s<LENGTH+1250; i++,s+=spacing) {
     if (!isGlacier && i===0) continue;
     const side = i%2 ? 1 : -1;
     const radius = 390+random()*186;

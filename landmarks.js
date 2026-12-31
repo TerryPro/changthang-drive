@@ -426,9 +426,9 @@ function hash3(x, y, z) {
   return s - Math.floor(s);
 }
 
-function makeStoneGeometry(seed) {
+function makeStoneGeometry(seed,detail=2) {
   const rnd = mulberry32(seed);
-  const g = new THREE.IcosahedronGeometry(1, 2);
+  const g = new THREE.IcosahedronGeometry(1, detail);
   const p = g.attributes.position;
   const planes = [];
   for (let i = 0; i < 9; i++) planes.push({ n: V(rnd() - 0.5, rnd() - 0.5, rnd() - 0.5).normalize(), d: 0.62 + rnd() * 0.3 });
@@ -458,13 +458,13 @@ function makeStoneGeometry(seed) {
   return g;
 }
 
-function makeGrassTuft(rnd) {
+function makeGrassTuft(rnd,blades=34) {
   const b = geometryBuilder({ position: 3, normal: 3, color: 3 });
-  for (let i = 0; i < 34; i++) {
+  for (let i = 0; i < blades; i++) {
     const a = rnd() * Math.PI * 2, r = rnd() * 0.13;
     const bx = Math.cos(a) * r, bz = Math.sin(a) * r;
     const h = 0.14 + rnd() * 0.26, bend = 0.05 + rnd() * 0.2;
-    const side = V(-Math.sin(a), 0, Math.cos(a)).multiplyScalar(0.006 + rnd() * 0.004);
+    const side = V(-Math.sin(a), 0, Math.cos(a)).multiplyScalar((0.006 + rnd() * 0.004)*Math.sqrt(34/blades));
     const ids = [];
     for (let k = 0; k <= 2; k++) {
       const t = k / 2, w = 1 - t * 0.92;
@@ -494,7 +494,11 @@ export function createLandmarks(scene, rock) {
   const flagBatches = [], ropeBatches = [];
   let curFlags = flags, curRopes = ropes;
 
-  const stoneVariants = [11, 12, 13, 14, 15, 16].map(makeStoneGeometry);
+  const seeds = [11, 12, 13, 14, 15, 16];
+  const stoneVariants = seeds.map(seed=>makeStoneGeometry(seed));
+  const stoneMid = seeds.map(seed=>makeStoneGeometry(seed,1));
+  const stoneFar = seeds.map(seed=>makeStoneGeometry(seed,0));
+  const roadside = [];
   const stoneRecords = stoneVariants.map(() => []);
   const woodGeoms = [], wrapGeoms = [], slabGeoms = [], faceGeoms = [], postGeoms = [];
   const grassRecords = [];
@@ -980,7 +984,7 @@ export function createLandmarks(scene, rock) {
   stoneRecords.forEach((recs, v) => {
     const buckets = new Map();
     for (const r of recs) {
-      const key = Math.floor(-r.m.elements[14] / 300);
+      const key = Math.floor(-r.m.elements[14] / 120);
       if (!buckets.has(key)) buckets.set(key, []);
       buckets.get(key).push(r);
     }
@@ -989,6 +993,7 @@ export function createLandmarks(scene, rock) {
       list.forEach((r, i) => { im.setMatrixAt(i, r.m); im.setColorAt(i, r.color); });
       im.computeBoundingSphere();
       add(im, `stones-${v}-${key}`);
+      roadside.push({im,s:key*120+60,v});
     }
   });
 
@@ -1005,6 +1010,7 @@ export function createLandmarks(scene, rock) {
 
   // 枯草
   const grassGeom = makeGrassTuft(mulberry32(77));
+  const sparse = makeGrassTuft(mulberry32(77),9);
   const grassMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, side: THREE.DoubleSide });
   // 保持竖直偏上的法线，避免背面发黑
   grassMat.onBeforeCompile = (sh) => {
@@ -1014,7 +1020,7 @@ export function createLandmarks(scene, rock) {
   grassMat.customProgramCacheKey = () => 'tibet-grass';
   const grassBuckets = new Map();
   for (const r of grassRecords) {
-    const key = Math.floor(-r.z / 200);
+    const key = Math.floor(-r.z / 64);
     if (!grassBuckets.has(key)) grassBuckets.set(key, []);
     grassBuckets.get(key).push(r);
   }
@@ -1028,6 +1034,8 @@ export function createLandmarks(scene, rock) {
     });
     im.computeBoundingSphere();
     add(im, `dry-grass-${key}`, false, true).userData.noAO = true;
+    im.layers.set(1);
+    roadside.push({im,s:key*64+32});
   }
 
   // 贴地接触 AO
@@ -1054,6 +1062,18 @@ export function createLandmarks(scene, rock) {
     update(dt, s, carX) {
       uniforms.uTime.value += Math.min(Math.max(dt || 0, 0), 0.1);
       updateAlpine(s);
+      for(const batch of roadside){
+        const {im,v}=batch;
+        const d=Math.abs(s-batch.s);
+        if(v===undefined){
+          im.visible=d<188;
+          im.geometry=d<55 ? grassGeom : sparse;
+        } else {
+          im.visible=d<610;
+          im.castShadow=d<112;
+          im.geometry=d<95 ? stoneVariants[v] : d<230 ? stoneMid[v] : stoneFar[v];
+        }
+      }
       updatePlateau(uniforms.uTime.value, s, carX);
     },
     obstacles,

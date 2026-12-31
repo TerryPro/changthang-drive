@@ -67,6 +67,12 @@ export function createNavigation(journal, jump) {
   function showMap(s) {
     const stats = journal.stats;
     $('here').textContent = '当前位置  ' + km(s) + '  ·  ' + altitude(s) + ' m';
+    if(route.track){
+      const i=Math.max(0,Math.min(route.track.length-1,Math.round(route.distanceAt(s)/100)));
+      const [lon,lat]=route.track[i];
+      $('here').textContent+=' · 参考 '+lat.toFixed(3)+'°N '+lon.toFixed(3)+'°E';
+      $('destination').textContent=route.goal+'  /  地理改编 · © OpenStreetMap 贡献者';
+    }
     $('cursor').setAttribute('transform', 'translate(' + x(s) + ' 0)');
     const [marker, dot] = $('cursor').querySelectorAll('circle');
     marker.setAttribute('cy', y(s));

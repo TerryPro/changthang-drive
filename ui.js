@@ -181,7 +181,7 @@ export function createUI(action, input, settings, options, configure, journal, j
   setText(root.querySelector('.goal h2'), route.goal);
   setText($('finish-title'), route.goal);
   setText(el['loader-title'], route.title);
-  document.title = route.title + ' · ' + route.goal;
+  document.title = 'V3.0 · ' + route.title + ' · ' + route.goal;
 
   // ---------- 触屏：按指针计数，支持多指 ----------
   const holds = [...root.querySelectorAll('[data-hold]')].map((button) => ({

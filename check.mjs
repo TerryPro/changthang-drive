@@ -566,6 +566,8 @@ try {
     });
 
     await check('隐藏界面 / 声音开关', async () => {
+      // 驾驶时自动开始的曲目提示会在 3.2 秒后消失，先等它退场再对比完整 HUD。
+      await page.locator('#pad-toast').waitFor({state:'hidden',timeout:10000});
       const visible = () => page.evaluate(() => [...document.body.querySelectorAll('*')].filter((el) =>
         el !== window.game.renderer.domElement && !['SCRIPT', 'STYLE'].includes(el.tagName) &&
         el.getClientRects().length && el.checkVisibility({ opacityProperty: true, visibilityProperty: true })).length);

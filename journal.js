@@ -17,7 +17,8 @@ export function preference(name, values, fallback) {
 const valid = (value, max = 1e10) => Number.isFinite(value) && value >= 0 && value <= max ? value : 0;
 
 export function createJournal(route, settings) {
-  const previous = saved[route.id];
+  const slot = route.geo ? route.id + '-geo' : route.id;
+  const previous = saved[slot];
   const distance = s => route.distanceAt(Math.min(route.length, Math.max(0, s)));
   // 每 20 米记录一次实际穿过的中点。掉头、重走、直接选段均不会重复计入。
   const count = Math.round(distance(route.length) / 20);
@@ -39,7 +40,7 @@ export function createJournal(route, settings) {
     elapsed = 0;
     saved.route = route.id;
     saved.settings = settings;
-    saved[route.id] = {
+    saved[slot] = {
       world: state.finished ? 0 : state.world,
       branch: !state.finished && !!branch,
       s: state.finished ? 0 : Math.max(0, Math.min(route.length, s)),

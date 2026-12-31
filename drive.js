@@ -363,7 +363,7 @@ export function createDrive(scene, car, obstacles = []) {
     dust.emit(dt, {water,surface,sky:drive.sky,car:car.userData,branch: drive.branch, precipitation: drive.precipitation, x, z, b: basis(h), speed: drive.speed, vLat, slip, off: offAmt, launch });
     dust.update(dt);
     shadow.update(x, z, basis(h));
-    audio.update(dt, {engine,surface,sky:drive.sky,s:drive.s,night:drive.night,speed:drive.speed,off:offAmt,slip});
+    audio.update(dt, {engine,surface,openWindow:drive.openWindow || 0,sky:drive.sky,s:drive.s,night:drive.night,speed:drive.speed,off:offAmt,slip});
     updateDebug();
   }
 
@@ -857,8 +857,8 @@ function createAudio() {
       to(n.stones.g.gain, kick*(0.04+gravel*0.51)*(1-water));
       to(n.stones.src.playbackRate, 0.55+av/28);
       const gust = 0.75 + 0.18 * Math.sin(clock * 0.43) + 0.07 * Math.sin(clock * 1.31 + 2);
-      to(n.wind.g.gain, (0.09 + smooth(5, 30, av) * 0.2) * gust, 0.25);
-      to(n.wind.f.frequency, 300 + av * 16 + gust * 90, 0.3);
+      to(n.wind.g.gain, (0.09 + smooth(5, 30, av) * 0.2) * gust * (1+1.45*s.openWindow), 0.25);
+      to(n.wind.f.frequency, 300 + av * 16 + gust * 90+s.openWindow*(580+av*33), 0.3);
       to(n.hiss.g.gain, smooth(1.2, 5, s.slip) * smooth(2, 8, av) * 0.13);
     },
     thud(strength) {

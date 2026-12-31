@@ -13,7 +13,7 @@ import { crossings } from './experience.js';
 import * as THREE from 'three';
 import { atmosphere, cloudGLSL, skyGLSL } from './atmosphere.js';
 import { skyUniforms } from './conditions.js';
-import { roadX, roadY, LENGTH, isPass, isGlacier, landscape, stages, spurs, RAMP, WIDTH, spurOffset } from './route.js';
+import { roadX, roadY, waterLevel, LENGTH, isPass, isGlacier, landscape, stages, spurs, RAMP, WIDTH, spurOffset } from './route.js';
 
 /* ------------------------------------------------------------------ 噪声 */
 
@@ -210,7 +210,7 @@ function passLand(s, d, p, x, z, ry, w) {
   if (river) {
     const channel = (left ? 0 : 1) * smooth(8, 35, q + 9 * Math.sin(s / 82) + 5 * fold);
     const bars = 1.6 * Math.sin(q / 16 + 2 * Math.sin(s / 130)) + 3 * fold;
-    y = lerp(y, lerp(y + slope * (hills - 2), -1.7 + bars, channel), river);
+    y = lerp(y, lerp(y + slope * (hills - 2), waterLevel - 1.7 + bars, channel), river);
   }
   if (canyon) {
     const cliff = rise * (0.19 + 0.81 * spur) * (21 + 48 * ridge);
@@ -223,7 +223,7 @@ function passLand(s, d, p, x, z, ry, w) {
     const wall = smooth(38,195,q + 21*fold);
     y = lerp(y,ry + 6*fold, smooth(12,56,q)*(0.36+0.46*alpine)*(1-river));
     y += wall * (32 + 19*ridge + 16*fold + 23*noise(x/298,z/220)) * (1 - pasture*0.65 - steppe*0.8) * (left ? 1 : 1-river);
-    if (!left && river) y = lerp(y, -3.8 + fold, river*smooth(19,56,q));
+    if (!left && river) y = lerp(y, waterLevel - 3.8 + fold, river*smooth(19,56,q));
   }
   if (q > 80) {
     const mass = ridged(x / 510 + 7, z / 510, isGlacier ? 2 : 4);
@@ -291,8 +291,10 @@ function rawHeight(s, d, cosT, rx, ry, w) {
   const x = rx + d, z = -s;
   const a = Math.abs(p);
 
+  // Localized frost damage and washouts affect both the mesh and suspension.
+  const pit = a<3.45 ? smooth(.39,.83,noise(x/1.75,z/2.5))*smooth(.05,.56,noise(x/12,z/25)) : 0;
   if (isPass) {
-    const crown = ry + 0.062 - 0.016 * a + 0.003 * noise(x / 2, z / 2) + w[4] * (0.045 * Math.sin(s * 0.48) + 0.08 * Math.sin(s / 7));
+    const crown = ry - pit*.042 + 0.062 - 0.016 * a + 0.003 * noise(x / 2, z / 2) + w[4] * (0.045 * Math.sin(s * 0.48) + 0.08 * Math.sin(s / 7));
     if (a < 3.8) return crown;
     return lerp(crown, passLand(s, d, p, x, z, ry, w), smooth(3.8, 5.3, a));
   }
@@ -301,7 +303,7 @@ function rawHeight(s, d, cosT, rx, ry, w) {
   if (a < 6.6) {
     const c = 0.95 + noise(s / 31, 0.3) * 0.11;
     const rutDepth = (0.07 + w[5] * 0.034 - w[4] * 0.045) * (0.75 + 0.25 * noise(s / 13, 3.7));
-    road = ry + 0.06 * Math.max(0, 1 - (p / ROAD_HALF) ** 2)
+    road = ry - pit*.085 + 0.06 * Math.max(0, 1 - (p / ROAD_HALF) ** 2)
       - rutDepth * (gauss(p - c, 0.3) + gauss(p + c, 0.3))
       + gauss(a - 4.0 - noise(x / 4.3, z / 4.3) * 0.45, 0.36) * (0.075 + noise(x / 1.7, z / 1.7) * 0.05)
       + noise(x / 1.9, z / 1.9) * 0.012 + noise(x / 0.63, z / 0.63) * 0.004;
@@ -513,7 +515,7 @@ const vec3 M_SCREE = vec3(0.103, 0.079, 0.049);
 const TERRAIN_PARS = /* glsl */`
 ${cloudGLSL}
 uniform float wet, flurry, flowTime;
-uniform sampler2D tGround, tGroundN, tGravel, tGravelN, tSand, tRock, tRockN, tScree, tNoise;
+uniform sampler2D tGround, tGroundN, tGravel, tGravelN, tSand, tRock, tRockN, tScree, tNoise, tAsphalt;
 varying vec3 vW;
 varying vec3 vNw;
 varying vec4 vData;
@@ -634,9 +636,15 @@ const TERRAIN_ALBEDO = /* glsl */`
     float wheel = (a - 1.7) / 0.74;
     float wear = exp(-pow(abs(abs(wheel) - 1.0) * 2.1, 2.0));
     vec3 tar = vec3(0.083, 0.098, 0.117) * (0.73 + 0.33 * grit + 0.33 * (n3 - 0.5) - 0.16 * wear);
+    float grain = lum(texture2D(tAsphalt,uv/3.8).rgb);
+    float repairMask = smoothstep(.57,.62,n3+.17*(n4-.5)+.1*(n5-.5));
+    tar *= clamp(.48+grain*5.4,.55,1.56) * (1.-.27*repairMask);
+    float seam = abs(fract((s+.52*n4+.15*n5+lat*.18)/19.8)-.5)*19.8;
+    float crack = (1.-smoothstep(.01,.032+aa,seam))*(1.-smoothstep(.018,.13,aa));
+    tar *= 1.-crack*.73;
     tar = mix(tar, ice * 0.69, t7 * smoothstep(2.64,3.95,a+0.9*(n3-0.5)) * (0.54+0.43*n5));
     tar *= 1.0 - 0.28 * frost * smoothstep(0.93,1.0,sin(s*0.48+n4*1.5));
-    float paint = (0.63 + 0.27 * n5) * min(1.0, 0.095 / aa);
+    float paint = (0.61 + 0.27 * n5)*(1.-.68*repairMask*smoothstep(.4,.72,n5)) * min(1.0, 0.095 / aa);
     float center = 1.0 - smoothstep(0.08 - aa, 0.08 + aa, a);
     float edge = 1.0 - smoothstep(0.072 - aa, 0.072 + aa, abs(a - 3.48));
     tar = mix(tar, vec3(0.94, 0.53, 0.055), center * paint);
@@ -676,6 +684,8 @@ const TERRAIN_ALBEDO = /* glsl */`
     float dl = lat + c, dr = lat - c;
     float rutL = exp(-dl * dl / 0.085), rutR = exp(-dr * dr / 0.085);
     float rut = max(rutL, rutR);
+    rut *= .66+.34*smoothstep(.21,.66,n4+.28*n3);
+    rut = max(rut,.65*exp(-pow(abs(lat-1.56+.6*n3)*4.,2.))*smoothstep(.42,.58,n2));
     float drift = (vn(vec2(s / 47.0, 9.5)) - 0.5) * 1.4;
     float side = exp(-pow((abs(lat - drift) - 1.9) / 0.19, 2.0)) * smoothstep(0.45, 0.65, vn(vec2(s / 23.0, 2.5)));
     float compact = clamp(rut * (0.8 + 0.4 * n3) + side * 0.6, 0.0, 1.0);
@@ -815,7 +825,7 @@ vData = aData;`);
 float cloudFactor = cloudShade(vW);
 reflectedLight.directDiffuse *= cloudFactor;
 reflectedLight.directSpecular *= cloudFactor;
-reflectedLight.directDiffuse *= vData.z * vec3(1.08, 0.99, 0.86);
+reflectedLight.directDiffuse *= mix(1.,vData.z,clamp(solar.y*.85,0.,.63)) * vec3(1.08, 0.99, 0.86);
 reflectedLight.directSpecular *= vData.z * 0.35;
 reflectedLight.indirectDiffuse *= vData.y * vec3(1.05, 0.99, 0.92);
 reflectedLight.directDiffuse *= mix(1.0, vData.y, 0.45);`);
@@ -955,7 +965,8 @@ function chunkGeometry(st, i0, i1) {
     g.computeBoundingSphere();
     return g;
   };
-  return { full: make(1), half: st.name === 'fine' ? make(2) : null };
+  return { full: make(1), half: st.name === 'fine' ? make(2) : null,
+    distant: st.name === 'fine' ? make(4) : null };
 }
 
 /* ------------------------------------------------------------------ 石块与草 */
@@ -1251,11 +1262,11 @@ function scatter(chunk = null) {
       const sj = s + g();
       if (Math.abs(p-spurOffset(sj))<4.1) continue;
       const q = at(sj, p);
-      const patch = noise(q.x / 13, q.z / 13) * 0.6 + noise(q.x / 4.2, q.z / 4.2) * 0.45;
-      if (patch < -0.14 + g() * 0.5 && !(Math.abs(p) < 6.5 && g() < 0.1)) continue;
+      const repairMask = noise(q.x / 13, q.z / 13) * 0.6 + noise(q.x / 4.2, q.z / 4.2) * 0.45;
+      if (repairMask < -0.14 + g() * 0.5 && !(Math.abs(p) < 6.5 && g() < 0.1)) continue;
       if (q.y < 0.28) continue;
       if (slopeAt(q.x, q.z, 0.8) > 0.75) continue;
-      const k = 0.55 + g() * 0.8 + Math.max(0, patch) * 0.55;
+      const k = 0.55 + g() * 0.8 + Math.max(0, repairMask) * 0.55;
       const wet = g();
       const col = wet < 0.12 ? [0.62, 0.72, 0.55] : wet < 0.55 ? [1.08, 1.0, 0.82] : wet < 0.86 ? [0.95, 0.82, 0.62] : [1.3, 1.22, 1.05];
       if (pasture) { col[0] *= 0.64; col[1] *= 1.16; col[2] *= 0.74; }
@@ -1292,6 +1303,9 @@ uniform sampler2D tWave, tNoise, tPano;
 uniform float uTime, uHasPano, daylight;
 ${skyGLSL}
 uniform vec3 uSun;
+uniform sampler2D reflected;
+uniform mat4 reflectPV;
+uniform float reflectAmount;
 varying vec3 vW;
 varying float vDepth;
 #include <common>
@@ -1305,6 +1319,7 @@ vec3 sky(vec3 d) {
   vec3 color = mix(vec3(0.52, 0.6, 0.66), vec3(0.09, 0.22, 0.45), pow(clamp(d.y, 0.0, 1.0), 0.5));
   if (uHasPano > 0.5) {
     vec2 uv = vec2(fract(0.5 + atan(d.x, -d.z) / 6.2831853), 0.5 + asin(clamp(d.y, -1.0, 1.0)) / 3.14159265);
+    uv = skyUV(uv);
     color = skyLight(d,uv.x,textureLod(tPano, uv, 1.0).rgb);
   }
   return color;
@@ -1342,6 +1357,13 @@ void main() {
   body *= (0.9 + 0.22 * gust) * cloudShade(vW);
 
   vec3 refl = sky(R) * vec3(0.72, 0.87, 0.98);
+  if(reflectAmount>.5) {
+    vec4 clip=reflectPV*vec4(vW,1.);
+    vec2 q=.5+.5*clip.xy/max(.001,clip.w)+g*vec2(.11,.29);
+    vec2 edge=min(q,1.-q);
+    float valid=smoothstep(0.,.06,min(edge.x,edge.y))*step(0.,clip.w);
+    refl=mix(refl,texture2D(reflected,q).rgb*vec3(.72,.88,.98),valid*.93);
+  }
   float a = clamp(smoothstep(0.0, 1.5, depth) * 0.86 + 0.08, 0.0, 0.95);
   a *= smoothstep(0.0, 0.07, depth);
   float Fe = F * smoothstep(0.0, 0.12, depth);
@@ -1358,7 +1380,9 @@ void main() {
   // 岸线细浪亮边
   float lap = (1.0 - smoothstep(0.015, 0.11, depth)) * smoothstep(0.0, 0.015, depth)
             * smoothstep(0.35, 0.7, texture2D(tNoise, p / 140.0 + uTime * 0.01).r + 0.2 * sin(uTime * 1.4 + p.x * 0.3 + p.y * 0.2));
-  col = mix(col, vec3(0.62, 0.66, 0.6), lap * 0.55);
+  float breaker = sin(depth*31.+shimmer*5.+uTime*2.4+g.x*7.);
+  lap += smoothstep(.72,1.,breaker)*smoothstep(.0,.09,depth)*(1.-smoothstep(.12,.56,depth))*.64;
+  col = mix(col, vec3(0.69, 0.82, 0.8), lap * 0.55);
   alpha = max(alpha, lap * 0.45);
 
   gl_FragColor = vec4(col * daylight + refl * Fe * night * 0.8, alpha);
@@ -1384,9 +1408,9 @@ function buildWater(material) {
       for (let j = 0; j < nc; j++) {
         const x = roadX(s) + banks[j], k = i * nc + j;
         pos[k * 3] = x;
-        pos[k * 3 + 1] = 0;
+        pos[k * 3 + 1] = waterLevel;
         pos[k * 3 + 2] = -s;
-        depth[k] = -gridHeight(x, -s);
+        depth[k] = waterLevel-gridHeight(x, -s);
       }
     }
     const idx = [];
@@ -1415,7 +1439,8 @@ function buildWater(material) {
 const nextFrame = () => new Promise((res) => setTimeout(res, 0));
 
 export async function createTerrain(scene, assets, panorama) {
-  const [ground, groundN, gravel, gravelN, sand, rockT, rockN, scree] = await Promise.all([
+  const [asphalt, ground, groundN, gravel, gravelN, sand, rockT, rockN, scree] = await Promise.all([
+    loadTex(assets, 'asphalt.jpg', true),
     loadTex(assets, 'ground_diff.jpg', true), loadTex(assets, 'ground_nor.jpg', false),
     loadTex(assets, 'gravel.jpg', true), loadTex(assets, 'gravel_nor.jpg', false),
     loadTex(assets, 'sand_diff.jpg', true), loadTex(assets, 'rock_diff.jpg', true),
@@ -1426,7 +1451,7 @@ export async function createTerrain(scene, assets, panorama) {
   const weather = { flowTime:{value:0}, wet: { value: 0 }, flurry: { value: 0 }, daylight: { value: 1 } };
   const uniforms = {
     ...atmosphere, ...weather,
-    tGround: { value: ground }, tGroundN: { value: groundN }, tGravel: { value: gravel }, tGravelN: { value: gravelN },
+    tAsphalt: {value:asphalt}, tGround: { value: ground }, tGroundN: { value: groundN }, tGravel: { value: gravel }, tGravelN: { value: gravelN },
     tSand: { value: sand }, tRock: { value: rockT }, tRockN: { value: rockN }, tScree: { value: scree },
     tNoise: { value: noiseTex }, uTime,
   };
@@ -1471,6 +1496,10 @@ export async function createTerrain(scene, assets, panorama) {
     block: [0, 1, 2].map((i) => rockGeometry(3, 211 + i * 17, 0.92)),
     boulder: [0, 1, 2].map((i) => rockGeometry(2, 307 + i * 19, 0.95)),
   };
+  const distantRocks = {};
+  for(const [k,seed,step,flat] of [['stone',101,13,.9],['block',211,17,.92],['boulder',307,19,.95]]){
+    distantRocks[k]=[0,1,2].map(i=>rockGeometry(k==='stone'?0:1,seed+i*step,flat));
+  }
   const grassNear = tuftGeometry(30, 3, 1.15), grassFar = tuftGeometry(9, 4, 3.0);
   const RANGE = { pebble: 75, stone: 300, block: 450, boulder: 540, grass: 150 };
   const details = new Map();
@@ -1478,10 +1507,11 @@ export async function createTerrain(scene, assets, panorama) {
     const kind = e.kind.replace(/\d$/, '');
     const geo = kind === 'grass' ? grassNear : geos[kind][+e.kind.slice(-1)];
     const mesh = instanced(geo, kind === 'grass' ? grassMat : rockMat, e);
+    if(kind==='stone' || kind==='grass' || kind==='pebble')mesh.layers.set(1);
     mesh.castShadow = kind === 'block' || kind === 'boulder' || kind === 'stone';
     const sphere = mesh.boundingSphere;
     root.add(mesh);
-    return { mesh, kind, x: sphere.center.x, z: sphere.center.z, range: RANGE[kind] };
+    return { mesh, kind, geo, coarse:distantRocks[kind]?.[+e.kind.slice(-1)], x: sphere.center.x, z: sphere.center.z, range: RANGE[kind] };
   }
   const blocks = Array.from(out.map.values(), detailMesh);
   let lastChunk = null;
@@ -1512,7 +1542,8 @@ export async function createTerrain(scene, assets, panorama) {
     const pano = panorama || null;
     const water = buildWater(makeWaterMaterial({
       ...skyUniforms, daylight: weather.daylight, tWave: { value: makeWaveTex() }, tNoise: { value: noiseTex }, tPano: { value: pano },
-      uHasPano: { value: pano ? 1 : 0 }, uTime, uSun: { value: SUN.clone() },
+      uHasPano: { value: pano ? 1 : 0 }, uTime, uSun: atmosphere.solar,
+      reflected: {value:null}, reflectPV:{value:new THREE.Matrix4()}, reflectAmount:{value:0},
     }));
     root.add(water);
   }
@@ -1530,7 +1561,7 @@ export async function createTerrain(scene, assets, panorama) {
       f.mesh.visible = dist < 2450;
       if (!f.mesh.visible || !f.geo.half) continue;
       const far = dist > CHUNK * 1.6 * detailScale;
-      const want = far ? f.geo.half : f.geo.full;
+      const want = dist>710*detailScale ? f.geo.distant : far ? f.geo.half : f.geo.full;
       if (f.mesh.geometry !== want) f.mesh.geometry = want;
     }
     streamDetails(Math.floor(cs / DETAIL));
@@ -1544,6 +1575,11 @@ export async function createTerrain(scene, assets, panorama) {
       const dx = Math.max(0, Math.abs(d.x - camPos.x) - (d.kind === 'boulder' ? 120 : 45));
       const dist2 = dx * dx + dz * dz;
       d.mesh.visible = dist2 < (d.range * detailScale) ** 2;
+      if(d.coarse && d.mesh.visible) {
+        const limit=(d.kind==='stone'?42:112)*detailScale;
+        d.mesh.geometry=dist2<limit*limit ? d.geo : d.coarse;
+        d.mesh.castShadow=dist2<80*80;
+      }
       if (d.kind === 'grass' && d.mesh.visible) {
         const want = dist2 < (24 * detailScale) ** 2 ? grassNear : grassFar;
         if (d.mesh.geometry !== want) d.mesh.geometry = want;
@@ -1557,5 +1593,5 @@ export async function createTerrain(scene, assets, panorama) {
   init.updateMatrixWorld(true);
   update(0, init);
 
-  return { update, obstacles, weather, rock:rockT, setDetail(scale) { detailScale = scale; lastChunk = null; } };
+  return { update, obstacles, weather, water:root.getObjectByName("lake"), rock:rockT, setDetail(scale) { detailScale = scale; lastChunk = null; } };
 }

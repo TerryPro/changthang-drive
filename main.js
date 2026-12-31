@@ -4,15 +4,19 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import assets from 'game-assets';
 import { environment, options, settings, skyUniforms } from './conditions.js';
-import { initAtmosphere, skyGLSL } from './atmosphere.js';
+import { createRelief, lakeReflection } from './relief.js';
+import { initAtmosphere, skyGLSL, atmosphere } from './atmosphere.js';
 import { createPhotography } from './photography.js';
 import { createJournal } from './journal.js';
 import { LENGTH, isPass, route } from './route.js';
+import { createJourney } from './journey.js';
+import { createNature, createTracks } from './nature.js';
 import { createTerrain, heightAt } from './terrain.js';
 import { createLandmarks } from './landmarks.js';
 import { createVehicle } from './vehicle.js';
 import { loadLocalTank, createLocalTank } from './local-tank.js';
 import { createDrive } from './drive.js';
+import { createGuide } from './guide.js';
 import { createAutopilot } from './autopilot.js';
 import { createGamepad } from './gamepad.js';
 import { createUI } from './ui.js';
@@ -20,7 +24,7 @@ import { createMusic } from './music.js';
 
 const SIM_DT = 1 / 60;
 const FINISH_S = LENGTH - 2;
-const SUN_DIR = new THREE.Vector3(-0.8, 0.53, 0.38).normalize();
+const SUN_DIR = atmosphere.solar.value;
 const SHADOW_SPAN = 50, SUN_DISTANCE = 80;
 const QUALITY = {
   low:    { pixels: 0.75, shadow: 512, detail: 0.52 },
@@ -43,7 +47,7 @@ const KEYS = {
   Space: 'hand',
 };
 const ACTION_KEYS = {
-  KeyJ: 'autopilot', KeyZ: 'seat',
+  KeyY: 'windows', KeyJ: 'autopilot', KeyZ: 'seat',
   BracketLeft: 'previous', BracketRight: 'next', KeyK: 'play',
   KeyN: 'atlas', KeyG: 'drone', KeyO: 'photo', KeyT: 'cruise',
   Minus: 'slower', Equal: 'faster', NumpadSubtract: 'slower', NumpadAdd: 'faster',
@@ -67,13 +71,14 @@ const state = {
 };
 
 let renderer, scene, camera, sky, sun, vehicle, drive, land, props, tankParts;
-let fill, updateEnvironment;
+let fill, updateEnvironment, relief, reflectLake, nature, tracks, journey;
 let audioUnlocked = false, audioOn = false, failed = false;
 
 const journal = createJournal(route, settings);
 const ui = createUI(action, input, settings, options, configure, journal, jump);
 const music = createMusic(assets, ui.toast, testMode);
 const pilot = createAutopilot();
+const guide = createGuide(settings,state,testMode);
 let photo;
 const frozen = () => state.paused || state.choosing || state.atlas || state.photo;
 function save() {
@@ -91,6 +96,7 @@ function applyQuality() {
     shadow.mapSize.set(side, side);
   }
   land.setDetail(quality.detail);
+  relief.setDetail(quality.detail);
   resize();
   followSun();
 }
@@ -114,10 +120,16 @@ function configure(key, value) {
   save();
   // 链接显式指定的选项随手动选择更新，避免刷新后被旧参数覆盖。
   const url = new URL(location.href);
+  if (key === 'alignment') {
+    url.searchParams.set(key, value);
+    location.assign(url.href);
+    return;
+  }
   if (url.searchParams.has(key)) {
     url.searchParams.set(key, value);
     try { history.replaceState(null, '', url); } catch { /* 部分离线浏览器限制 file 地址 */ }
   }
+  if (key === 'guide') guide.reset();
   if (key === 'quality') applyQuality();
   if (key === 'car') attachVehicle();
   updateEnvironment(0, drive, vehicle);
@@ -148,6 +160,7 @@ function clearInput() {
 
 function syncSound(gesture = false) {
   if (!drive) return;
+  guide.update(0,drive.s,frozen());
   const wanted = audioUnlocked && !state.muted && !frozen() && !state.finished;
   music.allow(wanted);
   if (frozen() || state.finished) music.close();
@@ -364,10 +377,18 @@ function selectSeat(passenger) {
   ui.toast((passenger?'副驾':'主驾')+' · 自动驾驶中 · 操作方向或踏板接管');
 }
 
+canvas.addEventListener('dblclick',()=>{
+  if(state.ready && state.cockpit && !frozen() && !state.finished)action('hud');
+});
 function action(name) {
   if (name === 'fullscreen') { toggleFullscreen(); return; }
   if (!state.ready) return;
   switch (name) {
+    case 'windows':
+      if(frozen())return;
+      configure('windows',settings.windows==='open'?'closed':'open');
+      ui.toast(settings.windows==='open'?'车窗已降下':'车窗已关闭');
+      break;
     case 'autopilot':
     case 'seat':
     case 'driver':
@@ -500,6 +521,7 @@ function action(name) {
     case 'hud':
       music.close();
       state.hidden = !state.hidden;
+      guide.update(0,drive.s,frozen());
       break;
     default:
       return;
@@ -532,6 +554,8 @@ function restart(s, branch = false, world = 0) {
   state.startMeters = route.distanceAt(clamp(s, 0, LENGTH));
   Object.assign(state, { paused: false, finished: false, started: false, seconds: 0 });
   drive.finished = false;
+  tracks.reset();
+  guide.reset();
   drive.reset(s, branch);
   syncSound();
   settle();
@@ -686,6 +710,7 @@ function createSky(panorama) {
           fract(0.5 + atan(dir.x, -dir.z) / 6.2831853),
           0.5 + asin(clamp(dir.y, -1.0, 1.0)) / 3.14159265
         );
+        uv = skyUV(uv);
         // u 回绕处的导数要折回来，否则 mipmap 会在接缝画出一条线
         vec2 dx = dFdx(uv), dy = dFdy(uv);
         dx.x -= floor(dx.x + 0.5);
@@ -749,6 +774,8 @@ const lightUp = new THREE.Vector3().crossVectors(SUN_DIR, lightRight);
 
 // 阴影框跟车；按阴影贴图的纹素对齐移动，避免行驶时阴影边缘闪烁。
 function followSun() {
+  lightRight.set(SUN_DIR.z,0,-SUN_DIR.x).normalize();
+  lightUp.crossVectors(SUN_DIR,lightRight);
   const texel = SHADOW_SPAN / sun.shadow.mapSize.x;
   const target = sun.target.position.copy(chassis.position);
   const r = target.dot(lightRight), u = target.dot(lightUp);
@@ -770,7 +797,9 @@ function simulate(dt, controls) {
         stopAutopilot();
         ui.toast(manual ? '已接管 · 手动驾驶' : '已退出自动驾驶 · 按 R 回正');
       } else {
-        controls=pilot.controls(dt,drive,chassis.position.x,carHeading(),vehicle.chassis.wheelbase,state.target);
+        const wasStopped=pilot.dwell>0;
+        controls=pilot.controls(dt,drive,chassis.position.x,carHeading(),vehicle.chassis.wheelbase,state.target,settings.stops);
+        if(!wasStopped && pilot.dwell)ui.toast('观景停留 12 秒 · 按 O 拍照 · 轻踩油门接管');
       }
     }
     // 巡航仅接管纵向输入，沿用原车的制动、坡度、牵引力和悬架模型。
@@ -785,6 +814,7 @@ function simulate(dt, controls) {
       controls = { ...controls, throttle: clamp(demand, 0, 1), brake: clamp(-demand * 0.45, 0, 0.45) };
     }
     drive.step(dt, state.finished ? STOP_INPUT : controls);
+    tracks.update(drive);
     if (!state.finished) {
       if (drive.engine.phase!=='off' && !music.started && (controls.gas || controls.throttle > 0.1)) music.drive();
       if (Math.abs(drive.speed) > 0.2) state.started = true;
@@ -801,6 +831,7 @@ function simulate(dt, controls) {
     }
     updateEnvironment(dt, drive, vehicle);
     vehicle.update(dt, drive.speed, drive.steer, drive.brake, state.cockpit, drive.travel);
+    vehicle.weathering(dt,drive,state.cockpit);
     props.update(dt, drive.s, chassis.position.x);
   }
 }
@@ -811,6 +842,7 @@ function step(dt) {
   const count = Math.max(1, Math.ceil(dt / SIM_DT - 1e-6));
   for (let i = 0; i < count; i++) simulate(dt / count, controls);
   // 相机与可见性只需按显示帧更新一次。
+  guide.update(dt,drive.s,frozen());
   updateCamera(dt);
   land.update(frozen() ? 0 : dt, camera);
   followSun();
@@ -839,7 +871,11 @@ function updateUI() {
 }
 
 function render() {
+  journey.update(drive,QUALITY[settings.quality].detail);
+  nature(-camera.position.z,QUALITY[settings.quality].detail);
   if (state.photo) return photo.render();
+  vehicle.weathering(0,drive,state.cockpit);
+  reflectLake(renderer,camera,QUALITY[settings.quality].detail);
   renderer.render(scene, camera);
   // 后视镜只在车内刷新（限频在 vehicle 内），放在主画面之后以复用本帧阴影。
   if (!state.cockpit) return;
@@ -875,6 +911,8 @@ async function boot() {
   scene = new THREE.Scene();
   scene.fog = isPass ? new THREE.FogExp2(0xc2d4e5, 0.00125) : new THREE.FogExp2(0xb5b5b2, 0.0011);
   camera = new THREE.PerspectiveCamera(46, 1, CHASE_NEAR, FAR);
+  // Layer 1 contains sub-pixel details omitted from the mirror cameras.
+  camera.layers.enable(1);
 
   const [panorama, parts] = await Promise.all([
     new THREE.TextureLoader().loadAsync(assets['sky.webp']),
@@ -890,11 +928,16 @@ async function boot() {
   createLights();
 
   land = await createTerrain(scene, assets, panorama);
+  relief = await createRelief(scene,assets,land.rock);
+  reflectLake = lakeReflection(sky,relief.ridge,land.water);
+  nature = await createNature(scene,assets);
+  tracks = createTracks(scene,chassis);
+  journey = createJourney(scene);
   props = createLandmarks(scene, land.rock);
   attachVehicle();
   scene.add(chassis);
   updateEnvironment = environment(scene, sun, fill, chassis, land);
-  drive = createDrive(scene, chassis, [...(land.obstacles ?? []), ...(props.obstacles ?? [])]);
+  drive = createDrive(scene, chassis, [...(land.obstacles ?? []), ...(props.obstacles ?? []), ...journey.obstacles]);
 
   photo = createPhotography(renderer, scene, camera, chassis);
   applyQuality();
@@ -919,7 +962,7 @@ async function boot() {
 
   if (testMode) {
     window.game = {
-      drive, car: chassis, camera, scene, renderer, input, action, step, render,
+      drive, car: chassis, camera, scene, renderer, input, action, step, render, configure, settings, state, route, pilot,
       reset(s = 0) {
         restart(s);
         updateUI();

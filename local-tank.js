@@ -6,6 +6,7 @@ import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.j
 import { tankDisplay } from './tank-display.js';
 import { detailCabin } from './tank-cabin.js';
 import { createMirrors } from './mirrors.js';
+import { addWeathering } from './weathering.js';
 import { createWindscreen } from './windscreen.js';
 import { mirrorGeometry, decalTexture } from './vehicle.js';
 
@@ -269,6 +270,6 @@ export function createLocalTank(scene,{parts,maps},music) {
     {label:'仪表盘',eye:new T.Vector3(-0.36,1.308,-0.348),pitch:-0.35,fov:43},
     {label:'座舱全景',eye:new T.Vector3(0,1.414,0.425),pitch:-0.177,fov:66},
   ];
-  return {root,eye,chassis,glance,pitch:-0.186,beams,update,setConditions,
+  return {root,eye,chassis,weathering:addWeathering(root,M.paint),glance,pitch:-0.186,beams,update,setConditions,
     views,touchScreen,toggleScreen:display.toggle,...mirrors};
 }

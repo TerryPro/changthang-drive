@@ -1,4 +1,5 @@
-import { initialRoute } from './journal.js';
+import roads from './data/roads.json' with { type: 'json' };
+import { preference, initialRoute } from './journal.js';
 
 // 路线中心线。s = -世界z（米），起点 s=0 在世界 x=0，朝 -Z 前进，x 正方向为右。
 // roadX / roadY 均为三次样条（C2；仅 s=0 处为 C1），任意 s 可采样，超出节点范围后保持水平直线。
@@ -269,9 +270,28 @@ export const routes = [
   },
 ];
 
+export const geoMode = preference('alignment', {classic:1, geo:1}, 'classic') === 'geo';
+const sections = [
+  ['纳木错南岸','NAM CO · SOUTH SHORE','湖滨草原'],
+  ['唐古拉山口','G109 · TANGGULA','山口分水岭'],
+  ['然乌湖谷','RANWU · LAKE VALLEY','湖谷西段'],
+];
+if (geoMode) routes.forEach((r,i) => {
+  const {base,knots,track} = roads[i];
+  const axis = k => makeSpline(knots.map(p => [p[0], p[k]]), 0, 0);
+  const roadX = axis(1), roadY = axis(2);
+  const [title, subtitle, goal] = sections[i];
+  Object.assign(r, {title, subtitle, goal, geo:true, description:'地理改编 · 20 公里', track,
+    baseAltitude:base, roadX, roadY, ...twentyKm(roadX,roadY)});
+});
+
 // 每次载入仅构建一个世界，离线 HTML 和网页版都可用查询参数直接选线。
 export const route = routes.find(r => r.id === initialRoute) ?? routes[0];
 export const { length: LENGTH, roadX, roadY } = route;
+
+// Horizontal water datum for the adapted river / glacial lake basin.
+export const waterLevel=geoMode && isPass
+  ? Math.min(...Array.from({length:55},(_,i)=>roadY(4620+i*50)))-4 : 0;
 
 // 支路以中心线法向距离描述，地形、着色、碰撞、地图、存档共用。
 export const spurs = [

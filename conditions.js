@@ -11,6 +11,10 @@ export const options = {
   wipers: { label: '雨刷', values: { auto: '自动', slow: '慢速', fast: '快速', off: '关闭' } },
   time: { label: '时间', values: { auto: '自动', dawn: '清晨', day: '白天', dusk: '黄昏', night: '夜晚', cycle:'循环' } },
   quality: { label: '画质', values: { low: '低', medium: '中', high: '高', ultra: '极致' } },
+  alignment: { label:'线路', values:{ classic:'经典原创', geo:'地理改编' } },
+  stops: { label:'观景', values:{ slow:'自动减速', park:'停留 12 秒', off:'不停留' } },
+  guide: { label:'导览', values:{ off:'关闭', text:'字幕', voice:'语音与字幕' } },
+  windows: { label:'车窗', values:{ closed:'关闭', open:'降下' } },
   motion: { label: '体感', values: { normal:'标准', mild:'轻微', off:'关闭' } },
 };
 export const settings = {};
@@ -119,6 +123,7 @@ export function environment(scene, sun, fill, car, land) {
     return light;
   });
   const amber = new THREE.Color(0xffb785), rose = new THREE.Color(0xd9aaa0);
+  const moonDirection = new THREE.Vector3(-.19,.228,-1).normalize();
   const haze = new THREE.Color(0xbcc9d2);
   const twilight = new THREE.Color(0x91b9ff), sunrise = new THREE.Color(0xffcf95);
   const nightFog = new THREE.Color(0x192940), dawnFog = new THREE.Color(0xe3c5b6);
@@ -131,10 +136,17 @@ export function environment(scene, sun, fill, car, land) {
     const auto = mist>0.45 ? 'fog' : (night>0.2 || dawn>0.5 || dusk>0.6 || wet || snow>0.1) ? 'low' : 'off';
     const lamps = off ? 'off' : settings.lights === 'auto' ? auto : settings.lights;
     const wipers = off ? 'off' : settings.wipers === 'auto' ? (wet ? (Math.abs(drive.speed)>17 && rain>0.55 ? 'fast':'slow'):'off') : settings.wipers;
+    const open = Number(settings.windows==='open');
+    drive.openWindow = THREE.MathUtils.damp(drive.openWindow ?? open,open,4,dt);
     drive.lights = lamps;
     drive.wipers = wipers;
     atmosphere.wind.value.x += dt*11.7;
     atmosphere.wind.value.y -= dt*4.1;
+    // Keep the sun, terrain shadow, cloud field and specular reflections in phase.
+    const hour=sky.minutes/60, angle=(hour-12)*Math.PI/13;
+    const altitude=.09+.74*Math.max(0,Math.cos(angle));
+    atmosphere.solar.value.set(-Math.sin(angle),altitude,-.52+.6*Math.cos(angle))
+      .normalize().lerp(moonDirection,night).normalize();
     atmosphere.cover.value = clouds;
     atmosphere.golden.value = Math.max(+dawn, dusk) * (1-clouds);
     skyUniforms.dusk.value = dusk;

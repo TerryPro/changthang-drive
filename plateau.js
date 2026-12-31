@@ -6,7 +6,7 @@ import { roadX, roadY, isPass, spurX } from './route.js';
 
 const v = (x, y, z) => new THREE.Vector3(x, y, z);
 
-function model(draw) {
+export function model(draw) {
   const pieces = [];
   function add(geo, color, x, y, z) {
     const piece = geo.index ? geo.toNonIndexed() : geo;

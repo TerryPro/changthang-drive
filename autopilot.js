@@ -1,4 +1,4 @@
-import { LENGTH, isPass, roadX, spurAt, spurOffset } from './route.js';
+import { LENGTH, isPass, stages, roadX, spurAt, spurOffset } from './route.js';
 import { crossings } from './experience.js';
 
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -38,7 +38,8 @@ function plan(branch) {
 
 export function createAutopilot() {
   let branch, limits, mainLimits;
-  let trim=0.1;
+  let trim=0.1, stopIndex=0, dwell=0;
+  const stops=stages.map((stage,i)=>stage.s+(i===0?315:390));
   function begin(drive, heading) {
     const {s,speed,offroad}=drive;
     if (drive.engine.phase==='off') return '按 X 重新启动';
@@ -46,10 +47,12 @@ export function createAutopilot() {
       return '请先回到路面并朝向终点 · 按 R 回正';
     branch=drive.branch ? spurAt(s) : null;
     limits=branch ? plan(branch) : (mainLimits ??= plan(null));
+    stopIndex=0; dwell=0;
+    while(stops[stopIndex]<s+4)stopIndex++;
     trim=0.1;
   }
 
-  function controls(dt, drive, x, heading, axle, target) {
+  function controls(dt, drive, x, heading, axle, target, mode='off') {
     const {s,sky,speed}=drive;
     const v=Math.max(0,speed);
     // Pure pursuit on the lane ahead. Use the vehicle's actual steering
@@ -65,11 +68,31 @@ export function createAutopilot() {
     // Cross the finish trigger at walking pace, then let the game's parking
     // brake stop the car. Avoid stopping short of the timing line.
     const finish=Math.sqrt(2.25+3.4*Math.max(0,LENGTH-4-s));
-    const goal=Math.min(target/3.6,visibility/3.6,ceiling,finish);
+    let scenic=Infinity;
+    if(mode!=='park')dwell=0;
+    if(dwell>0){
+      dwell=Math.max(0,dwell-dt);
+      return {hand:true,steer};
+    }
+    if(mode==='park' && stopIndex<stops.length){
+      const distance=stops[stopIndex]-s;
+      if(distance<1.5 && v<1.7){
+        dwell=12; trim=.10; stopIndex++;
+        return {hand:true,steer};
+      }
+      scenic=Math.sqrt(.49+2.75*Math.max(0,distance-1.5));
+    }else if(mode==='slow'){
+      const d=stops[stopIndex]-s;
+      if(d< -58)stopIndex++;
+      if(Number.isFinite(d))scenic=Math.sqrt(6.6**2+3.1*Math.max(0,d-25));
+    }else{
+      while(stops[stopIndex]<s)stopIndex++;
+    }
+    const goal=Math.min(target/3.6,visibility/3.6,ceiling,finish,scenic);
     const error=goal-v;
     if(Math.abs(error)<1.5) trim=clamp(trim+error*dt*0.39,0,0.75);
     const demand=trim+error*0.48;
     return {steer, throttle:clamp(demand,0,0.75), brake:clamp(-demand*0.75,0,0.7)};
   }
-  return {begin,controls};
+  return {begin,controls,get dwell(){ return dwell; }};
 }

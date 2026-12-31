@@ -1,12 +1,15 @@
 {
   "name": "changthang-drive",
-  "version": "2.5.0",
+  "version": "3.0.0",
   "description": "",
   "private": true,
   "type": "module",
   "scripts": {
     "build": "node build.mjs",
     "build:local": "node build.mjs --local-tank",
+    "test:v3": "node build.mjs && node model/check-v3.mjs",
+    "test:v3:local": "node build.mjs --local-tank && node model/check-v3.mjs --local-tank",
+    "test:roads": "node model/check-pilot-road.mjs && node model/check-pilot-road.mjs --geo",
     "test:pilot": "node model/check-pilot-road.mjs && node build.mjs && node model/check-pilot.mjs",
     "test:pilot:local": "node build.mjs --local-tank && node model/check-pilot.mjs --local-tank --full",
     "test:local": "node build.mjs --local-tank && node model/check-local.mjs",

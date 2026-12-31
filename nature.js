@@ -1,0 +1,151 @@
+import * as T from 'three';
+import {roadX, isGlacier, isPass, spurOffset, stageAt} from './route.js';
+import {heightAt} from './terrain.js';
+
+// Four indexed meshes, each with its own vertex colours. Instancing keeps
+// this pass at four draw calls regardless of the length of a route.
+export async function createNature(scene,assets) {
+  const buffer=await (await fetch(assets['nature.bin'])).arrayBuffer();
+  let cursor=0;
+  function read(Type,count) {
+    const view=new Type(buffer,cursor,count);
+    cursor+=view.byteLength;
+    return view;
+  }
+  const group=new T.Group();
+  group.name='Plateau understory';
+  scene.add(group);
+  const batches=[80,420,350,820].map((count,i)=>{
+    const [n,k]=read(Uint32Array,2);
+    const g=new T.BufferGeometry();
+    for(const name of ['position','color'])g.setAttribute(name,new T.BufferAttribute(read(Float32Array,n*3),3));
+    g.setIndex(new T.BufferAttribute(read(Uint32Array,k),1));
+    g.computeVertexNormals();
+    const material=new T.MeshStandardMaterial({vertexColors:true,roughness:.96,side:i>1?T.DoubleSide:T.FrontSide});
+    const mesh=new T.InstancedMesh(g,material,count);
+    mesh.receiveShadow=true;
+    mesh.layers.set(1);
+    mesh.castShadow=i===0;
+    mesh.frustumCulled=false;
+    mesh.name=['Boulder','Boulder LOD','Steppe grass','Sedge'][i];
+    mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
+    mesh.count=0;
+    group.add(mesh);
+    return mesh;
+  });
+  let previous, quality;
+  const dummy=new T.Object3D(),tint=new T.Color();
+  return (s,detail)=>{
+    const tile=Math.round(s/12);
+    if(tile===previous && quality===detail)return;
+    previous=tile; quality=detail;
+    for(const mesh of batches)mesh.count=0;
+    const reach=Math.ceil(9*detail);
+    for(let j=tile-reach;j<=tile+reach;j++){
+      let seed=(Math.imul(j,2791)+78193)>>>0;
+      const random=()=>((seed=(Math.imul(seed,1664525)+1013904223)>>>0)/4294967296);
+      for(let cluster=0;cluster<14;cluster++) {
+        const u=12*(j+random());
+        const side=random()<.5?-1:1,offset=side*(5.55+random()**2*18);
+        const rocky=random()<(stageAt(u)>5 ? 0.63:.32);
+        const n=rocky?4:9;
+        for(let i=0;i<n;i++) {
+          const d=offset+(random()-.5)*2.85, at=u+(random()-.5)*3.5;
+          const size=(rocky?(i===0 ? 0.36:.09):.88)*(.43+random()*1.35);
+          const yaw=random()*6.283, seedColor=random();
+          const dist=Math.hypot(at-tile*12,d);
+          if(dist>(rocky?101:53)*detail || Math.abs(d)<5+size || Math.abs(d-spurOffset(at))<5)continue;
+          const x=roadX(at)+d, z=-at, y=heightAt(x,z);
+          if(y<.14 || (!rocky && stageAt(at)===7))continue;
+          const mesh=batches[rocky?(dist<26*detail && size>.22?0:1):(dist<17*detail && i<5?2:3)];
+          if(mesh.count>=mesh.instanceMatrix.count)continue;
+          const snow=stageAt(at)===7;
+          if(rocky)tint.setScalar((snow?2.5:1)*(.64+.68*seedColor));
+          else tint.setRGB(isGlacier ? 0.71:1.36,.82+seedColor*.33,.75);
+          dummy.position.set(x,y-(rocky ? 0.21*size:.02),z);
+          dummy.rotation.set(0,yaw,rocky ? 0.38*(seedColor-.5):0);
+          dummy.scale.set(size*(rocky ? 0.92:1.7),size,size);
+          dummy.updateMatrix();
+          mesh.setMatrixAt(mesh.count,dummy.matrix);
+          mesh.setColorAt(mesh.count++,tint);
+        }
+      }
+    }
+    for(const mesh of batches){
+      mesh.instanceMatrix.needsUpdate=true;
+      if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true;
+    }
+  };
+}
+
+// A bounded ring of independent quads. Rear tyre contacts use the same
+// ground sampler as the suspension, including spurs and off-road travel.
+export function createTracks(scene,car) {
+  const count=390, g=new T.BufferGeometry();
+  const vertices=new T.BufferAttribute(new Float32Array(count*8*3),3).setUsage(T.DynamicDrawUsage);
+  const marks=new T.BufferAttribute(new Float32Array(count*8*3),3).setUsage(T.DynamicDrawUsage);
+  g.setAttribute('position',vertices);
+  g.setAttribute('mark',marks);
+  const indices=[];
+  for(let i=0;i<count*8;i+=4)indices.push(i,i+1,i+2,i+2,i+1,i+3);
+  g.setIndex(indices);
+  const m=new T.ShaderMaterial({
+    transparent:true,depthWrite:false,side:T.DoubleSide,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-2,
+    vertexShader:`attribute vec3 mark; varying vec3 st;
+    void main(){st=mark;gl_Position=projectionMatrix*viewMatrix*vec4(position,1.);}`,
+    fragmentShader:`varying vec3 st;
+    void main(){
+      float edge=1.-smoothstep(.66,1.,abs(st.x));
+      float tread=.78+.22*cos(st.y*37.+abs(st.x)*3.);
+      gl_FragColor=vec4(.021,.014,.011,edge*tread*st.z);
+      #include <colorspace_fragment>
+    }`
+  });
+  const mesh=new T.Mesh(g,m);
+  mesh.name='Rear tyre tracks';
+  mesh.frustumCulled=false;
+  scene.add(mesh);
+  const prev=new T.Vector3(),p=new T.Vector3();
+  const last=Array.from({length:4},()=>new T.Vector3());
+  let cursor=0, length=0, valid=false;
+  function reset(){
+    valid=false;
+    length=cursor=0;
+    g.setDrawRange(0,0);
+  }
+  reset();
+  function update(drive) {
+    const dist=car.position.distanceTo(prev);
+    if(valid && dist<.38)return;
+    if(dist>4)reset();
+    const {water,snow,mud,gravel}=drive.surface;
+    const strength=Math.min(.63,.19*gravel+.42*mud+.46*snow+.14*water+(drive.brake ? 0.16:0)+(isPass ? 0.018:.11));
+    const {track,wheelbase,frontAxle}=car.userData;
+    for(let i=0;i<4;i++) {
+      const edge=i%2?1:-1;
+      p.set((i<2?-1:1)*track/2+edge*.157,0,frontAxle+wheelbase).applyQuaternion(car.quaternion).add(car.position);
+      p.y=heightAt(p.x,p.z)+.015;
+      if(valid) {
+        const k=cursor*8+(i>>1)*4+(i%2);
+        vertices.setXYZ(k,last[i].x,last[i].y,last[i].z);
+        vertices.setXYZ(k+2,p.x,p.y,p.z);
+        marks.setXYZ(k,edge,length,strength);
+        marks.setXYZ(k+2,edge,length+dist,strength);
+      }
+      last[i].copy(p);
+    }
+    if(valid){
+      length+=dist;
+      for(const attr of [vertices,marks]){
+        if(attr.updateRanges.length>=count)attr.clearUpdateRanges();
+        attr.addUpdateRange(cursor*24,24);
+        attr.needsUpdate=true;
+      }
+      g.setDrawRange(0,Math.max(g.drawRange.count,(cursor+1)*12));
+      cursor=(cursor+1)%count;
+    }
+    valid=true;
+    prev.copy(car.position);
+  }
+  return {reset,update};
+}

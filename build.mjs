@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 const root = path.dirname(fileURLToPath(import.meta.url));
 const at = (...p) => path.join(root, ...p);
 const localTank = process.argv.includes('--local-tank');
-const OUT = localTank ? '羌塘无人区-V2.5写实版.html' : '羌塘无人区.html';
+const OUT = localTank ? '羌塘无人区-V3.0写实版.html' : '羌塘无人区.html';
 // --web：输出 dist/（JS 外置，便于 CDN 缓存），不改写离线版
 const WEB = process.argv.includes('--web');
 if (localTank && WEB) throw new Error('本地车模不参与 Web 发布');
@@ -21,6 +21,7 @@ const localMusic = !WEB && existsSync(at('music')) ?
     .filter(entry=>entry.isFile() && /\.mp3$/i.test(entry.name))
     .map(entry=>entry.name).sort((a,b)=>a.localeCompare(b,'zh',{numeric:true})) : [];
 const MIME = {
+  '.bin': 'application/octet-stream',
   '.mp3': 'audio/mpeg',
   '.glb': 'model/gltf-binary',
   '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp',
@@ -118,7 +119,7 @@ const parts = {
   STYLE: safeStyle(css.outputFiles[0].text),
 };
 let page = template;
-if (localTank) page = page.replace('<title>羌塘无人区', '<title>羌塘无人区 V2.5 写实版（本地）');
+if (localTank) page = page.replace('<title>羌塘无人区', '<title>羌塘无人区 V3.0 写实版（本地）');
 let jsName;
 if (WEB) {
   const tag = '<script>/*BUNDLE*/</script>';
@@ -136,6 +137,11 @@ Credits
 ${localTank ? 'Private build. 3D66 model 24328785 and textures are excluded from the ISC license. Do not distribute.' : ''}
 - sky.webp: "Everestpanoram.jpg" by W. Mason Fuller (public domain), Kloppenheim 06 and Kloofendal 48d Partly Cloudy (Poly Haven, CC0).
 - Ground textures: dry_ground_rocks, rocky_trail, gravelly_sand, cliff_side, brown_mud_rocks_01 (Poly Haven, CC0).
+- V3 relief and tracks produced using Copernicus WorldDEM-90 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.
+- Road data © OpenStreetMap contributors (ODbL 1.0). https://www.openstreetmap.org/copyright
+  Adapted database: https://github.com/TerryPro/changthang-drive/blob/main/data/roads.json
+- Surface brightness derived from NASA EOSDIS GIBS, Terra MODIS Corrected Reflectance True Color.
+- Asphalt 04, Boulder 01, Grass Medium 01 (Poly Haven, CC0).
 - Driving music: three original instrumentals generated with Sound, mixed for this game.
 
 Third-party licenses

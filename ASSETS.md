@@ -1,6 +1,19 @@
 # 基础版素材清单
 
-`assets/` 收录以下九份贴图、一份自制三维模型和三首驾驶配乐。
+## V3.0 数据与自然素材
+
+- `data/roads.json` 中的道路来源为 [© OpenStreetMap 贡献者](https://www.openstreetmap.org/copyright)，道路数据库按 [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) 提供。纳木错取自 [283610195](https://www.openstreetmap.org/way/283610195)，G109 反向取自 [35476714](https://www.openstreetmap.org/way/35476714)，然乌湖谷取自 [1391415322](https://www.openstreetmap.org/way/1391415322) 与 [61509345](https://www.openstreetmap.org/way/61509345)。保留每 100 米的原始方向参考点和约每 40 米的改编道路节点。
+- `assets/relief.bin` 与道路高程衍生自 [Copernicus DEM GLO-90](https://registry.opendata.aws/copernicus-dem/)，请保留[官方要求的署名](https://dataspace.copernicus.eu/explore-data/data-collections/copernicus-contributing-missions/collections-description/COP-DEM)。
+
+  produced using Copernicus WorldDEM-90 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved
+- 地表亮度使用 [NASA EOSDIS GIBS](https://nasa-gibs.github.io/gibs-api-docs/) 的 Terra MODIS Corrected Reflectance True Color 多日期低分位统计，缺少覆盖时回到中性值。游戏只携带亮度、地形与曲率，不下载在线地图。
+- `assets/nature.bin` 由 Poly Haven 的 [Boulder 01](https://polyhaven.com/a/boulder_01) 与 [Grass Medium 01](https://polyhaven.com/a/grass_medium_01) 简化并烘焙顶点颜色。`assets/asphalt.jpg` 使用 [Asphalt 04](https://polyhaven.com/a/asphalt_04) 的 1K 漫反射贴图。三者采用 [CC0](https://polyhaven.com/license)。
+
+### 重建数据
+
+游戏直接读取仓库中已生成的三个文件和贴图。重建时在单独的缓存目录运行 `python ../../model/bake-v3.py`，依赖见脚本开头。Overpass 返回的含 geometry 的道路 JSON 依次命名为 lake、pass、ice。GLO-90 原始 GeoTIFF 使用 N30E090、N30E091、N32E091、N32E092、N33E091、N33E092、N29E096，依次为 30、30e、32、32e、33、33e、29。GIBS 的 512 × 512 一度方格图片以纬度数字开头，日期为 2023-10-02、10-15、10-25、11-10 和 2024-09-10、10-13、10-18。Poly Haven 的 1K glTF 放入对应素材 ID 的目录，沥青贴图命名为 asphalt.jpg。三块山体数据按地图顺序保存，每块 401 × 441 点，每点包括小端 16 位高程、8 位亮度和 8 位起伏明暗。
+
+## 原有基础素材
 
 驾驶音乐 `lake-light.mp3`、`high-pass.mp3`、`night-rain.mp3` 由 Sound 为本项目生成，经过响度调整、淡入淡出和 MP3 编码。第三首在中段剪去静音并交叉淡化。游戏不请求外部电台。原始 WAV 和生成时的工作文件不打包。
 
