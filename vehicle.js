@@ -1,4 +1,5 @@
 import { instrumentState } from './experience.js';
+import { createDriver } from './driver.js';
 // 程序化建模的探险越野车与坦克 300。共用悬架、驾驶机构和后视镜。
 //
 // 坐标约定（全模块唯一来源）：root 原点 = 车体中心地面；车头 = 本地 -Z；右 = 本地 +X
@@ -649,6 +650,7 @@ export function createVehicle(tank = false, scene = null, tankParts = null) {
   // ── 方向盘 ──
   const column = new THREE.Group(); column.position.set(EYE[0], 1.113, -0.343); column.rotation.x = -0.31; root.add(column);
   const steeringWheel = new THREE.Group(); steeringWheel.name = 'steeringWheel'; column.add(steeringWheel);
+  const driver = createDriver(column,0.18,0,0.48);
   {
     const b = steering;
     const leather = tank ? 0x26282c : 0x392e25;
@@ -782,6 +784,7 @@ export function createVehicle(tank = false, scene = null, tankParts = null) {
       if (w.front) w.pivot.rotation.y = -steerVis * MAX_STEER;
     }
     steeringWheel.rotation.z = -steerVis * 2.3;
+    if(cockpit) driver.pose(steeringWheel.rotation.z);
 
     if (cockpit) adjustMirrors(dt, speed < -0.3, night);
     windscreen(dt, wiperMode, rain, night, speed);
@@ -858,7 +861,7 @@ export function createVehicle(tank = false, scene = null, tankParts = null) {
     }
     M.legends.color.setHex(off?0x16171b:dark?0x89caff:0xffffff);
   }
-  return { root, chassis, update, setConditions, eye: new THREE.Vector3(...EYE).multiply(root.scale), renderMirrors, invalidateMirrors, prewarmMirrors };
+  return { root, chassis, driver, update, setConditions, eye: new THREE.Vector3(...EYE).multiply(root.scale), renderMirrors, invalidateMirrors, prewarmMirrors };
 
   // ═══════════════════════ 构件 ═══════════════════════
 
