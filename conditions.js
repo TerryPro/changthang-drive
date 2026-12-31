@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { atmosphere } from './atmosphere.js';
 import { LENGTH, stages, isPass } from './route.js';
+import { preference } from './journal.js';
 
 export const options = {
   car: { label: '车辆', values: { expedition: '经典探险车', tank300: '坦克 300' } },
@@ -8,12 +9,11 @@ export const options = {
   lights: { label: '车灯', values: { auto: '自动', low: '近光', high: '远光', fog: '雾灯', off: '关闭' } },
   wipers: { label: '雨刷', values: { auto: '自动', slow: '慢速', fast: '快速', off: '关闭' } },
   time: { label: '时间', values: { auto: '自动', dawn: '清晨', day: '白天', dusk: '黄昏', night: '夜晚' } },
+  quality: { label: '画质', values: { low: '低', medium: '中', high: '高', ultra: '极致' } },
 };
-const query = new URLSearchParams(globalThis.location?.search);
 export const settings = {};
 for (const [key, { values }] of Object.entries(options)) {
-  const value = query.get(key);
-  settings[key] = Object.hasOwn(values, value) ? value : Object.keys(values)[0];
+  settings[key] = preference(key, values, key === 'quality' ? 'high' : Object.keys(values)[0]);
 }
 
 export const skyUniforms = {

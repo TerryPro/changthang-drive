@@ -704,3 +704,124 @@ kbd {
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition-duration: .01ms !important; animation: none !important; }
 }
+
+/* 2.1 · 路书与相机 */
+.navigator {
+  width: 148px; position: absolute; top: calc(var(--pad-top) + 63px); left: var(--pad-x);
+  font-size: 12px; font-variant-numeric: tabular-nums;
+}
+#mini, .cruise-bar {
+  border: 1px solid #ffffff42; border-radius: 14px; overflow: hidden; width: 100%;
+  background: rgba(10,24,33,.63); backdrop-filter: blur(10px);
+}
+#mini {
+  position: relative; display: block;
+  background-image: linear-gradient(#ffffff10 1px, transparent 1px), linear-gradient(90deg,#ffffff10 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+#mini canvas { width: 100%; display: block; }
+#mini span, #mini small {
+  position: absolute; font-size: 11px; padding: 2px 5px; background: #06151e8c; border-radius: 5px;
+}
+#mini span { right: 5px; top: 5px; }
+#mini small { left: 5px; bottom: 5px; }
+.cruise-bar { display: flex; margin-top: 6px; }
+.cruise-bar button { width: 33px; height: 32px; font-size: 17px; }
+.cruise-bar [data-action=cruise] { flex: 1; font-size: 12px; }
+.cruise-bar b { color: #ffd199; }
+.cruise-bar button[aria-pressed=true], .aerial[aria-pressed=true] { background: #ecb872; color: #13212a; }
+.cruise-bar button[aria-pressed=true] b { color: inherit; }
+.cruise-bar button:hover, #mini:hover { background-color: #142731d9; color: white; }
+#ui.is-finished .navigator { display:none; }
+#atlas {
+  background: linear-gradient(115deg,#081924f5,#0c1d28e8); backdrop-filter: blur(15px);
+  padding: max(18px,env(safe-area-inset-top)) var(--pad-x) max(18px,env(safe-area-inset-bottom));
+}
+.atlas-body {
+  text-align: left; width: min(890px,100%); margin: auto; font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+.atlas-body :is(header, footer, .stage-heading), .map-box div, #photo header {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+}
+.atlas-body small, .map-box div, #photo small { font-size: 12px; color: #c0cdd3; }
+#journey-label { color: #edba76; font-size: 10px; letter-spacing: .28em; }
+.atlas-body h2 { margin-top: 3px; font: bold 26px var(--serif); letter-spacing: .2em; }
+.atlas-body button, #photo button {
+  background: #ffffff0a; border: 1px solid #ffffff2e; border-radius: 9px; padding: 8px 14px; font-size: 13px;
+}
+.map-box {
+  margin-top: 14px; padding: 12px 18px; background: #05131b70;
+  border: 1px solid #ffffff1f; border-radius: 12px;
+}
+#here { color: #fff; }
+#profile { width: 100%; margin: 6px 0; }
+.journal, #segments { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 8px; }
+.journal { margin: 17px 0; color: #b6c6cd; font-size: 12px; }
+.journal div { border-left: 2px solid #edba7688; padding-left: 12px; }
+.journal b { display: block; font: 600 21px var(--num); color: white; margin-top: 4px; }
+#segments { margin: 10px 0 16px; }
+#segments button { display:flex; align-items:center; text-align:left; gap: 12px; padding: 11px; }
+#segments b { font: 18px var(--num); color: #edba76; }
+#segments span { font-weight: 600; font-size: 14px; }
+#segments small { display: block; margin-top: 4px; font-size: 11px; font-weight: 400; }
+#segments button[aria-current=true] { border-color: #edba76; background: #edba7615; }
+.atlas-body button:hover, #photo button:hover { background: #ffffff22; }
+#photo { outline: none; }
+#photo-panel {
+  position: absolute; right: var(--pad-x); bottom: var(--pad-bottom); pointer-events: auto;
+  width: min(310px, 100% - 32px); border-radius: 15px; border: 1px solid #ffffff38; padding: 14px;
+  background: #081620d9; backdrop-filter: blur(10px); font-size: 13px;
+}
+#photo label { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-top: 10px; }
+#photo input { width: 53%; margin-left: auto; accent-color: #edba76; cursor: pointer; }
+#photo output { text-align: right; width: 55px; }
+#photo small { display: block; margin: 12px 0; text-align: center; }
+#photo-move { display: flex; gap: 4px; margin-top: 12px; }
+#photo-move button { flex: 1; padding: 8px 0; touch-action: none; }
+#photo-move button:active { background: #edba7666; }
+#photo [data-action=capture] { width: 100%; color: #0d1921; background: #edba76; font-weight: bold; }
+@media (max-width: 1040px) {
+  .navigator { width: 125px; }
+  .cruise-bar button { width: 30px; }
+}
+@media (max-width: 810px) {
+  .aerial, .shoot { display: none; }
+  #segments { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .journal b { font-size: 17px; }
+}
+@media (max-width: 660px) {
+  .navigator { top: calc(var(--pad-top) + 72px); width: 116px; }
+  .cruise-bar button { width: 28px; }
+  .cruise-bar [data-action=cruise] { font-size: 11px; }
+  #mini span, #mini small { font-size: 10px; }
+  #atlas { padding-inline: 12px; }
+  .atlas-body h2 { font-size: 22px; }
+  .atlas-body footer { flex-direction: column-reverse; }
+  .map-box { padding: 10px 6px; }
+  .map-box div, .atlas-body small { font-size: 10px; }
+  #profile { margin: 10px 0; }
+  #segments button { padding: 9px 7px; gap: 6px; }
+  #segments small { font-size: 10px; }
+  #segments b { font-size: 14px; }
+  .journal { grid-template-columns: repeat(2,1fr); gap: 10px; }
+  #ui:not(.is-touch) .keys { top: calc(var(--pad-top) + 200px); }
+}
+@media (max-height: 730px) and (min-width: 811px) {
+  .atlas-body { width: min(800px,100%); }
+  .journal { margin-block: 10px; }
+  #segments button { padding: 8px; }
+  .map-box { margin-top: 8px; padding: 8px 14px; }
+}
+@media (max-height: 540px) {
+  .navigator { width: 116px; top: calc(var(--pad-top) + 51px); }
+  .cruise-bar button { width: 27px; height: 28px; }
+  #mini canvas { height: 64px; object-fit: cover; }
+  #photo-panel { bottom: 8px; padding: 10px; max-height: calc(100% - 16px); overflow: auto; }
+}
+@media (max-height: 420px) {
+  .navigator { width: 100px; }
+  .cruise-bar { position: absolute; top: 0; left: 106px; width: 118px; margin: 0; }
+}
+#last-shot { display: flex; align-items: center; gap: 10px; margin-top: 10px; }
+#last-shot img { width: 90px; height: 54px; object-fit: contain; -webkit-touch-callout: default; }

@@ -33,9 +33,17 @@
   </header>
 
   <nav class="tools hud" aria-label="游戏控制">
-    <button type="button" class="tool map-tool" data-action="routes" aria-label="路线、车辆、天气、时间、车灯和雨刷" aria-haspopup="dialog">
+    <button type="button" class="tool map-tool" data-action="routes" aria-label="路线、车辆、天气、时间、车灯、雨刷和画质" aria-haspopup="dialog">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m2.5 5 6-2.5 7 2.5 6-2.5V19l-6 2.5-7-2.5-6 2.5ZM8.5 2.5V19m7-14v16.5"/></svg>
       <span>行程</span><span class="tip">车辆与环境<kbd>L</kbd></span>
+    </button>
+    <button class="tool aerial" data-action="drone" aria-label="切换航拍视角">
+      <svg viewBox="0 0 24 24"><circle cx="6" cy="6" r="4"/><circle cx="18" cy="6" r="4"/><circle cx="6" cy="18" r="4"/><circle cx="18" cy="18" r="4"/><path d="m6 6 12 12M6 18 18 6"/></svg>
+      <span class="tip">航拍<kbd>G</kbd></span>
+    </button>
+    <button class="tool shoot" data-action="photo" aria-label="拍照模式">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 2 6 12m-3 4h12m6 0-6-10m-3 16 6-10m3-4H9M3 8l6 10"/></svg>
+      <span class="tip">拍照<kbd>O</kbd></span>
     </button>
     <button type="button" class="tool" id="btn-camera" data-action="camera" aria-label="切换视角">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.500 8.500a2 2 0 0 1 2-2h2l1.600-2.200h5.800l1.600 2.200h2a2 2 0 0 1 2 2v8.800a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2Z"/><circle cx="12" cy="12.800" r="3.400"/></svg>
@@ -51,6 +59,53 @@
     </button>
   </nav>
 
+  <section class="navigator hud">
+    <button data-action="atlas" id="mini" title="全程地图与选段 (N)" aria-label="全程地图与选段">
+      <canvas width="320" height="224"></canvas><span>地图 ↗</span><small id="mini-km"></small>
+    </button>
+    <div class="cruise-bar">
+      <button data-action="slower" aria-label="巡航减速">−</button>
+      <button data-action="cruise" title="定速巡航 (T) · 方向手动" aria-pressed="false">巡航 <b>60</b></button>
+      <button data-action="faster" aria-label="巡航加速">+</button>
+    </div>
+  </section>
+  <div class="overlay" id="atlas" role="dialog" aria-modal="true" aria-label="全程地图" tabindex="-1" hidden>
+    <section class="atlas-body">
+      <header><div><small id="journey-label"></small><h2 id="atlas-title"></h2></div>
+        <button data-action="atlas" aria-label="关闭地图">返回 ×</button>
+      </header>
+      <div class="map-box">
+        <div><span id="here"></span><span id="destination"></span></div>
+        <svg id="profile" viewBox="0 0 800 180" aria-label="路线示意图和海拔曲线"></svg>
+        <div><span id="elevations"></span><span>路线示意 · 横向弯度放大</span></div>
+      </div>
+      <div class="journal"><div>累计驾驶<b id="odometer"></b></div><div>最高海拔<b id="peak"></b></div>
+        <div>驾驶时间<b id="moving-time"></b></div><div>路线探索<b id="discovered"></b></div></div>
+      <div class="stage-heading"><b>自由选段</b><small>选择景区后重新计时</small></div>
+      <div id="segments"></div>
+      <footer><small id="stored"></small><div>
+        <button data-action="routes">行程设置</button>
+        <button data-action="drone">航拍视角</button>
+        <button data-action="photo">拍照模式</button>
+      </div></footer>
+    </section>
+  </div>
+  <section id="photo" role="dialog" aria-modal="true" aria-label="拍照模式" tabindex="-1" hidden>
+    <div id="photo-panel">
+      <header><b>拍照模式</b><button data-action="photo">退出 ×</button></header>
+      <label>焦距<input id="focal" type="range" min="12" max="150" data-unit=" mm"><output></output></label>
+      <label>对焦<input id="focus" type="range" min="1" max="180" data-unit=" m"><output></output></label>
+      <label>景深虚化<input id="blur" type="range" min="0" max="12" value="0" data-unit=""><output></output></label>
+      <div id="photo-move">
+        <button data-move="KeyA">左</button><button data-move="KeyD">右</button>
+        <button data-move="KeyW">前</button><button data-move="KeyS">后</button>
+        <button data-move="KeyE">升</button><button data-move="KeyQ">降</button>
+      </div>
+      <small id="photo-note">拖动取景 · WASD 移动 · Q / E 升降</small>
+      <button data-action="capture">保存照片 · PNG</button>
+      <div id="last-shot" hidden><img alt="刚拍摄的照片"><small>可右键或长按照片另存</small></div>
+    </div>
+  </section>
   <button type="button" class="notice hud" id="notice" data-action="reset" hidden>
     <i></i><span id="notice-text">偏离路线</span><em class="for-keys"><kbd>R</kbd>回正</em><em class="for-touch">轻触回正</em><em class="for-pad"><kbd data-pad="x">X</kbd>回正</em>
   </button>
@@ -128,6 +183,7 @@
       <p class="pad-hint for-pad">手柄按<kbd data-pad="a">A</kbd>继续</p>
       <div class="options">
         <button type="button" data-action="routes">行程设置</button>
+        <button data-action="atlas">地图选段</button>
         <button type="button" data-action="restart">重新开始</button>
         <button type="button" data-action="reset">回正车辆</button>
         <button type="button" data-action="fullscreen" class="fs">全屏</button>
@@ -141,6 +197,9 @@
           <div><dt><kbd>R</kbd></dt><dd>回正车辆</dd></div>
           <div><dt><kbd>B</kbd></dt><dd>切换车灯</dd></div>
           <div><dt><kbd>V</kbd></dt><dd>切换雨刷</dd></div>
+          <div><dt><kbd>N</kbd></dt><dd>地图 / 选段 / 统计</dd></div>
+          <div><dt><kbd>T</kbd><kbd>−</kbd><kbd>+</kbd></dt><dd>巡航开关 / 调速</dd></div>
+          <div><dt><kbd>G</kbd><kbd>O</kbd></dt><dd>航拍 / 拍照</dd></div>
           <div><dt><kbd>L</kbd></dt><dd>行程设置</dd></div>
           <div><dt><kbd>C</kbd></dt><dd>车内 / 车外</dd></div>
           <div><dt><kbd>M</kbd></dt><dd>静音</dd></div>
@@ -184,6 +243,7 @@
         <div><dt>均速</dt><dd><span id="finish-speed">0</span><small>km/h</small></dd></div>
       </dl>
       <button type="button" class="primary" data-action="restart">再走一程</button>
+      <button class="link" data-action="atlas">地图与统计</button>
       <button type="button" class="link" data-action="routes">行程设置</button>
       <p class="pad-hint for-pad">手柄按<kbd data-pad="a">A</kbd>再走一程</p>
     </div>
@@ -194,7 +254,7 @@
       <h2 id="routes-title">行程设置</h2>
       <div id="route-list"></div>
       <div id="choices"></div>
-      <p class="route-note">设置即时生效。仅切换路线时从新起点出发。</p>
+      <p class="route-note">设置即时生效。切换路线会恢复该路线的存档。</p>
       <p class="pad-hint for-pad">十字键选择 <kbd data-pad="a">A</kbd>确认 <kbd data-pad="b">B</kbd>返回</p>
       <button type="button" class="primary" data-action="routes">完成设置</button>
     </div>

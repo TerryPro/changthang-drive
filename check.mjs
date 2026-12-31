@@ -132,7 +132,7 @@ try {
     const testS = start.s + 40;
 
     async function releaseAll() {
-      for (const key of ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight', 'Space']) {
+      for (const key of ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE', 'ArrowUp', 'ArrowLeft', 'ArrowDown', 'ArrowRight', 'Space']) {
         await page.keyboard.up(key);
       }
     }
@@ -940,6 +940,126 @@ try {
       } finally {
         await page.evaluate(() => window.game.drive.debug(false));
       }
+    });
+
+    await check('地图选段、定速巡航、制动退出和探索进度', async () => {
+      await action('restart');
+      await page.keyboard.press('n');
+      const startProgress = await page.locator('#discovered').textContent();
+      const sections = page.locator('#segments button');
+      assert(await sections.count() === stages.length, '景区缺失');
+      await sections.nth(3).click();
+      assert((await state()).s === stages[3].s, '选段起点不正确');
+      await page.locator('#mini').click();
+      assert(await page.locator('#discovered').textContent() === startProgress, '跳转误计入探索');
+      await sections.first().click();
+      for (let i = 0; i < 4; i++) await page.keyboard.press('Minus');
+      await page.keyboard.press('t');
+      await step(210);
+      const moving = await state();
+      assert(Math.abs(moving.speed * 3.6 - 40) < 1.5, '定速异常 ' + moving.speed * 3.6);
+      await page.keyboard.press('n');
+      await step(30);
+      assert((await state()).s === moving.s, '地图打开后车辆仍在移动');
+      await page.keyboard.press('Escape');
+      await holding(['KeyS'], () => step(8));
+      assert(await page.locator('[data-action="cruise"]').getAttribute('aria-pressed') === 'false', '刹车未取消');
+      return '目标 40 km/h，实测 ' + (moving.speed * 3.6).toFixed(1);
+    });
+
+    await check('跟拍、环绕、俯瞰、自由镜头与景深照片下载', async () => {
+      await action('restart');
+      await reset(stages[3].s);
+      await page.keyboard.press('g');
+      const high = await state();
+      assert(high.cam[1] - high.pos[1] > 10, '跟拍高度不足');
+      await page.keyboard.press('g');
+      const orbit = await state();
+      await step(60);
+      assert(dist(orbit.cam, (await state()).cam) > 3, '没有环绕');
+      await page.keyboard.press('g');
+      const top = await state();
+      assert(top.cam[1] - top.pos[1] > 60, '俯瞰高度不足');
+      await page.keyboard.press('c');
+      await page.keyboard.press('o');
+      const before = await state();
+      await holding(['KeyW','KeyE'], () => step(30));
+      const after = await state();
+      assert(after.s === before.s && dist(after.cam,before.cam) > 1, '拍照没有冻结车辆或不能移动');
+      await page.evaluate(() => {
+        for (const [id,v] of [['blur',6],['focal',45],['focus',12]]) {
+          const slider = document.getElementById(id);
+          slider.value = v;
+          slider.dispatchEvent(new Event('input'));
+        }
+      });
+      let image;
+      try {
+        const [download] = await Promise.all([page.waitForEvent('download'), page.locator('[data-action="capture"]').click()]);
+        image = await page.locator('#last-shot img').evaluate(async img => {
+          await img.decode();
+          const blob = await (await fetch(img.src)).blob();
+          return { url: img.src, type: blob.type, bytes: blob.size, width: img.naturalWidth, height: img.naturalHeight };
+        });
+        assert(download.url() === image.url && download.suggestedFilename().endsWith('.png'), '下载内容与预览不符');
+        assert(image.type === 'image/png' && image.bytes > 50000 && image.width === 1600 && image.height === 900, '照片尺寸或内容异常');
+        if (await download.failure()) console.log('  浏览器未落盘，已从同一下载链接解码验证 PNG');
+      } finally {
+        await page.keyboard.press('Escape');
+      }
+      assert(dist(before.cam,(await state()).cam) < 0.1, '退出拍照没有恢复机位');
+      return image.width + ' × ' + image.height;
+    });
+
+    await check('画质切换与近景细节分级', async () => {
+      await action('routes');
+      const samples = [];
+      for (const quality of ['low','medium','ultra','high']) {
+        await page.locator('[data-quality="' + quality + '"]').click();
+        samples.push(await page.evaluate(() => {
+          const { renderer, scene } = game;
+          const sun = scene.children.find(c => c.isDirectionalLight);
+          return [renderer.getPixelRatio(), sun.shadow.mapSize.x, renderer.info.render.triangles];
+        }));
+      }
+      await action('routes');
+      assert(samples[0][0] < 1 && samples[2][1] > samples[3][1] && samples[3][1] > samples[1][1], '分辨率或阴影没有切换');
+      assert(samples[0][2] < samples[3][2], '低画质没有降低三角形数');
+      return '当前视角低 / 高画质三角形数 ' + samples[0][2] + ' / ' + samples[3][2];
+    });
+
+    await check('本地存档在重新加载后恢复，巡航保持关闭', async () => {
+      await page.goto(url + '?test&save', { timeout: 120000 });
+      const ready = async () => {
+        await page.waitForFunction(() => !!window.game, null, { timeout: 120000 });
+        await page.locator('#loader').waitFor({ state: 'hidden' });
+      };
+      await ready();
+      await action('routes');
+      for (const choice of ['car="tank300"', 'time="night"', 'weather="rain"', 'quality="low"']) {
+        await page.locator('[data-' + choice + ']').click();
+      }
+      await action('routes');
+      await action('atlas');
+      await page.locator('#segments button').nth(4).click();
+      await action('cruise');
+      await step(180);
+      await action('atlas');
+      const snapshot = await state();
+      const odometer = await page.locator('#odometer').textContent();
+      const explored = parseFloat(await page.locator('#discovered').textContent());
+      assert(explored > 0 && explored <= 0.3, '选段或行驶探索异常 ' + explored);
+      await page.reload({ timeout: 120000 });
+      await ready();
+      const restored = await state();
+      assert(Math.abs(snapshot.s-restored.s)<0.01 && restored.speed===0, '恢复位置或车速异常');
+      assert(await page.locator('[data-action="cruise"]').getAttribute('aria-pressed') === 'false', '恢复后误开巡航');
+      await action('routes');
+      const chosen = await page.locator('#choices [aria-pressed=true]').allTextContents();
+      assert(['坦克 300','夜晚','降雨','低'].every(v => chosen.includes(v)), '选项丢失');
+      await action('routes');
+      await action('atlas');
+      assert(await page.locator('#odometer').textContent() === odometer, '总里程丢失');
     });
 
     await check('普通模式可启动', async () => {

@@ -1425,10 +1425,11 @@ export async function createTerrain(scene, assets, panorama) {
   }
   const blocks = Array.from(out.map.values(), detailMesh);
   let lastChunk = null;
+  let detailScale = 1;
   function streamDetails(center) {
     if (lastChunk === center) return;
     lastChunk = center;
-    const reach = Math.ceil(RANGE.boulder / DETAIL) + 1;
+    const reach = Math.ceil(RANGE.boulder * detailScale / DETAIL) + 1;
     for (const [index, items] of details) {
       if (Math.abs(index - center) <= reach + 1) continue;
       for (const { mesh } of items) {
@@ -1468,7 +1469,7 @@ export async function createTerrain(scene, assets, panorama) {
       const dist = Math.abs(f.s - cs);
       f.mesh.visible = dist < 2450;
       if (!f.mesh.visible || !f.geo.half) continue;
-      const far = dist > CHUNK * 1.6;
+      const far = dist > CHUNK * 1.6 * detailScale;
       const want = far ? f.geo.half : f.geo.full;
       if (f.mesh.geometry !== want) f.mesh.geometry = want;
     }
@@ -1481,10 +1482,10 @@ export async function createTerrain(scene, assets, panorama) {
       // 分块在路向上长 DETAIL，横向很宽：按路向距离为主裁剪
       const dz = Math.max(0, Math.abs(d.z - camPos.z) - DETAIL * 0.6);
       const dx = Math.max(0, Math.abs(d.x - camPos.x) - (d.kind === 'boulder' ? 120 : 45));
-      const dist = Math.hypot(dx, dz);
-      d.mesh.visible = dist < d.range;
+      const dist2 = dx * dx + dz * dz;
+      d.mesh.visible = dist2 < (d.range * detailScale) ** 2;
       if (d.kind === 'grass' && d.mesh.visible) {
-        const want = dist < 24 ? grassNear : grassFar;
+        const want = dist2 < (24 * detailScale) ** 2 ? grassNear : grassFar;
         if (d.mesh.geometry !== want) d.mesh.geometry = want;
       }
     }
@@ -1496,5 +1497,5 @@ export async function createTerrain(scene, assets, panorama) {
   init.updateMatrixWorld(true);
   update(0, init);
 
-  return { update, obstacles, weather };
+  return { update, obstacles, weather, setDetail(scale) { detailScale = scale; lastChunk = null; } };
 }

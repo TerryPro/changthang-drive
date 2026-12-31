@@ -1,4 +1,5 @@
 import { roadX, roadY, LENGTH, route, routes, stages, stageAt } from './route.js';
+import { createNavigation } from './navigation.js';
 
 const totalMeters = route.distanceAt(LENGTH);
 const MAX_KMH = 140;
@@ -108,13 +109,14 @@ function routeCard(r) {
   return card;
 }
 
-export function createUI(action, input, settings, options, configure) {
+export function createUI(action, input, settings, options, configure, journal, jump) {
+  const navigation = createNavigation(journal, jump);
   const $ = (id) => document.getElementById(id);
   const root = $('ui');
   root.dataset.map = route.id;
   const el = Object.fromEntries(
     ['altitude', 'btn-camera', 'btn-sound', 'notice', 'notice-text', 'dial', 'needle', 'speed', 'gear',
-      'turn', 'turn-text', 'remain', 'track', 'fill', 'car', 'keys', 'restore', 'pause', 'finish', 'routes',
+      'turn', 'turn-text', 'remain', 'track', 'fill', 'car', 'keys', 'atlas', 'photo', 'restore', 'pause', 'finish', 'routes',
       'help', 'help-toggle', 'finish-alt', 'finish-time', 'finish-speed', 'loader', 'loader-title',
       'loader-text', 'reload', 'pad-keys', 'pad-toast', 'pad-toast-text', 'pad-note'].map((id) => [id, $(id)]),
   );
@@ -341,6 +343,8 @@ export function createUI(action, input, settings, options, configure) {
     overlay = next;
     releaseAll();
     setHelp(false);
+    el.atlas.hidden = next !== 'atlas';
+    el.photo.hidden = next !== 'photo';
     el.pause.hidden = next !== 'pause';
     el.finish.hidden = next !== 'finish';
     el.routes.hidden = next !== 'routes';
@@ -352,7 +356,7 @@ export function createUI(action, input, settings, options, configure) {
       const seconds = Math.max(0, state.seconds || 0);
       setText(el['finish-alt'], altitudeAt(LENGTH));
       setText(el['finish-time'], formatTime(seconds));
-      setText(el['finish-speed'], seconds > 0 ? Math.round((totalMeters / seconds) * 3.6) : 0);
+      setText(el['finish-speed'], seconds > 0 ? Math.round(((totalMeters - state.startMeters) / seconds) * 3.6) : 0);
     }
     autoHelp();
     // 焦点落在对话框本身，按住中的驾驶键不会误触按钮
@@ -382,13 +386,17 @@ export function createUI(action, input, settings, options, configure) {
     const kmh = Math.abs(speed) * 3.6;
 
     syncPad(state);
-    showOverlay(state.choosing ? 'routes' : state.finished ? 'finish' : state.paused ? 'pause' : null, state);
+    const next = state.photo ? 'photo' : state.atlas ? 'atlas' : state.choosing ? 'routes'
+      : state.finished ? 'finish' : state.paused ? 'pause' : null;
+    navigation(state, next, overlay !== next);
+    showOverlay(next, state);
     refreshPadMessages();
-    root.classList.toggle('is-hidden', !!state.hidden);
+    root.classList.toggle('is-hidden', !!state.hidden || state.photo || state.atlas);
     root.classList.toggle('is-cockpit', !!state.cockpit);
     el.restore.hidden = !state.hidden || overlay !== null;
 
     const systems = [];
+    if (state.drone) systems.push(['', '空中跟拍', '环绕航拍', '高空俯瞰'][state.drone]);
     if (state.lights !== 'off' || settings.lights !== 'auto') {
       systems.push('车灯 ' + options.lights.values[state.lights]);
     }
@@ -467,5 +475,5 @@ export function createUI(action, input, settings, options, configure) {
     el.reload.hidden = false;
   }
 
-  return { update, ready, error, moveRoute, confirmRoute };
+  return { update, ready, error, moveRoute, confirmRoute, toast };
 }

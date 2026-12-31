@@ -1,3 +1,5 @@
+import { initialRoute } from './journal.js';
+
 // 路线中心线。s = -世界z（米），起点 s=0 在世界 x=0，朝 -Z 前进，x 正方向为右。
 // roadX / roadY 均为三次样条（C2；仅 s=0 处为 C1），任意 s 可采样，超出节点范围后保持水平直线。
 
@@ -192,7 +194,7 @@ const lakeStages = [
   { s: 16500, name: '暮雪天路', surface: '薄雪长坡' },
 ];
 
-export const isPass = new URLSearchParams(globalThis.location?.search).get('route') === 'tanggula';
+export const isPass = initialRoute === 'tanggula';
 export const stages = isPass ? passStages : lakeStages;
 
 export function stageAt(s) {
