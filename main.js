@@ -89,7 +89,7 @@ function applyQuality() {
 
 function attachVehicle() {
   if (vehicle) chassis.remove(vehicle.root);
-  if (!models.has(settings.car)) models.set(settings.car, createVehicle(settings.car === 'tank300'));
+  if (!models.has(settings.car)) models.set(settings.car, createVehicle(settings.car === 'tank300', scene));
   vehicle = models.get(settings.car);
   chassis.add(vehicle.root);
   Object.assign(chassis.userData, vehicle.chassis);
