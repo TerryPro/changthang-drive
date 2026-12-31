@@ -234,6 +234,7 @@ export function createDrive(scene, car, obstacles = []) {
     const aLat = lerp(9.2 * traction, 6.5, offAmt);
     const axle = car.userData.wheelbase ?? WHEELBASE;
     const maxAngle = Math.min(0.56, Math.atan(axle * aLat / Math.max(1, v * v)));
+    drive.steerLimit = maxAngle;
     drive.wheelAngle = drive.steer * lerp(maxAngle, 0.5, hand ? 0.35 : 0);
     let yawTarget = v / axle * Math.tan(drive.steer * maxAngle);
     if (hand && av > 5) yawTarget *= 1.55;
@@ -380,6 +381,7 @@ export function createDrive(scene, car, obstacles = []) {
     wasHit = false;
     for (const k in spring) spring[k] = 0;
     drive.speed = drive.steer = drive.wheelAngle = drive.wheelSpin = 0;
+    drive.steerLimit = 0.56;
     drive.brake = drive.offroad = false;
     dust.clear();
     indexObstacles();
@@ -443,7 +445,7 @@ export function createDrive(scene, car, obstacles = []) {
       return true;
     },
     travel: new Float32Array(4), refreshPose: pose,
-    grip: 1, precipitation: '',
+    grip: 1, steerLimit: 0.56, precipitation: '',
     speed: 0, steer: 0, brake: false, s: 0, offroad: false,
     // extras for the main program's wheel models (radians)
     wheelAngle: 0,   // front wheels, positive = right -> wheel.rotation.y = -wheelAngle

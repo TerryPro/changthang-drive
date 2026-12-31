@@ -84,8 +84,18 @@
     </button>
     <div class="cruise-bar">
       <button data-action="slower" aria-label="巡航减速">−</button>
-      <button data-action="cruise" title="定速巡航 (T) · 方向手动" aria-pressed="false">巡航 <b>60</b></button>
+      <button data-action="cruise" title="定速巡航 (T) · 方向手动" aria-pressed="false"><span>巡航</span> <b>60</b></button>
       <button data-action="faster" aria-label="巡航加速">+</button>
+    </div>
+    <div id="autopilot" role="group" aria-label="自动驾驶和座位">
+      <button data-action="autopilot" aria-pressed="false" title="开启或退出自动驾驶 (J)">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.4"/><circle cx="12" cy="12" r="2.2"/><path d="M3 10Q12 6 21 10M3 12l6 2 2 7m10-9-6 2-2 7"/></svg>
+        <span>自动驾驶</span>
+      </button>
+      <div class="seats">
+        <button data-action="driver" aria-pressed="false" title="在主驾自动驾驶">主驾</button>
+        <button data-action="passenger" aria-pressed="false" title="在副驾观景 (Z 切换座位)">副驾</button>
+      </div>
     </div>
     <button id="ignition" data-action="ignition" title="启动或熄火 (X)">⏻ 启动 · X</button>
   </section>
@@ -221,6 +231,7 @@
           <div><dt><kbd>N</kbd></dt><dd>地图 / 选段 / 统计</dd></div>
           <div><dt><kbd>X</kbd></dt><dd>启动 / 停稳熄火</dd></div>
           <div><dt><kbd>T</kbd><kbd>−</kbd><kbd>+</kbd></dt><dd>巡航开关 / 调速</dd></div>
+          <div><dt><kbd>J</kbd><kbd>Z</kbd></dt><dd>自动驾驶 / 换座</dd></div>
           <div><dt><kbd>G</kbd><kbd>O</kbd></dt><dd>航拍 / 拍照</dd></div>
           <div><dt><kbd>L</kbd></dt><dd>行程设置</dd></div>
           <div><dt><kbd>C</kbd></dt><dd>车内 / 车外</dd></div>
@@ -235,11 +246,13 @@
           <div><dt>滚轮</dt><dd>变焦</dd></div>
         </dl>
         <dl class="for-touch">
+          <div><dt>小地图下方</dt><dd>点主驾或副驾开启自动驾驶</dd></div>
           <div><dt>左下</dt><dd>转向</dd></div>
           <div><dt>右下</dt><dd>油门、刹车倒车与手刹</dd></div>
           <div><dt>拖动画面</dt><dd>环视</dd></div>
         </dl>
         <dl class="for-pad">
+          <div><dt>L3 / R3</dt><dd>自动驾驶 / 换座</dd></div>
           <div><dt>左摇杆</dt><dd>转向</dd></div>
           <div><dt>十字键</dt><dd>方向替代</dd></div>
           <div><dt><kbd data-pad="rt">RT</kbd></dt><dd>油门</dd></div>

@@ -9,6 +9,11 @@ export function createNavigation(journal, jump) {
   const g = $('mini').querySelector('canvas').getContext('2d');
   const cruise = document.querySelector('[data-action="cruise"]');
   const target = cruise.querySelector('b');
+  const mode = cruise.querySelector('span');
+  const auto = document.querySelector('[data-action="autopilot"]');
+  const autoLabel = auto.querySelector('span');
+  const driver = document.querySelector('[data-action="driver"]');
+  const passenger = document.querySelector('[data-action="passenger"]');
   const drone = document.querySelector('.aerial');
   const buttons = stages.map(({ s, name, surface }, i) => {
     const b = document.createElement('button');
@@ -113,7 +118,15 @@ export function createNavigation(journal, jump) {
     if (overlay || state.hidden) return;
     mini(s, state.x, state.heading);
     if (target.textContent !== String(state.target)) target.textContent = state.target;
-    for (const [button, value] of [[cruise,state.cruise],[drone,!!state.drone]]) {
+    const active = state.autopilot;
+    const seated = active && state.cockpit && !state.detail;
+    if (auto.getAttribute('aria-pressed') !== String(active)) {
+      autoLabel.textContent = active ? '退出自动驾驶' : '自动驾驶';
+      mode.textContent = active ? '目标' : '巡航';
+      cruise.title = active ? '切换到定速巡航 (T) · 方向手动' : '定速巡航 (T) · 方向手动';
+    }
+    for (const [button, value] of [[cruise,state.cruise],[drone,!!state.drone],[auto,active],
+      [driver,seated && !state.passenger],[passenger,seated && state.passenger]]) {
       if (button.getAttribute('aria-pressed') !== String(value)) button.setAttribute('aria-pressed', value);
     }
   };

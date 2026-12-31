@@ -13,6 +13,7 @@ import { createLandmarks } from './landmarks.js';
 import { createVehicle } from './vehicle.js';
 import { loadLocalTank, createLocalTank } from './local-tank.js';
 import { createDrive } from './drive.js';
+import { createAutopilot } from './autopilot.js';
 import { createGamepad } from './gamepad.js';
 import { createUI } from './ui.js';
 import { createMusic } from './music.js';
@@ -42,6 +43,7 @@ const KEYS = {
   Space: 'hand',
 };
 const ACTION_KEYS = {
+  KeyJ: 'autopilot', KeyZ: 'seat',
   BracketLeft: 'previous', BracketRight: 'next', KeyK: 'play',
   KeyN: 'atlas', KeyG: 'drone', KeyO: 'photo', KeyT: 'cruise',
   Minus: 'slower', Equal: 'faster', NumpadSubtract: 'slower', NumpadAdd: 'faster',
@@ -61,7 +63,7 @@ const input = { gas: false, back: false, left: false, right: false, hand: false 
 const state = {
   ready: false, cockpit: false, muted: false, paused: false, finished: false, hidden: false,
   startMeters: 0, atlas: false, photo: false, drone: 0, orbit: 0, cruise: false, target: 60,
-  started: false, seconds: 0, choosing: false,
+  started: false, seconds: 0, choosing: false, autopilot: false, passenger: false,
 };
 
 let renderer, scene, camera, sky, sun, vehicle, drive, land, props, tankParts;
@@ -71,6 +73,7 @@ let audioUnlocked = false, audioOn = false, failed = false;
 const journal = createJournal(route, settings);
 const ui = createUI(action, input, settings, options, configure, journal, jump);
 const music = createMusic(assets, ui.toast, testMode);
+const pilot = createAutopilot();
 let photo;
 const frozen = () => state.paused || state.choosing || state.atlas || state.photo;
 function save() {
@@ -200,7 +203,7 @@ window.addEventListener('keydown', (e) => {
     if(e.code==='KeyI') {
       view.detail=(view.detail+1)%(vehicle.views.length+1);
       view.yaw=view.pitch=view.glance=0;
-      ui.toast(vehicle.views[view.detail-1]?.label ?? '驾驶位');
+      ui.toast(vehicle.views[view.detail-1]?.label ?? (state.passenger?'副驾':'主驾'));
       updateCamera(0);
       return;
     }
@@ -323,6 +326,8 @@ function readGamepad(dt) {
   if (hit.has(2)) action('reset');   // X / □
   if (hit.has(3)) action('camera');  // Y / △
   if (hit.has(8)) action('hud');     // View / Create
+  if (hit.has(10)) action('autopilot'); // L3
+  if (hit.has(11)) action('seat');      // R3
 
   if (pad.lookX || pad.lookY) {
     lookBy(-pad.lookX * PAD_LOOK_YAW * dt, -pad.lookY * PAD_LOOK_PITCH * dt);
@@ -332,13 +337,54 @@ function readGamepad(dt) {
 }
 
 // ---------------------------------------------------------------- 动作
+function stopAutopilot() {
+  if (!state.autopilot) return;
+  state.autopilot = state.passenger = false;
+  view.detail = view.glance = view.pitch = view.yaw = 0;
+  held.delete('KeyQ');
+  held.delete('KeyE');
+}
+
+function selectSeat(passenger) {
+  if (!state.autopilot) {
+    const reason = pilot.begin(drive,carHeading());
+    if (reason) { ui.toast(reason); return; }
+    state.cruise = false;
+    state.autopilot = true;
+  }
+  state.cockpit = true;
+  state.passenger = passenger;
+  state.drone = 0;
+  view.detail = view.glance = view.pitch = view.yaw = 0;
+  applyLens();
+  vehicle.update(0,drive.speed,drive.steer,drive.brake,true,drive.travel);
+  vehicle.invalidateMirrors();
+  updateCamera(0);
+  land.update(0,camera);
+  ui.toast((passenger?'副驾':'主驾')+' · 自动驾驶中 · 操作方向或踏板接管');
+}
+
 function action(name) {
   if (name === 'fullscreen') { toggleFullscreen(); return; }
   if (!state.ready) return;
   switch (name) {
+    case 'autopilot':
+    case 'seat':
+    case 'driver':
+    case 'passenger':
+      if (frozen() || state.finished) return;
+      if (name==='autopilot' && state.autopilot) {
+        stopAutopilot();
+        updateCamera(0);
+        ui.toast('已退出自动驾驶 · 请手动驾驶');
+      } else {
+        selectSeat(name==='passenger' || (name==='seat' && !state.passenger));
+      }
+      break;
     case 'ignition':
       if (frozen() || state.finished) return;
       if (!drive.ignition()) { ui.toast('停稳后才能熄火'); break; }
+      stopAutopilot();
       state.cruise=false;
       updateEnvironment(0,drive,vehicle);
       vehicle.update(0,drive.speed,drive.steer,false,state.cockpit,drive.travel);
@@ -392,6 +438,7 @@ function action(name) {
         ui.toast('请在路面上停车或向前行驶');
         break;
       }
+      stopAutopilot();
       state.cruise = !state.cruise;
       cruiseTrim = 0.12;
       ui.toast(state.cruise ? '定速 ' + state.target + ' km/h · 手动转向，刹车取消' : '已取消巡航');
@@ -441,6 +488,7 @@ function action(name) {
       break;
     case 'reset':
       if (state.finished) return;
+      stopAutopilot();
       state.cruise = false;
       drive.reset(clamp(drive.s, 0, LENGTH), drive.branch);
       settle();
@@ -478,6 +526,7 @@ function jump(s) {
 }
 
 function restart(s, branch = false, world = 0) {
+  stopAutopilot();
   drive.elapsed=world;
   state.cruise = false;
   state.startMeters = route.distanceAt(clamp(s, 0, LENGTH));
@@ -550,7 +599,7 @@ function updateCamera(dt, exterior = false) {
   }
   if (drag.id === null && !frozen()) {
     view.idle += dt;
-    if (view.idle > 1.2) {
+    if (view.idle > 1.2 && !(state.autopilot && state.cockpit)) {
       view.yaw = approach(view.yaw, 0, 2.4, dt);
       view.pitch = approach(view.pitch, 0, 2.4, dt);
     }
@@ -573,7 +622,10 @@ function updateCamera(dt, exterior = false) {
   } else if (state.cockpit && !exterior) {
     car.updateWorldMatrix(true, false);
     const detail=vehicle.views?.[view.detail-1];
-    camera.position.copy(detail?.eye ?? vehicle.eye).applyMatrix4(car.matrixWorld);
+    camera.position.copy(detail?.eye ?? vehicle.eye);
+    // Both front seats share the same rail height and longitudinal position.
+    if (state.passenger && !detail) camera.position.x *= -1;
+    camera.position.applyMatrix4(car.matrixWorld);
     const glance = frozen() ? 0 : Number(held.has('KeyQ')) - Number(held.has('KeyE'));
     if (glance) {
       view.yaw = view.pitch = 0;
@@ -582,7 +634,8 @@ function updateCamera(dt, exterior = false) {
     view.glance = approach(view.glance, glance, 13, dt);
     if (Math.abs(view.glance) < 0.001) view.glance = 0;
     const weight = Math.abs(view.glance), left = view.glance > 0;
-    const fov = detail ? THREE.MathUtils.radToDeg(2*Math.atan(Math.tan(THREE.MathUtils.degToRad(detail.fov/2))*Math.max(1,1.56/camera.aspect))) : COCKPIT_FOV - weight*(left ? 33 : 42);
+    const nearMirror = left !== state.passenger;
+    const fov = detail ? THREE.MathUtils.radToDeg(2*Math.atan(Math.tan(THREE.MathUtils.degToRad(detail.fov/2))*Math.max(1,1.56/camera.aspect))) : COCKPIT_FOV - weight*(nearMirror ? 33 : 42);
     if (camera.fov !== fov) {
       camera.fov = fov;
       camera.updateProjectionMatrix();
@@ -590,9 +643,10 @@ function updateCamera(dt, exterior = false) {
     const strength=detail || settings.motion==='off' ? 0 : (1-weight)*(settings.motion==='mild'?0.35:1);
     const {surge,sway,bounce}=drive.motion;
     camera.position.add(offset.set(-0.025*sway,0.012*bounce,0.032*surge).multiplyScalar(strength).applyQuaternion(car.quaternion));
-    const aim = vehicle.glance?.[left ? 0 : 1];
-    lookEuler.set(THREE.MathUtils.lerp((detail?.pitch ?? vehicle.pitch ?? COCKPIT_PITCH) + view.pitch, aim?.pitch ?? (left ? -0.134 : -0.084), weight)+strength*(0.014*surge+0.006*bounce),
-      THREE.MathUtils.lerp(view.yaw, aim?.yaw ?? (left ? 0.735 : -1.09), weight), 0.018*strength*sway);
+    const aim = vehicle.glance?.[nearMirror ? 0 : 1];
+    const mirrorYaw = (left ? 1 : -1)*Math.abs(aim?.yaw ?? (nearMirror ? 0.735 : 1.09));
+    lookEuler.set(THREE.MathUtils.lerp((detail?.pitch ?? (state.passenger ? -0.125 : vehicle.pitch ?? COCKPIT_PITCH)) + view.pitch, aim?.pitch ?? (nearMirror ? -0.134 : -0.084), weight)+strength*(0.014*surge+0.006*bounce),
+      THREE.MathUtils.lerp(view.yaw, mirrorYaw, weight), 0.018*strength*sway);
     camera.quaternion.copy(car.quaternion).multiply(lookQuat.setFromEuler(lookEuler));
   } else {
     const yaw = view.yaw - view.heading;
@@ -709,6 +763,16 @@ function simulate(dt, controls) {
   const running = !frozen();
   if (running) {
     const from = drive.s;
+    if (state.autopilot) {
+      const manual = controls.left || controls.right || controls.gas || controls.back || controls.hand ||
+        Math.abs(controls.steer || 0)>0.04 || controls.throttle>0.04 || controls.brake>0.04;
+      if (manual || drive.offroad || drive.speed < -0.3) {
+        stopAutopilot();
+        ui.toast(manual ? '已接管 · 手动驾驶' : '已退出自动驾驶 · 按 R 回正');
+      } else {
+        controls=pilot.controls(dt,drive,chassis.position.x,carHeading(),vehicle.chassis.wheelbase,state.target);
+      }
+    }
     // 巡航仅接管纵向输入，沿用原车的制动、坡度、牵引力和悬架模型。
     if (state.cruise && (controls.back || controls.brake || controls.hand || drive.offroad || drive.speed < -0.3)) {
       state.cruise = false;
@@ -726,6 +790,7 @@ function simulate(dt, controls) {
       if (Math.abs(drive.speed) > 0.2) state.started = true;
       if (state.started) state.seconds += dt;
       if (drive.s >= FINISH_S) {
+        stopAutopilot();
         state.cruise = false;
         state.finished = true;
         drive.finished = true;
@@ -760,7 +825,7 @@ function updateUI() {
     speed: drive.speed, engine:drive.engine, sky:drive.sky, surface:drive.surface.label,
     offroad: drive.offroad, branch: drive.branch,
     seconds: state.seconds,
-    cockpit: state.cockpit,
+    cockpit: state.cockpit, autopilot:state.autopilot, passenger:state.passenger, detail:view.detail,
     muted: state.muted,
     paused: state.paused,
     choosing: state.choosing,
