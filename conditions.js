@@ -162,6 +162,7 @@ export function environment(scene, sun, fill, car, land) {
     }
     reverse.intensity = drive.speed < -0.3 ? (dark ? 10 : 2.8) : 0;
     vehicle.setConditions(lamps, wipers, wet, dark);
+    drive.night = dark;
     drive.grip = snow ? 0.73 : wet ? 0.84 : 1;
     drive.precipitation = snow ? 'snow' : wet ? 'rain' : '';
     land.weather.wet.value = Number(wet);

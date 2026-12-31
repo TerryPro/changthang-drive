@@ -1,4 +1,4 @@
-import { roadX, roadY, LENGTH, route, routes, stages, stageAt } from './route.js';
+import { roadX, roadY, LENGTH, route, routes, stages, stageAt, spurs, spurAt, spurX } from './route.js';
 import { createNavigation } from './navigation.js';
 
 const totalMeters = route.distanceAt(LENGTH);
@@ -46,21 +46,21 @@ function buildDial(dial) {
 }
 
 // 路线朝向与前方弯道。约定 roadX 增大表示向右。
-function roadHeading(s) {
+function roadHeading(s, lane = roadX) {
   const a = clamp(s - 4, 0, LENGTH);
   const b = clamp(s + 4, 0, LENGTH);
-  return b > a ? Math.atan2(roadX(b) - roadX(a), b - a) : 0;
+  return b > a ? Math.atan2(lane(b) - lane(a), b - a) : 0;
 }
 
-function nextTurn(s) {
+function nextTurn(s, lane) {
   for (let d = 0; d <= 240 && s + d < LENGTH - 40; d += 10) {
-    const delta = roadHeading(s + d + 45) - roadHeading(s + d);
+    const delta = roadHeading(s + d + 45,lane) - roadHeading(s + d,lane);
     if (Math.abs(delta) > 0.15) {
       const meters = route.distanceAt(s + d + 20) - route.distanceAt(s);
       // 入弯前就检查同向弯心，避免到弯心才提示急弯。
       let sharp = Math.abs(delta) > 0.45;
       for (let i = 10; !sharp && i <= 50 && s + d + i < LENGTH - 40; i += 10) {
-        const bend = roadHeading(s + d + i + 45) - roadHeading(s + d + i);
+        const bend = roadHeading(s + d + i + 45,lane) - roadHeading(s + d + i,lane);
         if (bend * delta <= 0) break;
         sharp = Math.abs(bend) > 0.45;
       }
@@ -396,6 +396,11 @@ export function createUI(action, input, settings, options, configure, journal, j
     el.restore.hidden = !state.hidden || overlay !== null;
 
     const systems = [];
+    const fork = spurs.find(b => s >= b.start - 145 && s < b.start + 65);
+    if (fork && !state.branch) {
+      const distance = Math.max(0, Math.round(route.distanceAt(fork.start)-route.distanceAt(s)));
+      systems.push((fork.side===1 ? '↗ ' : '↖ ') + fork.name + (distance ? ' '+distance+' m' : ' 入口'));
+    }
     if (state.drone) systems.push(['', '空中跟拍', '环绕航拍', '高空俯瞰'][state.drone]);
     if (state.lights !== 'off' || settings.lights !== 'auto') {
       systems.push('车灯 ' + options.lights.values[state.lights]);
@@ -433,13 +438,14 @@ export function createUI(action, input, settings, options, configure, journal, j
     nodes.forEach((node, i) => node.classList.toggle('passed', progress >= stops[i]));
     {
       const i = stageAt(s);
-      setText(stageName, '0' + (i + 1) + '  ' + stages[i].name);
-      setText(surface, stages[i].surface);
+      const spur = state.branch && spurAt(s);
+      setText(stageName, spur ? spur.name : '0' + (i + 1) + '  ' + stages[i].name);
+      setText(surface, spur ? (s > spur.end-145 ? '并回主路' : '砂石支路') : stages[i].surface);
     }
 
     if (lastTurnS === null || Math.abs(s - lastTurnS) >= 3) {
       lastTurnS = s;
-      const turn = nextTurn(s);
+      const turn = nextTurn(s, state.branch ? spurX : roadX);
       el.turn.hidden = !turn;
       if (turn) {
         const where = turn.d < 40 ? '前方' : `${turn.d} m`;
@@ -449,7 +455,7 @@ export function createUI(action, input, settings, options, configure, journal, j
     }
 
     // 偏离与逆行
-    const wrongWay = speed > 2 && Math.cos((state.heading || 0) - roadHeading(s)) < -0.25;
+    const wrongWay = speed > 2 && Math.cos((state.heading || 0) - roadHeading(s,state.branch ? spurX : roadX)) < -0.25;
     el.notice.hidden = overlay !== null || !(wrongWay || state.offroad);
     if (!el.notice.hidden) setText(el['notice-text'], wrongWay ? '方向相反' : '偏离路线');
 

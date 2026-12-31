@@ -27,17 +27,19 @@ export function createJournal(route, settings) {
     get progress() { return visited.reduce((a, b) => a + b, 0) / count; },
   };
   const resume = {
+    branch: previous?.branch === true,
     s: valid(previous?.s, route.length), seconds: valid(previous?.elapsed),
     start: valid(previous?.start, distance(route.length)),
   };
   let elapsed = 0, stored = false;
 
-  function save(state, s) {
+  function save(state, s, branch) {
     if (!enabled) return;
     elapsed = 0;
     saved.route = route.id;
     saved.settings = settings;
     saved[route.id] = {
+      branch: !state.finished && !!branch,
       s: state.finished ? 0 : Math.max(0, Math.min(route.length, s)),
       elapsed: state.finished ? 0 : state.seconds, start: state.finished ? 0 : state.startMeters,
       meters: stats.meters, seconds: stats.seconds, peak: stats.peak, visited: visited.join(''),
@@ -57,7 +59,7 @@ export function createJournal(route, settings) {
       for (let i = Math.min(a,b); i < Math.max(a,b); ++i) visited[i] = 1;
     }
     elapsed += dt;
-    if (state.finished || elapsed >= 5) save(state, drive.s);
+    if (state.finished || elapsed >= 5) save(state, drive.s, drive.branch);
   }
 
   return { resume, stats, track, save, get stored() { return stored; } };

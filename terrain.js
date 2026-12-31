@@ -12,7 +12,7 @@
 import * as THREE from 'three';
 import { atmosphere, cloudGLSL, skyGLSL } from './atmosphere.js';
 import { skyUniforms } from './conditions.js';
-import { roadX, roadY, LENGTH, isPass, landscape, stages } from './route.js';
+import { roadX, roadY, LENGTH, isPass, isGlacier, landscape, stages, spurs, RAMP, WIDTH, spurOffset } from './route.js';
 
 /* ------------------------------------------------------------------ 噪声 */
 
@@ -48,7 +48,7 @@ function corner(x, y, h) {
 }
 
 /** 2D simplex，约 [-1, 1] */
-function noise(x, y) {
+export function noise(x, y) {
   const s = (x + y) * F2;
   const i = Math.floor(x + s), j = Math.floor(y + s);
   const t = (i + j) * G2;
@@ -72,7 +72,7 @@ function fbm(x, y, oct) {
   return v * 1.15;
 }
 
-function ridged(x, y, oct) {
+export function ridged(x, y, oct) {
   let a = 0.55, f = 1, v = 0, prev = 1;
   for (let i = 0; i < oct; i++) {
     const v0 = noise(x * f + i * 31.7, y * f + i * 5.9);
@@ -217,9 +217,16 @@ function passLand(s, d, p, x, z, ry, w) {
   }
   y += frost * slope * (8 * ridge + 13 * fold + 3 * Math.sin(q / 11 + s / 55));
   y += (moraine + alpine) * (rise * spur * (12 + 31 * ridge) + slope * (hills - (left ? 6 : 14)));
+  if (isGlacier) {
+    // 冰蚀谷有宽平谷底和陡壁，湖盆朝右展开。
+    const wall = smooth(38,195,q + 21*fold);
+    y = lerp(y,ry + 6*fold, smooth(12,56,q)*(0.36+0.46*alpine)*(1-river));
+    y += wall * (32 + 19*ridge + 16*fold + 23*noise(x/298,z/220)) * (1 - pasture*0.65 - steppe*0.8) * (left ? 1 : 1-river);
+    if (!left && river) y = lerp(y, -3.8 + fold, river*smooth(19,56,q));
+  }
   if (q > 80) {
-    const mass = ridged(x / 510 + 7, z / 510, 4);
-    const range = 40 + mass * 72 + fbm(x / 410, z / 410, 3) * 63;
+    const mass = ridged(x / 510 + 7, z / 510, isGlacier ? 2 : 4);
+    const range = 40 + mass * (isGlacier ? 36 : 72) + fbm(x / 410, z / 410, 3) * 63;
     y += smooth(80, 470, q) * range * (1 - 0.62 * (steppe + river + pasture));
   }
   return y;
@@ -364,10 +371,20 @@ function buildGrids() {
       const rx = roadX(s), ry = roadY(s), w = landscape(s);
       const slope = (roadX(s + 1) - roadX(s - 1)) / 2;
       const cosT = 1 / Math.sqrt(1 + slope * slope);
+      const spur = spurOffset(s);
+      const platform = spur ? spurs.reduce((w,b)=>Math.max(w,1-smooth(9,22,Math.abs(s-(b.start+b.end)/2-41))),0) : 0;
       for (let j = 0; j < st.nc; j++) {
         const k = i * st.nc + j;
         st.x[k] = rx + st.cols[j];
-        st.h[k] = rawHeight(s, st.cols[j], cosT, rx, ry, w);
+        let h = rawHeight(s, st.cols[j], cosT, rx, ry, w);
+        const p = st.cols[j] * cosT;
+        if (spur && Math.abs(p) > 3.8) {
+          const lateral = Math.abs(p - spur);
+          const cut = smooth(3.8,5,Math.abs(p)) * smooth(0,4,Math.abs(spur)) * (1-smooth(6+5*platform,14+4*platform,lateral));
+          const gravel = ry + 0.035 * noise(p*1.8,s*0.6) + 0.032 * Math.cos(lateral*3.1);
+          h = lerp(h,gravel,cut);
+        }
+        st.h[k] = h;
       }
     }
   }
@@ -597,6 +614,14 @@ const TERRAIN_ALBEDO = /* glsl */`
   float snow = (t6 * 0.77 + t7 * 0.23 + frost * 0.30) * smoothstep(0.465, 0.61, snowField) * smoothstep(4.05, 5.5, a + (n4 - 0.5) * 0.8);
   vec3 ice = vec3(0.71, 0.83, 0.97) * (0.83 + 0.18 * n3 + 0.1 * n5);
   col = mix(mix(col, vec3(lum(col)), 0.46) * vec3(0.78, 0.88, 0.98), ice, snow);
+  #ifdef GLACIER
+    float bank = smoothstep(4.1,7.5,a);
+    float cover = smoothstep(0.43,0.61,snowField + 0.18*t6 + 0.12*frost - 0.21*(steppe+meadow+river));
+    vec3 schist = vec3(0.37,0.57,0.75)*(0.14+lum(col)*0.66+strata*0.045);
+    col = mix(col,schist,bank*clamp(0.56+0.44*canyon-0.54*(meadow+steppe),0.0,1.0));
+    col = mix(col,ice,bank*cover*(0.70+0.30*t4));
+    snow = max(snow,bank*cover);
+  #endif
   bump *= 1.0 - 0.81 * snow;
   rockOff *= 1.0 - snow;
 
@@ -716,6 +741,17 @@ const TERRAIN_ALBEDO = /* glsl */`
   }
 
   #endif
+  // 观景道是浅色双车辙，主路标线在分流处保留。
+  float offsetLane = 0.0;
+  ${spurs.map(({start,end,side}) => `offsetLane += ${side*WIDTH}.0 * smoothstep(${start}.0,${start+RAMP}.0,s) * (1.0-smoothstep(${end-RAMP}.0,${end}.0,s));`).join('\n')}
+  float lateral = abs(lat-offsetLane);
+  if (abs(offsetLane)>0.01 && lateral<5.0) {
+    float split = smoothstep(3.45,4.12,abs(lat)) * (1.0-smoothstep(3.18,4.12,lateral+0.48*(n4-0.5)));
+    float sand = lum(texture2D(tGravel,uv/2.7).rgb / M_GRAVEL);
+    float rut = 1.0-smoothstep(0.14,0.5,abs(lateral-0.94+(n3-0.5)*0.18));
+    col = mix(col,vec3(0.42,0.306,0.181)*(0.51+0.49*sand-0.31*rut+0.22*(n3-0.5)),split);
+    bump *= 1.0-0.42*split;
+  }
   // 雨后路面变深，积雪优先覆盖路肩并保留车辙。
   float roadWet = wet * (0.68 + 0.32*n4);
   col *= 1.0 - 0.39*roadWet;
@@ -738,6 +774,7 @@ const TERRAIN_ALBEDO = /* glsl */`
 function makeTerrainMaterial(uniforms) {
   const m = new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0, envMapIntensity: 0 });
   if (isPass) m.defines.TANGGULA = 1;
+  if (isGlacier) m.defines.GLACIER = 1;
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, uniforms);
     sh.vertexShader = sh.vertexShader
@@ -1095,6 +1132,7 @@ function scatter(chunk = null) {
   };
   const slopeAt = (x, z, e) => Math.hypot(gridHeight(x + e, z) - gridHeight(x - e, z), gridHeight(x, z + e) - gridHeight(x, z - e)) / (2 * e);
   const rock = (s, p, size, kind, darkBias, sink = 0.22, flat = 1) => {
+    if (Math.abs(p-spurOffset(s)) < 4.6+size && spurOffset(s)) return null;
     const q = at(s, p);
     if (q.y < -0.25) return null;
     const sx = size * (0.75 + r() * 0.6), sy = size * (0.6 + r() * 0.55) * flat, sz = size * (0.75 + r() * 0.6);
@@ -1167,7 +1205,7 @@ function scatter(chunk = null) {
     const radius = size * 0.95;
     const p = side * (5.3 + radius + r() * Math.max(0, 10.8 - 5.3 - radius));
     const q = at(s, p);
-    if (q.y < 0.25) continue;
+    if (q.y < 0.25 || Math.abs(p-spurOffset(s)) < 5.4+radius && spurOffset(s)) continue;
     out.add(chunkOf(s), 'block' + ((r() * 3) | 0), q.x, q.y + size * 0.3, q.z, size, size * (0.72 + r() * 0.3), size, r() * 6.283, (r() - 0.5) * 0.25, (r() - 0.5) * 0.25, rockColor(r, 1.3));
     obstacles.push({ x: q.x, z: q.z, r: radius });
     splatShadow(q.x, q.z, size);
@@ -1191,6 +1229,7 @@ function scatter(chunk = null) {
       const p = side * (4.15 + u * u * (i < 48 ? 24 : 68) + g() * 0.8);
       if (side > 0 && p > sh - 1) continue;
       const sj = s + g();
+      if (Math.abs(p-spurOffset(sj))<4.1) continue;
       const q = at(sj, p);
       const patch = noise(q.x / 13, q.z / 13) * 0.6 + noise(q.x / 4.2, q.z / 4.2) * 0.45;
       if (patch < -0.14 + g() * 0.5 && !(Math.abs(p) < 6.5 && g() < 0.1)) continue;
@@ -1279,6 +1318,7 @@ void main() {
   float shimmer = texture2D(tNoise, p / 1900.0).r;
   vec3 body = mix(vec3(0.07, 0.40, 0.31), vec3(0.004, 0.19, 0.215), smoothstep(0.15, 2.2, depth));
   body = mix(body, vec3(0.002, 0.082, 0.16), smoothstep(2.0, 6.0, depth + (shimmer - 0.5) * 2.0));
+  ${isGlacier ? 'body = mix(body,vec3(0.075,0.51,0.59),0.61);' : ''}
   body *= (0.9 + 0.22 * gust) * cloudShade(vW);
 
   vec3 refl = sky(R) * vec3(0.72, 0.87, 0.98);
@@ -1497,5 +1537,5 @@ export async function createTerrain(scene, assets, panorama) {
   init.updateMatrixWorld(true);
   update(0, init);
 
-  return { update, obstacles, weather, setDetail(scale) { detailScale = scale; lastChunk = null; } };
+  return { update, obstacles, weather, rock:rockT, setDetail(scale) { detailScale = scale; lastChunk = null; } };
 }

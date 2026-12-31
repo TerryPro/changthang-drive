@@ -1,8 +1,9 @@
 // 藏地路边地标：玛尼堆、玛尼石、老木经幡杆、风马经幡、飘带、终点经幡门、旧路桩、枯草碎石。
 // 坐标：世界系 y 向上，前进方向 -Z，s = -z；lateral 为离路中心的横向偏移（右/湖侧为正）。
+import { createAlpine } from './alpine.js';
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { roadX, roadY, LENGTH, isPass } from './route.js';
+import { roadX, roadY, LENGTH, isPass, spurOffset, spurX } from './route.js';
 import { createPassRoadside } from './pass-roadside.js';
 import { createPlateau } from './plateau.js';
 import { heightAt } from './terrain.js';
@@ -478,7 +479,7 @@ function makeGrassTuft(rnd) {
 
 // ───────────────────────── 主体 ─────────────────────────
 
-export function createLandmarks(scene) {
+export function createLandmarks(scene, rock) {
   const rnd = mulberry32(2026);
   const range = (a, b) => a + (b - a) * rnd();
   const group = new THREE.Group();
@@ -510,6 +511,7 @@ export function createLandmarks(scene) {
 
   // 所有固体唯一入口：网格与碰撞来自同一条记录
   function solid(x, z, r) {
+    if (spurOffset(-z) && Math.abs(x-spurX(-z)) < 4.4+r) return false;
     if (distToRoad(x, z) - r < CLEAR) return false;
     obstacles.push({ x, z, r });
     aoSpots.push({ x, z, r });
@@ -798,6 +800,7 @@ export function createLandmarks(scene) {
   };
 
   if (isPass) createPassRoadside(group, { roadPoint, solid, canvasTexture });
+  const updateAlpine = createAlpine(group, {rock, random:mulberry32(218), canvasTexture, solid});
   const updatePlateau = createPlateau(group, { roadPoint, solid, random: mulberry32(718) });
 
   // ① 湖岸起点左侧路肩
@@ -1048,9 +1051,10 @@ export function createLandmarks(scene) {
   scene.add(group);
 
   return {
-    update(dt, s) {
+    update(dt, s, carX) {
       uniforms.uTime.value += Math.min(Math.max(dt || 0, 0), 0.1);
-      updatePlateau?.(uniforms.uTime.value, s);
+      updateAlpine(s);
+      updatePlateau(uniforms.uTime.value, s, carX);
     },
     obstacles,
   };

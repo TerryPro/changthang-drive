@@ -69,7 +69,7 @@ const ui = createUI(action, input, settings, options, configure, journal, jump);
 let photo;
 const frozen = () => state.paused || state.choosing || state.atlas || state.photo;
 function save() {
-  if (state.ready) journal.save(state, drive.s);
+  if (state.ready) journal.save(state, drive.s, drive.branch);
 }
 window.addEventListener('pagehide', save);
 
@@ -379,7 +379,7 @@ function action(name) {
     case 'reset':
       if (state.finished) return;
       state.cruise = false;
-      drive.reset(clamp(drive.s, 0, LENGTH));
+      drive.reset(clamp(drive.s, 0, LENGTH), drive.branch);
       settle();
       break;
     case 'restart':
@@ -413,12 +413,12 @@ function jump(s) {
   updateUI();
 }
 
-function restart(s) {
+function restart(s, branch = false) {
   state.cruise = false;
   state.startMeters = route.distanceAt(clamp(s, 0, LENGTH));
   Object.assign(state, { paused: false, finished: false, started: false, seconds: 0 });
   drive.finished = false;
-  drive.reset(s);
+  drive.reset(s, branch);
   syncSound();
   settle();
 }
@@ -432,7 +432,7 @@ function settle() {
   view.pivotY = chassis.position.y + PIVOT_HEIGHT;
   vehicle.update(0, drive.speed, drive.steer, drive.brake, state.cockpit, drive.travel);
   vehicle.invalidateMirrors();
-  props.update(0, drive.s);
+  props.update(0, drive.s, chassis.position.x);
   updateCamera(0);
   land.update(0, camera);
   followSun();
@@ -649,7 +649,7 @@ function simulate(dt, controls) {
     }
     updateEnvironment(dt, drive, vehicle);
     vehicle.update(dt, drive.speed, drive.steer, drive.brake, state.cockpit, drive.travel);
-    props.update(dt, drive.s);
+    props.update(dt, drive.s, chassis.position.x);
   }
 }
 
@@ -671,7 +671,7 @@ function updateUI() {
     s: drive.s, x: chassis.position.x, startMeters: state.startMeters,
     photo: state.photo, atlas: state.atlas, drone: state.drone, target: state.target, cruise: state.cruise,
     speed: drive.speed,
-    offroad: drive.offroad,
+    offroad: drive.offroad, branch: drive.branch,
     seconds: state.seconds,
     cockpit: state.cockpit,
     muted: state.muted,
@@ -734,7 +734,7 @@ async function boot() {
   createLights();
 
   land = await createTerrain(scene, assets, panorama);
-  props = createLandmarks(scene);
+  props = createLandmarks(scene, land.rock);
   attachVehicle();
   scene.add(chassis);
   updateEnvironment = environment(scene, sun, fill, chassis, land);
@@ -749,7 +749,7 @@ async function boot() {
   });
   canvas.addEventListener('webglcontextlost', () => fail(new Error('图形上下文丢失，请重新载入页面')));
 
-  restart(journal.resume.s);
+  restart(journal.resume.s, journal.resume.branch);
   state.seconds = journal.resume.seconds;
   state.started = state.seconds > 0;
   state.startMeters = journal.resume.start;

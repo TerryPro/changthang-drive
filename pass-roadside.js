@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { LENGTH, roadX, roadY, route, stages } from './route.js';
+import { LENGTH, roadX, roadY, route, stages, isGlacier } from './route.js';
 import { heightAt } from './terrain.js';
 
 // 路侧设施使用路面切向坐标系。局部 +Z 面向来车，+X 指向右侧路肩。
@@ -128,7 +128,7 @@ export function createPassRoadside(group, { roadPoint, solid, canvasTexture }) {
       g.lineWidth = 0.015;
       g.strokeRect(0.025, 0.05, 0.95, 0.9);
       label(stage.name, 0.5, 0.36, 0.32, '#fff');
-      label('G109   ↑   ' + ((20000 - route.distanceAt(stage.s))/1000).toFixed(1) + ' km', 0.5, 0.73, 0.18, '#fff');
+      label((isGlacier ? '冰川线' : 'G109') + '   ↑   ' + ((20000 - route.distanceAt(stage.s))/1000).toFixed(1) + ' km', 0.5, 0.73, 0.18, '#fff');
     });
   }
 
@@ -140,7 +140,7 @@ export function createPassRoadside(group, { roadPoint, solid, canvasTexture }) {
     start.box(dx, 1.75, 0, 0.14, 4.5, 0.14, 0x9ba5ac);
   }
   start.box(0, 3.46, 0.12, 4.28, 2.36, 0.14, 0x939da2);
-  start.panel('g109-sign', 0, 3.46, 0.2, 4.24, 2.32, (g, label) => {
+  start.panel(isGlacier ? 'glacier-sign' : 'g109-sign', 0, 3.46, 0.2, 4.24, 2.32, (g, label) => {
     g.fillStyle = '#075499';
     g.fillRect(0, 0, 1, 1);
     g.lineWidth = 0.012;
@@ -148,7 +148,7 @@ export function createPassRoadside(group, { roadPoint, solid, canvasTexture }) {
     g.strokeRect(0.017, 0.03, 0.966, 0.94);
     g.fillStyle = '#b8291c';
     g.fillRect(0.07, 0.13, 0.31, 0.28);
-    label('G109', 0.225, 0.28, 0.195, '#fff');
+    label(isGlacier ? '冰川' : 'G109', 0.225, 0.28, 0.195, '#fff');
     label('↑  ' + (route.distanceAt(LENGTH) / 1000).toFixed(1) + ' km', 0.68, 0.275, 0.21, '#fff');
     label(route.goal, 0.5, 0.68, 0.285, '#fff');
   });
@@ -185,7 +185,7 @@ export function createPassRoadside(group, { roadPoint, solid, canvasTexture }) {
   depot.panel('maintenance-station', 0, 4.06, 5.04, 7.9, 1.08, (g, label) => {
     g.fillStyle = '#9e241c';
     g.fillRect(0, 0, 1, 1);
-    label('青 藏 公 路  ·  109 道 班', 0.5, 0.54, 0.57, '#fff7da');
+    label(isGlacier ? '雪 冠  ·  科 考 站' : '青 藏 公 路  ·  109 道 班', 0.5, 0.54, 0.57, '#fff7da');
   });
 
   const marker = frame(LENGTH - 21, 7.8);

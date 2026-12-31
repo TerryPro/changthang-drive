@@ -1,4 +1,4 @@
-import { route, stages, stageAt, LENGTH, roadX, roadY } from './route.js';
+import { route, stages, stageAt, LENGTH, roadX, roadY, spurs, spurX } from './route.js';
 
 const $ = id => document.getElementById(id);
 const km = s => (route.distanceAt(s) / 1000).toFixed(2) + ' km';
@@ -17,6 +17,13 @@ export function createNavigation(journal, jump) {
     $('segments').append(b);
     return b;
   });
+  for (const b of spurs) {
+    const button = document.createElement('button');
+    button.textContent = (b.side<0 ? '↖ ' : '↗ ') + b.name + '  ·  ' + km(b.start);
+    button.title = '从岔路口前 65 米出发';
+    button.onclick = () => jump(b.start-65);
+    $('spurs').append(button);
+  }
   $('atlas-title').textContent = route.title;
   $('journey-label').textContent = route.subtitle;
   $('destination').textContent = route.goal + '  /  ' + km(LENGTH);
@@ -44,6 +51,10 @@ export function createNavigation(journal, jump) {
       <path d="M${x(s)} 2V176" stroke="#ffffff35" stroke-dasharray="2 5"/>
       <circle cx="${x(s)}" cy="${y(s)}" r="12" fill="#152832" stroke="#edba76"/>
       <text x="${x(s)}" y="${y(s)+5}" fill="white" stroke="none" text-anchor="middle" font-size="15">${i+1}</text>`).join('')}
+    ${spurs.map(b => {
+      const s = (b.start+b.end)/2;
+      return '<circle cx="'+x(s)+'" cy="'+y(s)+'" r="5" fill="#72f4db" stroke="#183b44"/>';
+    }).join('')}
     <circle cx="780" cy="${y(LENGTH)}" r="6" fill="#edba76"/>
     <g id="cursor"><path d="M0 0V180" stroke="#fff" stroke-opacity=".6"/>
       <circle r="16" fill="none" stroke="white" stroke-width="2"/>
@@ -75,6 +86,12 @@ export function createNavigation(journal, jump) {
     g.rotate(-heading);
     g.lineCap = 'round';
     g.lineJoin = 'round';
+    for (const spur of spurs) {
+      if (s < spur.start-280 || s > spur.end+280) continue;
+      g.beginPath();
+      for (let p=spur.start; p<=spur.end; p+=3) g.lineTo(spurX(p)-carX,s-p);
+      g.lineWidth = 7; g.strokeStyle = '#75e1cb'; g.stroke();
+    }
     g.beginPath();
     const start = Math.max(0,s-280), end = Math.min(LENGTH,s+280);
     for (let p=start; p<end; p+=4) g.lineTo(roadX(p)-carX,s-p);

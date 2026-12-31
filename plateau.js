@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { heightAt } from './terrain.js';
-import { roadX, roadY, isPass } from './route.js';
+import { roadX, roadY, isPass, spurX } from './route.js';
 
 const v = (x, y, z) => new THREE.Vector3(x, y, z);
 
@@ -154,7 +154,9 @@ export function createPlateau(group, { roadPoint, solid, random }) {
     group.add(flock);
     birds.push({ s, flock });
   }
-  return (time, carS) => {
+  const antelopes = createAntelopes(group,material,random);
+  return (time, carS, carX) => {
+    antelopes(time,carS,carX);
     for (const { s, mesh, range } of sites) mesh.visible = Math.abs(s - carS) < range;
     for (const { s, flock } of birds) {
       flock.visible = Math.abs(s - carS) < 360;
@@ -167,5 +169,93 @@ export function createPlateau(group, { roadPoint, solid, random }) {
         for (const wing of bird.children) wing.rotation.z = wing.scale.x * flap;
       });
     }
+  };
+}
+
+// 羚羊朝局部 +X。躯干、颈部和两节腿各为一批实例，只有附近的群落参与动画。
+function createAntelopes(group, material, random) {
+  const fur=0xbc8049, white=0xffebc9, dark=0x2b221d;
+  const body = model(({oval})=>{
+    oval(0,0,0,0.58,0.217,0.169,fur);
+    oval(0.04,-0.086,0,0.47,0.152,0.156,white);
+    oval(-0.42,0.023,0,0.226,0.215,0.181,fur);
+    oval(-0.57,0.06,0,0.098,0.135,0.142,white);
+    oval(-0.64,0.045,0,0.043,0.124,0.038,fur,0.5);
+  });
+  const head = model(({oval,add})=>{
+    oval(0.115,0.20,0,0.117,0.31,0.11,fur,-0.61);
+    oval(0.286,0.441,0,0.163,0.129,0.107,fur,-0.5);
+    oval(0.41,0.369,0,0.132,0.069,0.077,dark,-0.51);
+    for(const side of [-1,1]) {
+      oval(0.315,0.465,side*0.096,0.023,0.022,0.012,0x171514);
+      oval(0.165,0.511,side*0.113,0.109,0.044,0.044,fur,-0.43);
+      const horn = new THREE.CatmullRomCurve3([
+        v(0.266,0.52,side*0.055),v(0.19,0.74,side*0.09),
+        v(0.124,0.94,side*0.112),v(0.15,1.073,side*0.132),
+      ]);
+      add(new THREE.TubeGeometry(horn,9,0.016,5,false),dark,0,0,0);
+    }
+  });
+  const upper = model(({oval})=>{
+    oval(0,-0.134,0,0.091,0.22,0.079,fur);
+    oval(0,-0.314,0,0.045,0.133,0.042,0x945534);
+  });
+  const lower = model(({oval})=>{
+    oval(0,-0.183,0,0.029,0.203,0.031,0x583629);
+    oval(0.023,-0.379,0,0.055,0.043,0.04,dark);
+  });
+  const batches = [body,head,upper,lower].map((geo,i)=>{
+    const mesh = new THREE.InstancedMesh(geo,material,i<2 ? 8 : 32);
+    mesh.name = 'antelope-'+['body','head','thigh','hoof'][i];
+    mesh.castShadow = mesh.receiveShadow = true;
+    mesh.frustumCulled = false;
+    group.add(mesh);
+    return mesh;
+  });
+  const sites = [[108,1],[2542,-1],[3136,-1],[4030,1],[11803,1],[13665,-1]];
+  const herd = Array.from({length:8},(_,i)=>({
+    phase:random()*6.28, size:0.85+random()*0.26, offset:i*3.7+random(), gap:random()*5,
+  }));
+  const root = new THREE.Matrix4(), limb = new THREE.Matrix4(), joint = new THREE.Matrix4();
+  let flight = 0, prior = null, last = 0;
+  return (time,carS,carX) => {
+    const dt = Math.min(0.1,time-last);
+    last = time;
+    const site = sites.find(([s])=>Math.abs(s-carS)<240);
+    for(const m of batches) m.visible = !!site;
+    if(site!==prior) { flight=0; prior=site; }
+    if(!site) return;
+    const [center,side] = site;
+    const lane = center===3136 ? spurX : roadX;
+    const distance = Math.hypot(carX-lane(center)-side*10,carS-center);
+    if (distance<32 || flight>0) flight = Math.min(1,flight+dt*0.27);
+    const run = Math.sin(Math.PI*flight);
+    const escape = 18*(0.5-0.5*Math.cos(Math.PI*flight));
+    for(let i=0;i<herd.length;i++) {
+      const {phase,size,offset,gap} = herd[i];
+      const s = center+offset;
+      const x = lane(s)+side*(10.5+gap+escape);
+      const y = heightAt(x,-s);
+      const gait = phase + escape*2.2;
+      const bob = 0.012*Math.sin(time*2+phase)+0.068*run*Math.abs(Math.sin(gait));
+      const yaw = (side===1 ? 0 : Math.PI) + 0.43*Math.sin(phase)*(1-run);
+      root.makeRotationY(yaw).scale(v(size,size,size)).setPosition(x,y+(0.813+bob)*size,-s);
+      batches[0].setMatrixAt(i,root);
+      const graze = (1-THREE.MathUtils.smoothstep(50-distance,0,16))*(0.5+0.5*Math.sin(time*1.04+phase));
+      joint.makeRotationZ(-1.42*graze+0.05*Math.sin(time*3+phase)).setPosition(0.36,0.042,0).premultiply(root);
+      batches[1].setMatrixAt(i,joint);
+      for(let j=0;j<4;j++) {
+        const front = j<2 ? 1 : -1;
+        const cycle = gait + ([0,Math.PI,Math.PI,0][j]);
+        const swing = Math.sin(cycle)*run;
+        limb.makeRotationZ(-0.13*front+0.62*swing)
+          .setPosition(front*0.393,0,j%2 ? 0.103 : -0.103).premultiply(root);
+        batches[2].setMatrixAt(4*i+j,limb);
+        joint.makeRotationZ(0.25*front-0.64*run*Math.max(0,Math.cos(cycle)))
+          .setPosition(0,-0.4,0).premultiply(limb);
+        batches[3].setMatrixAt(4*i+j,joint);
+      }
+    }
+    for (const m of batches) m.instanceMatrix.needsUpdate = true;
   };
 }

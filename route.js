@@ -151,6 +151,40 @@ const passY = makeSpline([
   [19300, 231], [19500, 231], [19800, 222], [20700, 255],
 ], 0, 0);
 
+// 虚构的冰川公路。谷底接近水面，过湖后爬升约 450 米。
+const glacierX = makeSpline([
+  [-600,-43],[-200,27],[0,0],[145,12],[375,91],[620,36],[870,-69],
+  [1130,42],[1400,96],[1610,-15],[1840,-62],[2060,33],[2300,65],[2650,-32],
+  [2920,-85],[3260,12],[3510,108],[3940,38],[4190,-76],[4530,-14],[4720,38],
+  [5020,-37],[5310,22],[5700,66],[6120,-61],[6380,-27],[6690,81],[7010,21],
+  [7280,-69],[7470,-16],[7680,73],[7880,-4],[8100,-93],[8390,29],[8560,81],
+  [8750,21],[8970,-53],[9150,33],[9360,77],[9650,-42],[10090,-91],[10520,85],
+  [10770,29],[11110,-69],[11420,33],[11770,91],[12100,13],[12440,-101],
+  [12780,-54],[13310,96],[13790,-48],[14110,68],[14450,21],[14710,-87],
+  [15010,34],[15240,83],[15530,-56],[15860,42],[16180,-76],[16440,32],
+  [16650,73],[16880,-31],[17080,-87],[17340,44],[17540,92],[17780,-15],
+  [18040,-75],[18350,62],[18600,21],[18890,-32],[19200,4],[19500,-64],[20500,80],
+], 0, 0);
+const glacierY = makeSpline([
+  [-600,164],[0,128],[540,101],[960,108],[1410,73],[1740,79],[2430,45],
+  [2880,62],[3540,29],[4040,43],[4740,9],[5350,6],[5780,10],[6300,5],
+  [6900,7],[7350,35],[8070,95],[8650,108],[9320,167],[9650,155],
+  [10300,209],[10850,201],[11550,242],[12360,201],[13080,184],[13650,209],
+  [14230,265],[14900,301],[15400,298],[16100,339],[16580,359],[17370,405],
+  [17680,392],[18280,441],[18800,458],[19200,458],[19800,452],[20500,414],
+], 0, 0);
+
+export const glacierStages = [
+  { s: 0, name: '雪山门户', surface: '迎峰长坡' },
+  { s: 2480, name: '羚羊草原', surface: '草甸缓弯' },
+  { s: 4800, name: '冰舌湖', surface: '临湖路堤' },
+  { s: 7050, name: '青灰石峡', surface: '峡谷急弯' },
+  { s: 9500, name: '风雪台地', surface: '冻胀起伏' },
+  { s: 11700, name: '雪松谷地', surface: '林缘下坡' },
+  { s: 14000, name: '蓝冰长廊', surface: '冰壁连弯' },
+  { s: 16400, name: '雪冠山脊', surface: '积雪爬坡' },
+];
+
 // 逐米累加三维中心线弧长，供里程、进度和均速共用。
 function distanceAlong(length, x, y) {
   const meters = new Float64Array(length + 1);
@@ -194,8 +228,10 @@ const lakeStages = [
   { s: 16500, name: '暮雪天路', surface: '薄雪长坡' },
 ];
 
-export const isPass = initialRoute === 'tanggula';
-export const stages = isPass ? passStages : lakeStages;
+export const isGlacier = initialRoute === 'glacier';
+// 两条双车道公路共享铺装路面和靠右行驶规则。
+export const isPass = isGlacier || initialRoute === 'tanggula';
+export const stages = isGlacier ? glacierStages : isPass ? passStages : lakeStages;
 
 export function stageAt(s) {
   let i = stages.length - 1;
@@ -226,8 +262,36 @@ export const routes = [
     description: '八段公路 · 河谷至山口', baseAltitude: 5000, ...twentyKm(passX, passY),
     roadX: passX, roadY: passY,
   },
+  {
+    id: 'glacier', title: '冰川公路', subtitle: 'GLACIER · SKYLINE', goal: '雪冠垭口',
+    description: '冰湖 · 雪松林 · 蓝冰壁', baseAltitude: 4380, ...twentyKm(glacierX, glacierY),
+    roadX: glacierX, roadY: glacierY,
+  },
 ];
 
 // 每次载入仅构建一个世界，离线 HTML 和网页版都可用查询参数直接选线。
-export const route = routes[isPass ? 1 : 0];
+export const route = routes.find(r => r.id === initialRoute) ?? routes[0];
 export const { length: LENGTH, roadX, roadY } = route;
+
+// 支路以中心线法向距离描述，地形、着色、碰撞、地图、存档共用。
+export const spurs = [
+  { start: 2860, end: 3430, side: -1, name: isGlacier ? '羚羊观景台' : isPass ? '荒原观景台' : '牧谷观景台' },
+  { start: 12780, end: 13350, side: 1, name: isGlacier ? '冰峰观景台' : isPass ? '草甸观景台' : '湿地观景台' },
+];
+export const RAMP = 185, WIDTH = 30;
+export function spurAt(s) {
+  return spurs.find(b => s >= b.start && s <= b.end);
+}
+export function spurOffset(s) {
+  const b = spurAt(s);
+  if (!b) return 0;
+  const t = Math.min(1, (s-b.start)/RAMP, (b.end-s)/RAMP);
+  return b.side * WIDTH * t*t*(3-2*t);
+}
+export function spurX(s) {
+  return roadX(s) + spurOffset(s) * Math.hypot(1,(roadX(s+1)-roadX(s-1))/2);
+}
+export function onSpur(s, x) {
+  const d = spurOffset(s);
+  return Math.abs(d) > 3.5 && Math.abs(x-spurX(s)) < Math.abs(x-roadX(s));
+}

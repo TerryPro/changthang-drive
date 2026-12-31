@@ -4,8 +4,9 @@
 //   s = -z, +X is right. heading h = 0 looks down -Z; h > 0 is turned right.
 //   forward = (sin h, 0, -cos h), right = (cos h, 0, sin h), Object3D yaw = -h.
 //   steer > 0 turns right. Positive pitch = nose up, positive roll = right side up.
+import { createAmbience } from './ambience.js';
 import * as THREE from 'three';
-import { roadX, roadY, LENGTH, isPass, landscape } from './route.js';
+import { roadX, roadY, LENGTH, isPass, landscape, spurX, spurOffset, onSpur } from './route.js';
 import { heightAt } from './terrain.js';
 
 const ROAD_HALF = 3.8;
@@ -128,9 +129,11 @@ export function createDrive(scene, car, obstacles = []) {
     if (s < S_MIN) { z = -S_MIN; removeVelocity(0, 1, 0); }
     else if (s > S_MAX) { z = -S_MAX; removeVelocity(0, -1, 0); }
     const center = roadX(-z), off = x - center;
-    if (Math.abs(off) > BOUND_LAT) {
+    const fork = spurOffset(-z) ? spurX(-z)-center : 0;
+    const bound = BOUND_LAT + (off*fork>0 ? Math.abs(fork) : 0);
+    if (Math.abs(off) > bound) {
       const side = Math.sign(off), m = roadSlope(-z), len = Math.hypot(1, m);
-      x = center + side * BOUND_LAT;
+      x = center + side * bound;
       // outward normal of the boundary curve x = roadX(-z) ± 11
       removeVelocity(side / len, side * m / len, 0);
       // soft guard: ease the nose back toward the road direction
@@ -159,7 +162,13 @@ export function createDrive(scene, car, obstacles = []) {
     const loose = w ? w[2] + w[6] : 0;
     const mud = w ? w[5] : 0, snow = w ? w[7] : 0;
     const traction = drive.grip * (1 - 0.08 * loose - 0.19 * mud - 0.15 * snow);
-    const offDist = Math.abs(x - roadX(s)) / Math.hypot(1, roadSlope(s));
+    const branch = onSpur(s,x);
+    const lane = branch ? spurX : roadX;
+    // 分合流时两幅路面相交，按两个可驶区域的并集判定，导航仍跟随当前车道。
+    const mainDist = Math.abs(x-roadX(s))/Math.hypot(1,roadSlope(s));
+    const offDist = spurOffset(s)
+      ? Math.min(mainDist, Math.abs(x-spurX(s))/Math.hypot(1,(spurX(s+1)-spurX(s-1))/2))
+      : mainDist;
     offAmt = damp(offAmt, smooth(ROAD_HALF - 0.8, ROAD_HALF + 0.9, offDist), 9, dt);
     drive.offroad = offDist > ROAD_HALF - 0.25;
 
@@ -206,7 +215,8 @@ export function createDrive(scene, car, obstacles = []) {
     // capped rate, only with hands off the direction keys and already roughly aligned.
     freeTime = want === 0 && !hand && v > 3 ? freeTime + dt : 0;
     if (freeTime > 0 && offDist < ROAD_HALF + 1.2) {
-      const err = wrap(roadHeading(s + clamp(v * 0.3, 2, 9)) - h);
+      const ahead = s + clamp(v * 0.3, 2, 9);
+      const err = wrap(Math.atan((lane(ahead+1)-lane(ahead-1))/2) - h);
       if (Math.abs(err) < 0.42) {
         yawTarget += clamp(err * 1.1, -0.15, 0.15) * smooth(0.08, 0.5, freeTime) * smooth(3, 10, v) * (1 - offAmt * 0.7);
       }
@@ -298,6 +308,7 @@ export function createDrive(scene, car, obstacles = []) {
     }
 
     drive.s = -z;
+    drive.branch = onSpur(drive.s, x);
     drive.lean.pitch = spring.pitch; drive.lean.roll = spring.roll; drive.lean.heave = spring.heave;
   }
 
@@ -311,17 +322,18 @@ export function createDrive(scene, car, obstacles = []) {
     drive.wheelSpin = (drive.wheelSpin + drive.speed * dt / 0.42) % (Math.PI * 2);
     const slip = Math.max(Math.abs(vLat), input.hand && Math.abs(drive.speed) > 2 ? 3 : 0);
     const launch = (input.gas || input.throttle > 0) && drive.speed >= 0 && drive.speed < 7 ? Math.max(0, throttle) * (1 - drive.speed / 7) : 0;
-    dust.emit(dt, { precipitation: drive.precipitation, x, z, b: basis(h), speed: drive.speed, vLat, slip, off: offAmt, launch });
+    dust.emit(dt, { branch: drive.branch, precipitation: drive.precipitation, x, z, b: basis(h), speed: drive.speed, vLat, slip, off: offAmt, launch });
     dust.update(dt);
     shadow.update(x, z, basis(h));
-    audio.update(dt, { speed: drive.speed, throttle: Math.abs(throttle), off: offAmt, slip, launch });
+    audio.update(dt, { s: drive.s, night:drive.night, weather:drive.precipitation, speed: drive.speed, throttle: Math.abs(throttle), off: offAmt, slip, launch });
     updateDebug();
   }
 
-  function reset(s = 0) {
+  function reset(s = 0, branch = false) {
     s = clamp(Number.isFinite(s) ? s : 0, S_MIN, S_MAX);
-    h = roadHeading(s);
-    x = roadX(s) + (isPass ? 1.74 / Math.cos(h) : 0);
+    branch = branch && Math.abs(spurOffset(s)) > 3.5;
+    h = branch ? Math.atan((spurX(s+1)-spurX(s-1))/2) : roadHeading(s);
+    x = branch ? spurX(s) : roadX(s) + (isPass ? 1.74 / Math.cos(h) : 0);
     z = -s;
     vLat = yawRate = throttle = freeTime = offAmt = impact = 0;
     wasHit = false;
@@ -587,7 +599,7 @@ function createDust(scene) {
       const w = isPass ? null : landscape(-e.z);
       mat.uniforms.snow.value = e.precipitation ? 1 : isPass ? smooth(14100,16600,-e.z) : w[7];
       const strength = clamp(smooth(1.5, 24, av) * (0.75 + e.off * 0.8) + smooth(1, 4, e.slip) * 0.7 + e.launch * 0.8, 0, 1.6)
-        * (e.precipitation ? (e.precipitation === 'rain' ? 0.16 : 0.57) : isPass ? e.off : 1 - 0.9 * w[5] - 0.52 * w[1] - 0.35 * w[7]);
+        * (e.precipitation ? (e.precipitation === 'rain' ? 0.16 : 0.57) : isPass ? (e.branch ? 0.62 : e.off) : 1 - 0.9 * w[5] - 0.52 * w[1] - 0.35 * w[7]);
       if (strength < 0.02) return;
       acc += dt * strength * 190;
       gritAcc += dt * strength * (30 + e.off * 80);
@@ -698,6 +710,7 @@ function createAudio() {
     };
     n = {
       master, engFilter, engGain, osc, white,
+      ambience: createAmbience(ctx,master,node,chain,loop,white,brown,stones,to),
       road: loop(white, 'bandpass', 650, 0.6),
       stones: loop(stones, 'highpass', 900, 0.5),
       wind: loop(brown, 'bandpass', 380, 0.55),
@@ -728,6 +741,7 @@ function createAudio() {
       clock += dt;
       if (!on || !ctx) return;
       const av = Math.abs(s.speed);
+      n.ambience(clock,s.s,av,s.weather,s.night,isPass);
       shift = Math.max(0, shift - dt);
       if (s.speed < -0.2) gear = 0;
       else if (!shift) {

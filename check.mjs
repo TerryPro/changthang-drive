@@ -4,7 +4,7 @@ import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
-import { routes, stages, passStages } from './route.js';
+import { routes, stages, passStages, glacierStages, spurs, spurOffset } from './route.js';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const htmlFile = path.join(root, '羌塘无人区.html');
@@ -587,17 +587,20 @@ try {
       return shot('lakeside.jpg');
     });
 
-    async function runRoute(route, MID_S, prefix = '') {
+    async function prepareDriver(route, detour) {
       const { length: LENGTH, roadX } = route;
       const road = Array.from({ length: LENGTH + 121 }, (_, s) => {
         const slope = roadX(s + 0.5) - roadX(s - 0.5);
-        return roadX(s) + (route.id === 'tanggula' ? 1.74 * Math.hypot(1, slope) : 0);
+        const branch = detour ? spurOffset(s) : 0;
+        const lane = route.id === 'lake' ? 0 : 1.74;
+        const lateral = branch + lane * Math.max(0,1-Math.abs(branch)/4);
+        return roadX(s) + lateral * Math.hypot(1, slope);
       });
       await releaseAll();
       await action('restart');
 
       // 测试用追路控制器：只写 input 的四个布尔量，不碰车辆位置、朝向和速度
-      await page.evaluate(([samples, length]) => {
+      await page.evaluate(([samples, length, detour]) => {
         const game = window.game;
         const { drive, car, input } = game;
         const forward = new car.position.constructor();
@@ -627,7 +630,7 @@ try {
               input.left = wanted - drive.steer < -0.04;
 
               // 按前方弯道限速
-              let limit = 40;
+              let limit = detour ? 10 : 40;
               for (let d = 0; d <= 70; d += 5) {
                 const bend = Math.abs(heading(s + d + 6) - heading(s + d)) / 6;
                 limit = Math.min(limit, Math.sqrt(6.5 / Math.max(bend, 1e-4) + 2 * 6 * d));
@@ -648,11 +651,40 @@ try {
             return { ...stats, s: drive.s, speed: drive.speed * 3.6, finished: drive.finished === true };
           },
         };
-      }, [road, LENGTH]);
+      }, [road, LENGTH, detour]);
+    }
+
+    async function testSpurs(route) {
+      await prepareDriver(route,true);
+      try {
+        for(const [i,b] of spurs.entries()) {
+          await action('atlas');
+          await page.locator('#spurs button').nth(i).click();
+          const driveTo = s => page.evaluate(end=>window.testRun.drive(end,60*65),s);
+          const mid = await driveTo(b.start+248);
+          assert(mid.s>=b.start+248 && await page.evaluate(()=>game.drive.branch), '未进入支路 '+JSON.stringify(mid));
+          const x = (await state()).pos[0];
+          assert(Math.abs(x-route.roadX(mid.s))>27, '支路未与主路分离');
+          if (i===0) await shot('.tools/'+route.id+'-spur.jpg');
+          await action('reset');
+          assert(await page.evaluate(()=>game.drive.branch), '支路回正跳回主路');
+          const end = await driveTo(b.end+52);
+          assert(end.s>=b.end+52 && end.offroad===0 && !await page.evaluate(()=>game.drive.branch),
+            '未能汇回主路 '+JSON.stringify(end));
+        }
+      } finally {
+        await action('restart');
+        await page.evaluate(()=>{delete window.testRun;});
+      }
+    }
+
+    async function runRoute(route, MID_S, prefix = '') {
+      await prepareDriver(route,false);
+      const LENGTH = route.length;
 
       try {
         const run = (untilS, frames) => page.evaluate(([s, n]) => window.testRun.drive(s, n), [untilS, frames]);
-        const mid = await run(MID_S, 60 * 180);
+        const mid = await run(MID_S, 60 * Math.ceil(route.distanceAt(MID_S) / 14 + 15));
         assert(mid.startS < 1, `起点不是 s=0：${mid.startS}`);
         assert(mid.s >= MID_S, `没开到指定弯道，停在 s=${mid.s.toFixed(1)}`);
         assert(mid.speed > 40, `弯道车速过低：${mid.speed.toFixed(0)} km/h`);
@@ -693,7 +725,7 @@ try {
       }
     }
 
-    const [lake, pass] = routes;
+    const [lake, pass, glacier] = routes;
     function measure(route) {
       let length = 0;
       for (let s = 0; s < route.length; s += 0.5) {
@@ -832,7 +864,8 @@ try {
       await action('routes');
       assert(await page.evaluate(() => !!game.car.getObjectByName('expeditionVehicle')), '不能恢复探险车');
     });
-      await check('北岸垭口全程（从 s=0，不瞬移）', async () => {
+    await check('羌塘两条观景支路', () => testSpurs(lake));
+    await check('北岸垭口全程（从 s=0，不瞬移）', async () => {
         const summary = await runRoute(lake, 420);
         assert(await page.locator('#finish-title').textContent() === lake.goal, '终点名称异常');
         assert(await page.locator('#finish-alt').textContent() === '4911', '终点海拔异常');
@@ -911,12 +944,40 @@ try {
       assert(dry > 0 && dry < rain && rain < snow, '制动距离异常 ' + distances);
       return distances.map(d => d.toFixed(1) + ' m').join(' / ');
     });
+    await check('青藏线两条观景支路', () => testSpurs(pass));
     await check('唐古拉山口全程（右侧车道，从 s=0，不瞬移）', async () => {
       const summary = await runRoute(pass, 1860, '.tools/tanggula-');
       assert(await page.locator('#finish-title').textContent() === pass.goal, '终点名称异常');
       assert(await page.locator('#finish-alt').textContent() === '5231', '终点海拔异常');
       assert(await page.locator('#remain').textContent() === '0.00', '终点剩余里程异常');
       return summary;
+    });
+    await check('切换到冰川公路，雪峰、湖盆、雪松林、蓝冰壁和动物动画', async () => {
+      await action('routes');
+      await switchRoute(glacier.id);
+      const counts = await page.evaluate(() => {
+        const names = ['snow-cedars','blue-seracs','alpine-peak','antelope-body','fork-sign'];
+        return names.map(name=>game.scene.getObjectsByProperty('name', name).length);
+      });
+      assert(counts.every(v=>v>0), '场景缺失 '+counts);
+      await reset(90);
+      const animal = () => page.evaluate(()=>game.scene.getObjectByName('antelope-body').instanceMatrix.array[12]);
+      const before = await animal();
+      await step(90);
+      assert(Math.abs(await animal()-before)>3, '羚羊未对来车作出反应');
+      for(const [i,stage] of glacierStages.entries()) {
+        await reset(stage.s+84);
+        assert((await page.locator('#stage-name').textContent()).includes(stage.name), '缺少景区 '+i);
+        if ([0,2,5,6,7].includes(i)) await shot('.tools/glacier-'+i+'.jpg');
+      }
+      return measure(glacier);
+    });
+    await check('冰川公路两条观景支路', () => testSpurs(glacier));
+    await check('雪冠垭口全程，不瞬移', async () => {
+      const result = await runRoute(glacier,7850,'.tools/glacier-');
+      assert(await page.locator('#finish-title').textContent()===glacier.goal, '终点名称异常');
+      assert(await page.locator('#finish-alt').textContent()==='4838', '海拔异常');
+      return result;
     });
     await check('重开保留新线，从暂停菜单返回湖岸', async () => {
       await action('restart');
