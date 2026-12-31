@@ -16,6 +16,7 @@ if (localTank && WEB) throw new Error('本地车模不参与 Web 发布');
 const allowed = JSON.parse(await readFile(at('free-assets.json'), 'utf8'));
 
 const MIME = {
+  '.mp3': 'audio/mpeg',
   '.glb': 'model/gltf-binary',
   '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp',
   '.gif': 'image/gif', '.avif': 'image/avif', '.svg': 'image/svg+xml',
@@ -130,6 +131,7 @@ Credits
 ${localTank ? 'Private build. 3D66 model 24328785 and textures are excluded from the ISC license. Do not distribute.' : ''}
 - sky.webp: "Everestpanoram.jpg" by W. Mason Fuller (public domain), Kloppenheim 06 and Kloofendal 48d Partly Cloudy (Poly Haven, CC0).
 - Ground textures: dry_ground_rocks, rocky_trail, gravelly_sand, cliff_side, brown_mud_rocks_01 (Poly Haven, CC0).
+- Driving music: three original instrumentals generated with Sound, mixed for this game.
 
 Third-party licenses
 

@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { gearFor } from './dashboard.js';
+import { formatTime } from './music.js';
 import { LENGTH, route, stages, stageAt, spurAt, spurX, roadX, roadY } from './route.js';
 
 // Physical 666 × 139 mm panel. Keep a black border and a strip for the capacitive keys.
@@ -16,7 +17,7 @@ const dark={
   card:['#24547c','#294369','#0b203b'],panel:'#354a6988',
 };
 
-export function tankDisplay() {
+export function tankDisplay(music) {
   const canvas=document.createElement('canvas');
   canvas.width=W; canvas.height=H;
   const c=canvas.getContext('2d',{alpha:false});
@@ -26,6 +27,7 @@ export function tankDisplay() {
   const material=new T.MeshBasicMaterial({map,toneMapped:false});
   material.name='digitalDashboard';
   let theme=light, nav=false, tuned=1007, active=true;
+  let library=false, lastSong=null;
   const presets=Array(8).fill(null);
   const rect=(x,y,w,h,color,r=0)=>{
     c.fillStyle=color;
@@ -149,9 +151,9 @@ export function tankDisplay() {
     for(let i=0;i<4;i++)rect(818+i*5,20-4*i,3,3+4*i,soft);
     label('4G',864,15,16,soft,600);
   }
-  function transport(x,y,size,dir){
+  function transport(x,y,size,dir,playing=active){
     const color=theme.ink;
-    if(dir===0 && active){
+    if(dir===0 && playing){
       for(const i of [-0.44,0.12]) rect(x+i*size,y-size/2,size*0.32,size,color);
     } else {
       const dx=size*(dir||1);
@@ -177,7 +179,7 @@ export function tankDisplay() {
     c.restore();
     label('▣ FM',100,53,17,'#fff');label(presets.includes(tuned)?'♥':'♡',249,53,23,'#fff');
     label(mhz,157,222,29,'white',500,1.18);label('MHz',225,229,13,'white');
-    label('收藏电台',362,52,20,soft);label('行程导航',496,52,20,soft);
+    label('本地音乐',362,52,20,soft);label('行程导航',496,52,20,soft);
     label('本地电台',636,52,21,ink,600);rect(605,71,62,3,accent,2);
     label('模拟',852,53,16,soft);
     rect(309,84,50,24,accent,5);label('FM',334,97,16,'white',500,1.2);
@@ -195,6 +197,40 @@ export function tankDisplay() {
       rect(x,281,66,36,panel,6);
       label(presets[i]?(presets[i]/10).toFixed(1):'+',x+33,299,presets[i]?16:22,presets[i]===tuned?accent:soft);
     }
+  }
+  function playlist(){
+    const {ink,soft,accent,card,panel}=theme;
+    rect(61,31,215,291,grad(31,291,card),8);
+    c.save();c.beginPath();c.rect(61,31,215,291);c.clip();
+    arc(193,100,34,'#fff4cd',0);
+    for(let i=0;i<3;i++){
+      const ridge=[[61,322]];
+      for(let x=0;x<=216;x+=3){
+        ridge.push([61+x,147+i*39+12*Math.sin(x*0.05+i*2)+14*Math.cos(x*0.031)+3*Math.sin(x*0.26)]);
+      }
+      ridge.push([277,322]);line(ridge,['#c5d9f0','#6683aa','#233c60'][i],0,true);
+    }
+    c.restore();
+    label('高原行车曲',169,273,23,'#fff',600);
+    label('CHANGTHANG',169,302,13,'#cddff3',500,1.35);
+    label('本地音乐',362,52,21,ink,600);rect(333,71,62,3,accent,2);
+    label('行程导航',496,52,20,soft);label('本地电台',636,52,20,soft);
+    label('顺序循环',837,53,16,soft);
+    label(music.song.title,580,118,37,ink,600);
+    label(music.song.style,580,158,17,soft);
+    const ratio=music.duration ? Math.min(1,music.elapsed/music.duration) : 0;
+    rect(383,187,394,4,theme.line+'55');
+    rect(383,187,394*ratio,4,accent);
+    arc(383+394*ratio,189,5,accent,0);
+    label(formatTime(music.elapsed),340,189,16,soft);
+    label(formatTime(music.duration),821,189,16,soft);
+    arc(580,235,25,panel,0);
+    for(const dir of [-1,0,1])transport(580+dir*96,235,19,dir,music.playing);
+    music.songs.forEach((song,i)=>{
+      const x=305+190*i;
+      rect(x,279,178,40,panel,7);
+      label(song.title,x+89,299,18,song===music.song?accent:soft,600);
+    });
   }
   function navigation(d){
     const {ink,soft,panel,accent}=theme;
@@ -224,7 +260,13 @@ export function tankDisplay() {
     const s=T.MathUtils.clamp(drive.s??0,0,LENGTH),x=drive.x??roadX(s);
     const kmh=Math.abs(speed)*3.6,gear=gearFor(speed,kmh);
     const {clock,brake,lamps,branch,heading}=drive;
-    const key=[gear,Math.round(kmh),rpm.toFixed(1),Math.round(s),nav&&Math.round(x),nav&&heading.toFixed(2),branch,night,clock,brake,lamps].join('/');
+    if(music.started && music.song!==lastSong){
+      library=true;
+      lastSong=music.song;
+      dirty=true;
+    }
+    const key=[gear,Math.round(kmh),rpm.toFixed(1),Math.round(s),nav&&Math.round(x),nav&&heading.toFixed(2),branch,night,clock,brake,lamps,
+      !nav&&library&&Math.floor(music.elapsed),music.playing,music.duration].join('/');
     if(!force && !dirty && key===last)return;
     last=key;dirty=false;
     const meters=route.distanceAt(s),total=route.distanceAt(LENGTH);
@@ -236,25 +278,33 @@ export function tankDisplay() {
     for(const [i,icon] of ['⏻','＋','−','♪'].entries())label(icon,1026,112+i*69,24,'#a2a9b6');
     c.save();c.translate(LEFT,TOP);cluster(d);c.restore();
     c.save();c.translate(RIGHT,TOP);sidebar(clock);
-    if(nav)navigation(d);else radio();
+    if(nav) navigation(d);
+    else if(library) playlist();
+    else radio();
     c.restore();
     material.color.setScalar(night?0.56:1);
     map.needsUpdate=true;
   }
   function toggle(){
     dirty=true;nav=!nav;
-    return nav?'行程导航':'模拟电台';
+    return nav?'行程导航':library?'本地音乐':'模拟电台';
   }
   // Coordinates come from a ray hit on the glass, independent of camera zoom.
   function press(uv){
     const x=uv.x*W-RIGHT,y=(1-uv.y)*H-TOP;
     if(x<0||x>WIDTH||y<0||y>HEIGHT)return;
     if(x<52 && y<120){
-      if(nav===(y<63))toggle();
+      if(y<63 && !nav)library=!library;
+      nav=y>=63;
+    }else if(!nav && y<78 && x>295 && x<710){
+      if(x>424 && x<563)toggle();
+      else library=x<=424;
+    }else if(!nav && library){
+      if(y>204 && y<268 && x>439 && x<722)music.command(x<532?'previous':x<628?'play':'next');
+      else if(y>275 && y<324 && x>=305 && x<875)music.select(Math.floor((x-305)/190));
     }else if(!nav){
       let direction=0;
-      if(y<78 && x>424 && x<563)toggle();
-      else if((y<78 && x>295 && x<424)||(x>220 && x<275 && y<78)){
+      if(x>220 && x<275 && y<78){
         const index=presets.includes(tuned)?presets.indexOf(tuned):presets.indexOf(null);
         if(index!==-1)presets[index]=presets[index]?null:tuned;
       }

@@ -8,6 +8,8 @@
     "build": "node build.mjs",
     "build:local": "node build.mjs --local-tank",
     "test:local": "node build.mjs --local-tank && node model/check-local.mjs",
+    "test:music": "node build.mjs && node model/check-music.mjs",
+    "test:music:local": "node build.mjs --local-tank && node model/check-music.mjs --local-tank",
     "test": "node build.mjs && node check.mjs"
   },
   "keywords": [],

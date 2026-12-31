@@ -15,6 +15,7 @@ import { loadLocalTank, createLocalTank } from './local-tank.js';
 import { createDrive } from './drive.js';
 import { createGamepad } from './gamepad.js';
 import { createUI } from './ui.js';
+import { createMusic } from './music.js';
 
 const SIM_DT = 1 / 60;
 const FINISH_S = LENGTH - 2;
@@ -41,6 +42,7 @@ const KEYS = {
   Space: 'hand',
 };
 const ACTION_KEYS = {
+  BracketLeft: 'previous', BracketRight: 'next', KeyK: 'play',
   KeyN: 'atlas', KeyG: 'drone', KeyO: 'photo', KeyT: 'cruise',
   Minus: 'slower', Equal: 'faster', NumpadSubtract: 'slower', NumpadAdd: 'faster',
   KeyB: 'lights', KeyV: 'wipers',
@@ -68,6 +70,7 @@ let audioUnlocked = false, audioOn = false, failed = false;
 
 const journal = createJournal(route, settings);
 const ui = createUI(action, input, settings, options, configure, journal, jump);
+const music = createMusic(assets, ui.toast, testMode);
 let photo;
 const frozen = () => state.paused || state.choosing || state.atlas || state.photo;
 function save() {
@@ -94,7 +97,7 @@ function attachVehicle() {
   if (vehicle) chassis.remove(vehicle.root);
   if (!models.has(settings.car)) {
     const tank = settings.car === 'tank300';
-    models.set(settings.car, __LOCAL_TANK__ && tank ? createLocalTank(scene, tankParts) : createVehicle(tank, scene, tankParts));
+    models.set(settings.car, __LOCAL_TANK__ && tank ? createLocalTank(scene, tankParts, music) : createVehicle(tank, scene, tankParts));
   }
   vehicle = models.get(settings.car);
   chassis.add(vehicle.root);
@@ -143,6 +146,8 @@ function clearInput() {
 function syncSound(gesture = false) {
   if (!drive) return;
   const wanted = audioUnlocked && !state.muted && !frozen() && !state.finished;
+  music.allow(wanted);
+  if (frozen() || state.finished) music.close();
   // 手势内即使状态没变也再调一次：有些浏览器要在 pointerup / keydown 里才放行 resume。
   if (wanted !== audioOn || (gesture && wanted)) {
     audioOn = wanted;
@@ -161,6 +166,12 @@ window.addEventListener('pointerup', unlockAudio, true);
 window.addEventListener('keydown', (e) => {
   if (e.metaKey || e.ctrlKey || e.altKey) return;
   if (!e.repeat) unlockAudio();
+  if (e.code === 'Escape' && music.open) {
+    e.preventDefault();
+    music.close();
+    return;
+  }
+  if (e.target.id === 'music-volume' && e.code.startsWith('Arrow')) return;
   if (state.photo || state.atlas) {
     if (e.code === 'Escape' || (state.photo ? e.code === 'KeyO' : e.code === 'KeyN')) {
       e.preventDefault();
@@ -325,6 +336,12 @@ function action(name) {
   if (name === 'fullscreen') { toggleFullscreen(); return; }
   if (!state.ready) return;
   switch (name) {
+    case 'music':
+    case 'previous':
+    case 'next':
+    case 'play':
+      if (!frozen() && !state.finished) music.command(name);
+      break;
     case 'atlas':
       clearInput();
       state.atlas = !state.atlas;
@@ -424,6 +441,7 @@ function action(name) {
       jump(0);
       break;
     case 'hud':
+      music.close();
       state.hidden = !state.hidden;
       break;
     default:
@@ -691,6 +709,7 @@ function simulate(dt, controls) {
     }
     drive.step(dt, state.finished ? STOP_INPUT : controls);
     if (!state.finished) {
+      if (!music.started && (controls.gas || controls.throttle > 0.1)) music.drive();
       if (Math.abs(drive.speed) > 0.2) state.started = true;
       if (state.started) state.seconds += dt;
       if (drive.s >= FINISH_S) {

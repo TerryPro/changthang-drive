@@ -127,13 +127,13 @@ const mirrorLayout = side => ({
   w:0.156, h:0.167, radius:0.024,
 });
 
-export function createLocalTank(scene,{parts,maps}) {
+export function createLocalTank(scene,{parts,maps},music) {
   const root=new T.Group();
   root.name='tank300';
   root.userData.localTank=true;
   const eye=new T.Vector3(-0.366,1.469,0.151);
   const M=materials(maps,scene.environment);
-  const display=tankDisplay();
+  const display=tankDisplay(music);
   M.display=display.material;
   remapDisplay(parts.get('display'));
   remapPlates(parts.get('plate'));
@@ -208,6 +208,9 @@ export function createLocalTank(scene,{parts,maps}) {
   const screen=cabin.getObjectByName('interior:digitalDashboard');
   const ray=new T.Raycaster();
   function touchScreen(camera,point){
+    // Input can arrive after a physics tick but before the next draw.
+    screen.updateWorldMatrix(true,false);
+    wheel.updateWorldMatrix(true,true);
     ray.setFromCamera(point,camera);
     const hit=ray.intersectObject(screen,false)[0];
     if(hit && !ray.intersectObject(wheel,true).some(item=>item.distance<hit.distance))display.press(hit.uv);
