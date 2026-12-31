@@ -8,21 +8,21 @@ export const sideMirror = side => ({
 
 export function createMirrors(root, rearview, geometry) {
   function mirror(parent, name, side, width, height, radius, x, y, z, yaw) {
-    const target = new THREE.WebGLRenderTarget(side ? 256 : 448, side ? 248 : 136, {
+    const target = new THREE.WebGLRenderTarget(side ? 320 : 448, side ? 308 : 136, {
       colorSpace: THREE.SRGBColorSpace, generateMipmaps: false,
     });
     target.texture.name = name;
     const material = new THREE.MeshBasicMaterial({
-      map: target.texture, color: 0xe4ebef, fog: false, toneMapped: false,
+      map: target.texture, color: 0xe4ebef, fog: false, toneMapped: false, vertexColors:!!side,
     });
     material.name = 'liveMirror';
-    const mesh = new THREE.Mesh(geometry(width, height, radius), material);
+    const mesh = new THREE.Mesh(geometry(width, height, radius, !!side), material);
     mesh.name = name;
     mesh.position.set(x,y,z);
     mesh.rotation.y = yaw;
     mesh.visible = false;
     parent.add(mesh);
-    const camera = new THREE.PerspectiveCamera(side ? 43 : 19, width/height, 0.075, 1500);
+    const camera = new THREE.PerspectiveCamera(side ? 47 : 19, width/height, 0.075, 1500);
     const offset = side ? new THREE.Vector3(x,y,z+0.048) : new THREE.Vector3(0,1.8,2.5);
     const tilt = new THREE.Quaternion().setFromEuler(new THREE.Euler(
       side ? -0.153 : -0.05, Math.PI + side*0.19, 0, 'YXZ'));

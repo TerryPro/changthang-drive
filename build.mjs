@@ -14,6 +14,7 @@ const WEB = process.argv.includes('--web');
 const allowed = JSON.parse(await readFile(at('free-assets.json'), 'utf8'));
 
 const MIME = {
+  '.glb': 'model/gltf-binary',
   '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp',
   '.gif': 'image/gif', '.avif': 'image/avif', '.svg': 'image/svg+xml',
 };

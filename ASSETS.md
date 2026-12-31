@@ -1,6 +1,6 @@
 # 基础版素材清单
 
-核对日期：2026-12-26。`assets/` 只收录以下九份可随源码和游戏分发的贴图。
+`assets/` 收录以下九份贴图和一份自制三维模型。
 
 | 文件 | 作者和来源 | 许可 | 商用 / 再分发 |
 | --- | --- | --- | --- |
@@ -11,6 +11,9 @@
 | sand_diff.jpg | Poly Haven，[Gravelly Sand](https://polyhaven.com/a/gravelly_sand) | CC0 | 可以 / 可以 |
 | rock_diff.jpg、rock_nor.jpg | Poly Haven，[Cliff Side](https://polyhaven.com/a/cliff_side) | CC0 | 可以 / 可以 |
 | scree_diff.jpg | Poly Haven，[Brown Mud Rocks 01](https://polyhaven.com/a/brown_mud_rocks_01) | CC0 | 可以 / 可以 |
+| tank-parts.glb | [本项目的车身和内饰部件源码](model/tank-parts.mjs) | ISC | 可以 / 可以 |
+
+在项目根目录执行 `node model/tank-parts.mjs` 可重建 GLB 并打印校验值。网格与 `vehicle.js` 共用以米为单位的车辆局部坐标，车头朝向 −Z。Grip 和 Airbag 使用方向盘局部坐标。GLB 保留顶点色、局部阴影和 UV，游戏载入时按材质合批，并为皮革添加微小凹凸。参考照片未打包。
 
 [Poly Haven 的许可](https://polyhaven.com/license)针对素材文件，不包括网站截图、预览渲染、标志等。贴图经过压缩或合成；本项目对上述处理的自有部分允许随基础版按 ISC 使用。`preview.jpg` 为游戏截图。基础版车辆、地形、经幡和音效由源码生成。
 

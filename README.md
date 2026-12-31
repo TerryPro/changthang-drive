@@ -1,12 +1,20 @@
-# 羌塘无人区 · Changthang Drive 2.2.2
+# 羌塘无人区 · Changthang Drive 2.3.0
 
-本地体验 2.2.2 请打开构建后的 `羌塘无人区.html`。[原版在线试玩](https://tibet.hashneuron.space/) 和 [原版发布页](https://github.com/www222fff/changthang-drive/releases/latest) 的版本可能不同。
+本地体验 2.3.0 请打开构建后的 `羌塘无人区.html`。[原版在线试玩](https://tibet.hashneuron.space/) 和 [原版发布页](https://github.com/www222fff/changthang-drive/releases/latest) 的版本可能不同。
 
 免费基础版 · [ISC 代码许可](LICENSE) · [素材与授权](ASSETS.md) · [商业使用说明](COMMERCIAL.md)
 
 ![从经幡旁出发，沿湖驶向北岸垭口](preview.jpg)
 
-## 2.2.2 驾驶舱与独立后视镜
+## 2.3.0 坦克 300 车身与座舱
+
+按 **L** 选择「坦克 300」。沿车身看过去，轮眉外沿和门板腰线会随观察角度呈现不同的高光。下雨时清漆反射更清晰。车内新增了握圈拇指区、软包仪表台、带压纹的酒红门板和弧形风口叶片。左右外镜模拟凸面镜边缘的轻微压缩。
+
+项目使用[自制 GLB 部件](assets/tank-parts.glb)和运行时生成的车身。GLB 由 [model/tank-parts.mjs](model/tank-parts.mjs) 生成，可在 Blender 中单独检查各部件。造型参考实车照片，未使用厂商 CAD 或第三方整车模型。
+
+在已安装项目依赖和 Chrome 的环境中，从仓库根目录运行 `node model/export-tank.mjs`，可将整车导出为 `.tools/tank-300.glb`。导出文件用于外形检查，包含约 25.2 万个三角形、21 种材质，保留四轮和方向盘转轴。仪表显示停车画面，实时反射、雨滴、碰撞及驾驶逻辑由游戏负责。脚本会重新加载导出的文件，校验尺寸、2.75 米轴距、顶点数据和三角形数量。
+
+### 驾驶舱与独立后视镜
 
 按 **C** 进入驾驶舱。按住 **Q** 看左后视镜，按住 **E** 看右后视镜，松开后视线自动回到前方。也可拖动画面或用手柄右摇杆环视。拍照模式下 **Q / E** 仍用于升降。
 

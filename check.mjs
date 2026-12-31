@@ -812,6 +812,19 @@ try {
       assert((await state()).s === before.s, '切换车辆丢失进度');
       assert(await page.evaluate(() => !!game.car.getObjectByName('tank300') &&
         game.car.children.filter(c => c.isSpotLight && c.intensity > 0).length === 2), '车身或车灯异常');
+      assert(await page.evaluate(() => {
+        const part = name => game.car.getObjectByName(name);
+        const hide = part('interior:hide');
+        const grip = part('steeringWheel').getObjectByName('steer:hide');
+        const colors = hide.geometry.attributes.color;
+        let wine = false;
+        for (let i=0; i<colors.count; i++) {
+          if (colors.getX(i)>0.12 && colors.getX(i)>3*colors.getY(i)) wine=true;
+        }
+        return wine && grip.material === hide.material && !!grip.material.bumpMap &&
+          part('body:optic').material.transparent &&
+          part('mirrorLeft').geometry.attributes.position.count > 100;
+      }), 'GLB 皮革顶点色、方向盘、灯罩或外镜曲面异常');
       await shot('.tools/tank-lake-night.jpg');
       await action('camera');
       await shot('.tools/tank-lake-cockpit.jpg');

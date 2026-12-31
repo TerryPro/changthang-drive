@@ -1,6 +1,7 @@
 // 主程序：渲染、天空与光照、相机、输入、计时，以及各模块的装配。
 // 坐标约定：s = -z，朝 -Z 前进，+X 为右；heading 从 -Z 向右为正（弧度），Object3D 偏航 = -heading。
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import assets from 'game-assets';
 import { environment, options, settings, skyUniforms } from './conditions.js';
 import { initAtmosphere, skyGLSL } from './atmosphere.js';
@@ -60,7 +61,7 @@ const state = {
   started: false, seconds: 0, choosing: false,
 };
 
-let renderer, scene, camera, sky, sun, vehicle, drive, land, props;
+let renderer, scene, camera, sky, sun, vehicle, drive, land, props, tankParts;
 let fill, updateEnvironment;
 let audioUnlocked = false, audioOn = false, failed = false;
 
@@ -89,7 +90,7 @@ function applyQuality() {
 
 function attachVehicle() {
   if (vehicle) chassis.remove(vehicle.root);
-  if (!models.has(settings.car)) models.set(settings.car, createVehicle(settings.car === 'tank300', scene));
+  if (!models.has(settings.car)) models.set(settings.car, createVehicle(settings.car === 'tank300', scene, tankParts));
   vehicle = models.get(settings.car);
   chassis.add(vehicle.root);
   Object.assign(chassis.userData, vehicle.chassis);
@@ -747,7 +748,11 @@ async function boot() {
   scene.fog = isPass ? new THREE.FogExp2(0xc2d4e5, 0.00125) : new THREE.FogExp2(0xb5b5b2, 0.0011);
   camera = new THREE.PerspectiveCamera(46, 1, CHASE_NEAR, FAR);
 
-  const panorama = await new THREE.TextureLoader().loadAsync(assets['sky.webp']);
+  const [panorama, parts] = await Promise.all([
+    new THREE.TextureLoader().loadAsync(assets['sky.webp']),
+    new GLTFLoader().loadAsync(assets['tank-parts.glb']),
+  ]);
+  tankParts = parts.scene;
   panorama.colorSpace = THREE.SRGBColorSpace;
   panorama.wrapS = THREE.RepeatWrapping;
   initAtmosphere(panorama.image);
