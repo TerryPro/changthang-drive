@@ -815,6 +815,25 @@ try {
       await shot('.tools/tank-lake-night.jpg');
       await action('camera');
       await shot('.tools/tank-lake-cockpit.jpg');
+      // 侧镜使用独立纹理，快捷环视不改变转向，并在松键后回到驾驶位。
+      const viewBefore = await state();
+      for (const [key,side] of [['KeyQ','Left'], ['KeyE','Right']]) {
+        await holding([key], async () => {
+          await step(28);
+          const aligned = await page.evaluate(name => {
+            game.render();
+            const { car, camera, drive } = game;
+            const mirror = car.getObjectByName('mirror'+name);
+            const textures = ['Left','Right','Interior'].map(s => car.getObjectByName('mirror'+s).material.map);
+            const point = mirror.getWorldPosition(camera.position.clone()).project(camera);
+            return mirror.visible && new Set(textures).size === 3 && Math.abs(point.x) < 0.3 &&
+              Math.abs(point.y) < 0.3 && camera.fov < 45 && Math.abs(drive.steer)<0.01;
+          },side);
+          assert(aligned, key+' 没有对准独立后视镜');
+        });
+        await step(42);
+        assert(dot(viewBefore.camForward,(await state()).camForward)>0.999,'松开 '+key+' 后未回正');
+      }
       const instruments = () => page.evaluate(() => {
         const { car } = game;
         const panel = car.getObjectByName('interior:digitalDashboard').material;

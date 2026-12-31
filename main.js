@@ -119,7 +119,7 @@ function configure(key, value) {
 // ---------------------------------------------------------------- 输入
 const held = new Set();
 const drag = { id: null, x: 0, y: 0 };
-const view = { yaw: 0, pitch: 0, zoom: 1, idle: 10, heading: 0, pivotY: 0, lag: 0 };
+const view = { glance: 0, yaw: 0, pitch: 0, zoom: 1, idle: 10, heading: 0, pivotY: 0, lag: 0 };
 const gamepad = createGamepad();
 let pad = { connected: false, type: 'generic' };
 
@@ -175,6 +175,10 @@ window.addEventListener('keydown', (e) => {
     }
     return;
   }
+  if (state.cockpit && (e.code === 'KeyQ' || e.code === 'KeyE')) {
+    if (!e.repeat && !frozen()) held.add(e.code);
+    return;
+  }
   const field = KEYS[e.code];
   if (field) {
     // 弹窗打开时保留空格对按钮的激活
@@ -189,11 +193,11 @@ window.addEventListener('keydown', (e) => {
 
 window.addEventListener('keyup', (e) => {
   photo?.held.delete(e.code);
+  held.delete(e.code);
   if (e.key === 'Meta') { clearInput(); return; } // macOS 按住 Command 时会丢 keyup
   const field = KEYS[e.code];
   if (!field) return;
   if (e.code === 'Space' && !state.paused && !state.finished && !state.choosing) e.preventDefault();
-  held.delete(e.code);
   refreshKey(field);
 });
 
@@ -357,6 +361,9 @@ function action(name) {
     case 'camera':
       state.atlas = false;
       syncSound(true);
+      held.delete('KeyQ');
+      held.delete('KeyE');
+      view.glance = 0;
       state.cockpit = name === 'camera' && !state.drone && !state.cockpit;
       state.drone = name === 'drone' ? (state.drone + 1) % 4 : 0;
       state.orbit = 0;
@@ -372,6 +379,8 @@ function action(name) {
       break;
     case 'pause':
       if (state.finished) return;
+      held.delete('KeyQ');
+      held.delete('KeyE');
       state.paused = !state.paused;
       save();
       syncSound(true);
@@ -425,7 +434,7 @@ function restart(s, branch = false) {
 
 /** 瞬移后让模型、相机、地形与阴影立即到位，不带阻尼残留。 */
 function settle() {
-  view.yaw = view.pitch = view.lag = 0;
+  view.glance = view.yaw = view.pitch = view.lag = 0;
   view.idle = 10;
   view.heading = carHeading();
   updateEnvironment(0, drive, vehicle);
@@ -507,7 +516,21 @@ function updateCamera(dt, exterior = false) {
   } else if (state.cockpit && !exterior) {
     car.updateWorldMatrix(true, false);
     camera.position.copy(vehicle.eye).applyMatrix4(car.matrixWorld);
-    lookEuler.set(COCKPIT_PITCH + view.pitch, view.yaw, 0);
+    const glance = frozen() ? 0 : Number(held.has('KeyQ')) - Number(held.has('KeyE'));
+    if (glance) {
+      view.yaw = view.pitch = 0;
+      view.idle = 0;
+    }
+    view.glance = approach(view.glance, glance, 13, dt);
+    if (Math.abs(view.glance) < 0.001) view.glance = 0;
+    const weight = Math.abs(view.glance), left = view.glance > 0;
+    const fov = COCKPIT_FOV - weight*(left ? 33 : 42);
+    if (camera.fov !== fov) {
+      camera.fov = fov;
+      camera.updateProjectionMatrix();
+    }
+    lookEuler.set(THREE.MathUtils.lerp(COCKPIT_PITCH + view.pitch, left ? -0.134 : -0.084, weight),
+      THREE.MathUtils.lerp(view.yaw, left ? 0.735 : -1.09, weight), 0);
     camera.quaternion.copy(car.quaternion).multiply(lookQuat.setFromEuler(lookEuler));
   } else {
     const yaw = view.yaw - view.heading;
@@ -691,7 +714,7 @@ function render() {
   renderer.render(scene, camera);
   // 后视镜只在车内刷新（限频在 vehicle 内），放在主画面之后以复用本帧阴影。
   if (!state.cockpit) return;
-  const firstMirrorFrame = vehicle.renderMirrors(renderer, scene, performance.now(), frozen());
+  const firstMirrorFrame = vehicle.renderMirrors(renderer, scene, camera, performance.now(), frozen());
   sky.position.copy(camera.position); // 天空球跟随过后置相机，移回主相机
   sky.updateMatrixWorld();
   if (firstMirrorFrame) renderer.render(scene, camera); // 刚进车内：本帧就显示镜像

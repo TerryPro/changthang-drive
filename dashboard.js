@@ -11,7 +11,7 @@ export function gearFor(speed, kmh) {
 export function digitalDashboard() {
   const canvas = document.createElement('canvas');
   canvas.width = 1536;
-  canvas.height = 300;
+  canvas.height = 432;
   const ctx = canvas.getContext('2d');
   const map = new THREE.CanvasTexture(canvas);
   map.colorSpace = THREE.SRGBColorSpace;
@@ -109,6 +109,18 @@ export function digitalDashboard() {
     text((route.distanceAt(s)/1000).toFixed(2)+' km',375,222,32);
     ctx.fillStyle = '#030508'; ctx.fillRect(752,0,50,300);
     navigation(s,x,drive?.branch);
+    // 中控下栏独立显示当前位置和全程进度。
+    ctx.fillStyle = '#091420';
+    ctx.fillRect(804,295,732,137);
+    text('行程',836,345,28,ice,'left');
+    text((route.distanceAt(s)/1000).toFixed(2)+' km',914,345,32,white,'left');
+    text(route.goal,1496,345,30,white,'right');
+    ctx.fillStyle = '#294357';
+    ctx.fillRect(835,390,663,7);
+    const filled = 663*route.distanceAt(s)/route.distanceAt(LENGTH);
+    ctx.fillStyle = ice;
+    ctx.fillRect(835,390,filled,7);
+    ctx.beginPath(); ctx.arc(835+filled,393,8,0,2*Math.PI); ctx.fill();
     material.color.setScalar(night ? 0.53 : 1);
     map.needsUpdate = true;
   }

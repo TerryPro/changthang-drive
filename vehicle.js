@@ -7,6 +7,7 @@
 //   steer > 0（右）  → 方向盘 rotation.z < 0（驾驶员看去顺时针）
 //   speed > 0（前进）→ 车轮 rotation.x < 0（轮顶向 -Z 走）
 import * as THREE from 'three';
+import { createMirrors, sideMirror } from './mirrors.js';
 import { digitalDashboard } from './dashboard.js';
 import { createWindscreen } from './windscreen.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
@@ -21,9 +22,6 @@ const BELT_Y = 1.28;             // 腰线
 const TUMBLE = 0.085;            // 上车身内收斜率
 const MAX_STEER = 0.48;          // 前轮最大转角 rad
 const EYE = [-0.40, 1.66, 0.24]; // 驾驶员眼点
-const MIRROR_W = 512, MIRROR_H = 240, MIRROR_FOV = 34;
-const MIRROR_INTERVAL = 1000 / 15; // ms
-
 // ───────────────────────── 通用小工具 ─────────────────────────
 function rng(seed) {
   return () => {
@@ -180,17 +178,12 @@ function paintUV(geo) {
   return geo;
 }
 
-/**
- * 圆角镜面（朝本地 +Z）。UV 从后置相机 RT 取一块：cu 是镜中从左到右的中心位置，cv/dv 是纵向中心与高度；
- * 横向宽度由镜面长宽比推出，保证不拉伸；u 取反得到镜像（相机画面右侧 = 车左侧，应出现在镜子左侧）。
- */
-function mirrorGeometry(w, h, r, cu, cv, dv) {
+function mirrorGeometry(w, h, r) {
   const x = w / 2, y = h / 2;
   const g = new THREE.ShapeGeometry(roundedPath([[-x, -y], [x, -y], [x, y], [-x, y]], r), 5);
-  const du = (dv * MIRROR_H * (w / h)) / MIRROR_W;
   const p = g.attributes.position, uv = g.attributes.uv;
   for (let i = 0; i < p.count; i++) {
-    uv.setXY(i, 1 - (cu + (p.getX(i) / w) * du), cv + (p.getY(i) / h) * dv);
+    uv.setXY(i, 0.5 - p.getX(i)/w, 0.5 + p.getY(i)/h);
   }
   return g;
 }
@@ -617,11 +610,20 @@ export function createVehicle(tank = false, scene = null) {
     const b = new Batch();
     const leather = tank ? 0x26282c : 0x392e25;
     const alloy = tank ? 0xc8ced4 : 0x938877;
-    const accent = tank ? 0xd36e30 : 0x967752;
+    const accent = tank ? 0x999aa0 : 0x967752;
     const part = (w,h,d,x,y,z,color,mat=M.semi,r=0.006) =>
       b.add(mat,place(rbox(w,h,d,r,1),x,y,z),color);
-    b.add(M.semi,new THREE.TorusGeometry(0.18,0.021,16,72),leather);
-    for (let i=0;i<64;i++) b.add(M.fabric,
+    const rim = new THREE.TorusGeometry(0.18,0.021,16,72);
+    if (tank) {
+      const v = rim.attributes.position;
+      for(let i=0;i<v.count;i++) {
+        const y=v.getY(i);
+        v.setY(i,y+0.018*THREE.MathUtils.smoothstep(-y,0.121,0.193));
+      }
+      rim.computeVertexNormals();
+    }
+    b.add(M.semi,rim,leather);
+    for (let i=0;i<64;i++) if (!tank || i<39 || i>56) b.add(M.fabric,
       new THREE.TorusGeometry(0.164,0.0013,4,3,0.061).rotateZ(i*PI/32).translate(0,0,0.014),accent);
     for (const s of [-1,1]) {
       b.add(M.semi,place(new THREE.SphereGeometry(1,16,10).scale(0.025,0.052,0.022),s*0.164,0.052,0),leather);
@@ -629,29 +631,37 @@ export function createVehicle(tank = false, scene = null) {
       b.add(M.metal,panel(roundedPath(spoke.map(([x,y])=>[s*x,y]),0.011),0.027,0.004).translate(0,0,-0.019),alloy);
       part(0.1,0.05,0.022,s*0.113,0.005,0.004,0x16191c,M.semi,0.01);
       if (tank) {
-        for (const y of [-0.006,0.015]) for (const x of [0.094,0.143]) {
-          part(0.019,0.017,0.005,s*x,y,0.016,0x343740);
-          part(0.008,0.0018,0.002,s*x,y,0.019,0xeeeeee,M.legends);
+        // 两侧拇指区：银色包边、圆形滚轮和四向背光按键。
+        const x = s*0.127;
+        part(0.076,0.064,0.015,x,0.004,0.012,alloy,M.metal,0.007);
+        part(0.07,0.058,0.012,x,0.004,0.017,0x1b1d20,M.semi,0.006);
+        b.add(M.metal,place(new THREE.TorusGeometry(0.012,0.002,6,20),x,0.004,0.024),alloy);
+        b.add(M.semi,place(cyl(0.01,0.01,0.006,20),x,0.004,0.024,PI/2),0x404449);
+        for(const d of [-1,1]) {
+          part(0.008,0.002,0.002,x,0.004+d*0.021,0.024,0xf6f8ff,M.legends);
+          part(0.002,0.006,0.002,x+0.025*d,0.004,0.024,0xe4eeff,M.legends);
         }
-        part(0.017,0.033,0.01,s*0.119,0.004,0.017,alloy,M.metal);
-        for(let k=-2;k<=2;k++) part(0.017,0.002,0.002,s*0.119,0.004+k*0.005,0.022,0x4c5157);
         part(0.041,0.098,0.013,s*0.133,0.052,-0.056,alloy,M.metal);
         part(0.017,0.002,0.002,s*0.133,0.087,-0.049,C.black);
         if(s>0) part(0.002,0.017,0.002,s*0.133,0.087,-0.049,C.black);
       } else {
         for (let j=0;j<3;j++) b.add(M.metal,place(cyl(0.009,0.009,0.005,16),s*(0.093+j*0.025),0.004,0.015,PI/2),C.gunmetal);
       }
-      b.add(M.metal,place(rbox(0.023,0.136,0.024,0.008),s*0.026,-0.109,-0.005,0,0,-s*0.19),alloy);
+      if (!tank) b.add(M.metal,place(rbox(0.023,0.136,0.024,0.008),s*0.026,-0.109,-0.005,0,0,-s*0.19),alloy);
     }
-    part(0.043,0.094,0.017,0,-0.118,-0.003,C.black);
-    part(0.158,0.145,0.052,0,0,0.015,leather,M.semi,0.026);
-    b.add(M.semi,place(cyl(0.073,0.08,0.025,48),0,0,0.034,PI/2),leather);
-    b.add(M.metal,new THREE.TorusGeometry(0.068,0.0018,6,48).translate(0,0,0.047),C.gunmetal);
+    if (!tank) part(0.043,0.094,0.017,0,-0.118,-0.003,C.black);
     if (tank) {
-      part(0.056,0.049,0.006,0,0.004,0.048,0x101215);
-      part(0.047,0.009,0.004,0,0.02,0.052,alloy,M.metal);
-      part(0.012,0.031,0.004,0,0,0.052,alloy,M.metal);
-      for (const s of [-1,1]) part(0.006,0.02,0.004,s*0.02,-0.001,0.052,alloy,M.metal);
+      const hub = roundedPath([[-0.098,0.063],[0.098,0.063],[0.075,-0.081],[-0.075,-0.081]],0.047);
+      b.add(M.semi,panel(hub,0.065,0.018).translate(0,0,-0.019),0x353537);
+    } else part(0.158,0.145,0.052,0,0,0.015,leather,M.semi,0.026);
+    if (!tank) b.add(M.semi,place(cyl(0.073,0.08,0.025,48),0,0,0.034,PI/2),leather);
+    if (!tank) b.add(M.metal,new THREE.TorusGeometry(0.068,0.0018,6,48).translate(0,0,0.047),C.gunmetal);
+    if (tank) {
+      part(0.048,0.057,0.006,0,0.004,0.048,alloy,M.metal);
+      part(0.043,0.052,0.006,0,0.004,0.05,0x101215);
+      part(0.04,0.009,0.004,0,0.023,0.055,alloy,M.metal);
+      part(0.009,0.031,0.004,0,0.004,0.055,alloy,M.metal);
+      for (const s of [-1,1]) part(0.004,0.023,0.004,s*0.015,0,0.055,alloy,M.metal);
     } else {
       b.add(M.metal,place(cyl(0.031,0.032,0.006,24),0,0,0.049,PI/2),C.steel);
       b.add(M.semi,place(cyl(0.025,0.025,0.006,24),0,0,0.053,PI/2),C.rust);
@@ -675,7 +685,7 @@ export function createVehicle(tank = false, scene = null) {
   }
 
   // ── 挂饰（绳结 + 珠串 + 红流苏）──
-  const charm = new THREE.Group(); charm.name = 'charm'; charm.position.set(0.0, 1.825, -0.475);
+  const charm = new THREE.Group(); charm.name = 'charm'; charm.position.set(0.0, 1.785, -0.475);
   if (!tank) {
     root.add(charm);
     const b = new Batch();
@@ -704,18 +714,9 @@ export function createVehicle(tank = false, scene = null) {
     b.build(antenna, 'antenna', { receive: false });
   }
 
-  // ── 镜面：一台后置相机 → 一张 RT，三面镜子各取一块并水平翻转 ──
-  // 仅座舱模式使用。主程序在画完主画面后调用 renderMirrors()（复用本帧阴影贴图）。
-  const mirrorTarget = new THREE.WebGLRenderTarget(MIRROR_W, MIRROR_H, {
-    colorSpace: THREE.SRGBColorSpace, samples: 4, generateMipmaps: false,
-  });
-  const mirrorCam = new THREE.PerspectiveCamera(MIRROR_FOV, MIRROR_W / MIRROR_H, 0.3, 1500); // far > 天空球半径 1000
-  const mirrorTilt = new THREE.Quaternion().setFromEuler(new THREE.Euler(-0.052, PI, 0, 'YXZ')); // 朝 +Z（车后），略俯
-  const mirrorMat = new THREE.MeshBasicMaterial({ map: mirrorTarget.texture, color: 0xe4ebef, fog: false, toneMapped: false });
-  mirrorMat.name = 'liveMirror';
-
+  // 中央后视镜
   const rearview = new THREE.Group(); rearview.name = 'rearviewMirror';
-  rearview.position.set(0, 1.855, -0.49); rearview.rotation.set(0.12, -0.36, 0, 'YXZ'); root.add(rearview);
+  rearview.position.set(0, tank ? 1.795 : 1.815, -0.49); rearview.rotation.set(0.12, -0.36, 0, 'YXZ'); root.add(rearview);
   {
     const b = new Batch();
     b.add(M.semi, rbox(0.25, 0.092, 0.03, 0.026), C.black);
@@ -723,73 +724,7 @@ export function createVehicle(tank = false, scene = null) {
     b.build(rearview, 'rearview', { cast: false });
   }
 
-  // 参数：名称、父节点、镜面宽高、圆角、取景中心(u 按镜中从左到右, v)、取景高度
-  const liveMirrors = [
-    ['mirrorInterior', rearview, 0.224, 0.068, 0.02, 0.5, 0.545, 0.62, 0, 0, 0.0178, 0],
-    ['mirrorLeft', root, 0.114, 0.172, 0.018, 0.265, 0.47, 0.9, -1.103, 1.445, -0.635, 0.16],
-    ['mirrorRight', root, 0.114, 0.172, 0.018, 0.735, 0.47, 0.9, 1.103, 1.445, -0.635, -0.16],
-  ].map(([name, parent, w, h, r, cu, cv, dv, x, y, z, yaw]) => {
-    const mesh = new THREE.Mesh(mirrorGeometry(w, h, r, cu, cv, dv), mirrorMat);
-    mesh.name = name;
-    // 车外镜：沿镜面法线抬出金属底板，避免深度打架
-    const lift = parent === root ? 0.0052 : 0;
-    mesh.position.set(x + Math.sin(yaw) * lift, y, z + Math.cos(yaw) * lift);
-    mesh.rotation.y = yaw;
-    mesh.visible = false; // 首次渲染出画面前保持原金属镜面
-    parent.add(mesh);
-    return mesh;
-  });
-
-  let mirrorValid = false, mirrorDue = 0;
-  const setLive = (on) => { for (const m of liveMirrors) m.visible = on; };
-  /** 瞬移 / 重开后调用：下一次 renderMirrors 立即刷新 */
-  function invalidateMirrors() { mirrorValid = false; setLive(false); }
-
-  /** 启动时调用一次：离屏目标用的是另一套着色器变体，预编译可免首次进车内卡顿 */
-  function prewarmMirrors(renderer, scene) {
-    const target = renderer.getRenderTarget(), face = renderer.getActiveCubeFace(), mip = renderer.getActiveMipmapLevel();
-    try {
-      renderer.setRenderTarget(mirrorTarget);
-      renderer.compile(scene, mirrorCam);
-    } finally {
-      renderer.setRenderTarget(target, face, mip);
-    }
-  }
-
-  /**
-   * 在主画面渲染之后调用。限频约 15fps；hold=true（暂停）时只做必要的首帧。
-   * 返回 true 表示镜面刚刚启用，主程序需补画一次主画面。
-   * 渲染器状态原样恢复；会把相机相关的跟随物（如天空球）移到后置相机处，由主程序复位。
-   */
-  function renderMirrors(renderer, scene, now = performance.now(), hold = false) {
-    if (!cockpitState) return false;
-    const first = !mirrorValid;
-    if (!first && (hold || now < mirrorDue - 4)) return false;
-    // 按节拍累计，低帧率下平均仍接近 15fps；掉帧后不连续补画
-    mirrorDue = first ? now + MIRROR_INTERVAL : Math.max(mirrorDue + MIRROR_INTERVAL, now + 40);
-
-    root.updateWorldMatrix(true, false);
-    mirrorCam.position.set(0, 1.8, 2.5).applyMatrix4(root.matrixWorld);
-    root.getWorldQuaternion(mirrorCam.quaternion).multiply(mirrorTilt);
-
-    const target = renderer.getRenderTarget(), face = renderer.getActiveCubeFace(), mip = renderer.getActiveMipmapLevel();
-    const shadows = renderer.shadowMap, autoUpdate = shadows.autoUpdate, needsUpdate = shadows.needsUpdate;
-    const { calls, triangles, points, lines } = renderer.info.render;
-    const visible = root.visible;
-    try {
-      root.visible = false; // 车身不挡镜头；镜面自身也不参与，杜绝 RT 反馈环
-      shadows.autoUpdate = false; shadows.needsUpdate = false;
-      renderer.setRenderTarget(mirrorTarget);
-      renderer.render(scene, mirrorCam);
-    } finally {
-      root.visible = visible;
-      shadows.autoUpdate = autoUpdate; shadows.needsUpdate = needsUpdate;
-      renderer.setRenderTarget(target, face, mip);
-      Object.assign(renderer.info.render, { calls, triangles, points, lines }); // frame 计数不回拨
-    }
-    if (first) { mirrorValid = true; setLive(true); }
-    return first;
-  }
+  const { invalidateMirrors, prewarmMirrors, renderMirrors, adjustMirrors } = createMirrors(root, rearview, mirrorGeometry);
 
   // ─────────── 动画状态 ───────────
   let spinAngle = 0, steerVis = 0, lastSpeed = 0, accel = 0, time = 0, inited = false;
@@ -817,6 +752,7 @@ export function createVehicle(tank = false, scene = null) {
     }
     steeringWheel.rotation.z = -steerVis * 2.3;
 
+    if (cockpit) adjustMirrors(dt, speed < -0.3, night);
     windscreen(dt, wiperMode, rain, night, speed);
     M.reverse.emissiveIntensity = speed < -0.3 ? 3 : 0;
     M.tail.emissiveIntensity = brake ? 2.4 : headlights ? 0.74 : 0.18;
@@ -935,7 +871,7 @@ export function createVehicle(tank = false, scene = null) {
         const glass = boundsUV(sidePanel(roundedPath(w, 0.075), s, 0.874, 0.004, 0));
         gl.add(M.glass, tumble(glass));
         if (tank && i===1) ext.add(M.semi,tumble(place(box(0.014,0.436,0.033),s*0.89,1.625,0.933)),C.black);
-        if (!tank && i === 0) ext.add(M.semi, tumble(place(box(0.012, 0.52, 0.018), s * 0.91, 1.59, -0.30)), C.black); // 三角窗分隔条
+        if (!tank && i === 0) ext.add(M.semi, tumble(place(box(0.012, 0.52, 0.018), s * 0.91, 1.59, -0.49)), C.black); // 三角窗分隔条
       });
 
       // 轮拱外扩（黑色工程塑料）+ 螺丝
@@ -1011,11 +947,20 @@ export function createVehicle(tank = false, scene = null) {
           ext.add(M.semi, place(rbox(0.025, 0.075, 0.045, 0.008), s * 0.91, y, z), C.black);
         }
       }
-      // 折叠后视镜与转向灯
-      ext.add(M.semi,pipe([[s*0.89,1.314,-0.665],[s*1.076,1.325,-0.684],[s*1.099,1.406,-0.69]],0.035,8),C.black);
-      ext.add(M.semi,place(rbox(0.186,0.221,0.131,0.047,4),s*1.112,1.445,-0.701,0,-s*0.16),C.black);
-      ext.add(M.metal,place(rbox(0.158,0.014,0.035),s*1.114,1.442,-0.756,0,-s*0.16),C.silver);
-      ext.add(M.metal, place(rbox(0.122, 0.18, 0.008, 0.003), s * 1.103, 1.445, -0.635, 0, s * -0.16, 0), 0xaebfca);
+      // 镜壳、密封唇与玻璃共用局部坐标，右侧镜面更朝向左舵驾驶员。
+      const { x,y,z,yaw,w,h } = sideMirror(s);
+      const housing = (g,depth,col,mat=M.semi) =>
+        ext.add(mat,place(g.translate(0,0,depth),x,y,z,0,yaw),col);
+      ext.add(M.semi,place(rbox(0.078,0.124,0.158,0.035),s*0.914,1.373,-0.557),C.black);
+      ext.add(M.semi,pipe([[s*0.91,1.385,-0.556],[s*1.034,1.366,z-0.073],[s*1.069,1.435,z-0.077]],0.034,8),C.black);
+      housing(rbox(w+0.042,h+0.04,0.135,0.053,4),-0.084,0x181a1d);
+      housing(rbox(w+0.029,h+0.03,0.057,0.027,4),-0.033,0x323338);
+      housing(rbox(w+0.013,h+0.012,0.038,0.018),-0.021,0x0b0c0e);
+      const lip = roundedPath([[-0.112,-0.108],[0.112,-0.108],[0.112,0.108],[-0.112,0.108]],0.034);
+      lip.holes.push(roundedPath([[-w/2,-h/2],[w/2,-h/2],[w/2,h/2],[-w/2,h/2]],0.031,new THREE.Path()));
+      housing(panel(lip,0.013,0.002),-0.011,0x121416);
+      housing(rbox(w*0.96,h*0.96,0.009,0.004),-0.006,0x899da8,M.metal);
+      housing(rbox(0.177,0.011,0.012),-0.151,C.silver,M.metal);
 
       // A/B/C 柱底座排水槽
       ext.add(M.semi, rod([s * 0.86, 1.938, -0.56], [s * 0.86, 1.938, 2.15], 0.017), C.gunmetal);
@@ -1487,37 +1432,52 @@ export function createVehicle(tank = false, scene = null) {
       add(place(new THREE.TorusGeometry(r,t,8,40),x,y,z),col,mat);
     const disc = (x,y,z,r,d,col,mat=M.semi) =>
       add(place(cyl(r,r,d,32),x,y,z,PI/2),col,mat);
-    slab(0,1.063,-0.667,1.663,0.394,0.314,leather,M.fabric,0.07);
-    slab(0,1.232,-0.661,1.66,0.094,0.343,leather,M.fabric,0.04);
-    slab(0,1.166,-0.511,1.644,0.177,0.064,gun,M.metal,0.026);
-    slab(0,1.082,-0.48,1.597,0.018,0.013,silver,M.metal);
-    slab(0,1.071,-0.487,1.595,0.004,0.011,0xeb7318,M.legends);
-    for (let i=-53;i<=53;i++) add(place(box(0.009,0.002,0.003),i*0.015,1.256,-0.49),0xcf875c,M.fabric);
-    // 悬置双屏微向上倾斜，银边、钢琴黑玻璃和显示面分层。
-    slab(-0.206,1.355,-0.554,0.807,0.178,0.052,gun,M.metal,0.019,-0.245);
-    slab(-0.206,1.357,-0.536,0.799,0.17,0.026,black,M.semi,0.013,-0.245);
-    int.add(display.material,place(new THREE.PlaneGeometry(0.779,0.151),-0.206,1.361,-0.521,-0.245));
-
-    // 四个带导流叶片的涡轮风口，中心是独立时钟。
-    for (const x of [-0.679,-0.128,0.128,0.679]) {
-      disc(x,1.17,-0.477,0.078,0.052,black);
-      ring(x,1.17,-0.452,0.07,0.007,silver);
-      ring(x,1.17,-0.448,0.061,0.003,0xd37528,M.legends);
-      for (let i=0; i<10; i++) add(box(0.005,0.044,0.015).rotateY(0.65).translate(0,0.038,0)
-        .rotateZ(i*PI/5).translate(x,1.17,-0.446),0x787e83,M.metal);
-      ring(x,1.17,-0.437,0.023,0.003,silver);
-      disc(x,1.17,-0.44,0.021,0.014,black);
-      slab(x,1.17,-0.43,0.041,0.006,0.009,silver,M.metal);
+    const wine = 0x8b3644, cool = 0x8294ed;
+    slab(0,1.083,-0.668,1.663,0.419,0.31,leather,M.fabric,0.06);
+    // 软包台面、双缝线与分层扶手。
+    slab(0,1.274,-0.601,1.638,0.227,0.22,0x37383d,M.semi,0.045);
+    slab(0,1.144,-0.528,1.614,0.079,0.122,0x232429,M.semi,0.033);
+    slab(0.414,1.184,-0.491,0.412,0.009,0.039,gun,M.metal);
+    slab(0.414,1.188,-0.469,0.402,0.003,0.004,cool,M.legends);
+    for (const y of [1.354,1.36]) for (let i=-54;i<=54;i++)
+      add(place(box(0.008,0.0016,0.002),i*0.014,y,-0.493),0xc0b9ae,M.semi);
+    // 仪表嵌入遮光罩，中控独立悬置，两块屏幕共用一张动态纹理。
+    function screen(x,y,z,w,h,angle,u,v,du,dv) {
+      slab(x,y-0.004,z-0.02,w+0.023,h+0.023,0.036,black,M.semi,0.012,angle);
+      const pane = new THREE.PlaneGeometry(w,h);
+      const uv = pane.attributes.uv;
+      for (let i=0;i<uv.count;i++)
+        uv.setXY(i,(u+uv.getX(i)*du)/1536,1-(v+(1-uv.getY(i))*dv)/432);
+      int.add(display.material,place(pane,x,y,z,angle));
     }
-    disc(0,1.171,-0.462,0.044,0.043,black);
-    ring(0,1.171,-0.44,0.043,0.004,silver);
-    for(let i=0;i<12;i++) add(box(0.002,0.006,0.003).translate(0,0.033,0)
-      .rotateZ(i*PI/6).translate(0,1.171,-0.439),0xffffff,M.legends);
-    for(const [x,y] of [[0.022,0.016],[-0.016,0.01]]) add(rod([0,1.171,-0.436],[x,1.171+y,-0.436],0.0018),silver,M.legends);
-    slab(0.429,1.17,-0.421,0.332,0.05,0.062,leather,M.fabric,0.021);
-    for (const x of [0.255,0.603]) slab(x,1.17,-0.45,0.041,0.071,0.114,silver,M.metal,0.016);
-    slab(0.426,0.966,-0.507,0.406,0.18,0.026,leather,M.fabric);
-    slab(0.426,1.027,-0.49,0.106,0.017,0.018,gun,M.metal);
+    slab(-0.4,1.409,-0.57,0.388,0.026,0.208,leather,M.semi,0.012,-0.068);
+    screen(-0.4,1.33,-0.478,0.322,0.129,-0.21,0,0,752,300);
+    screen(0,1.293,-0.435,0.36,0.214,-0.176,803,0,731,432);
+    // 两侧圆形风口，薄铬圈与辐射状导流片。
+    for (const x of [-0.673,0.673]) {
+      disc(x,1.276,-0.489,0.073,0.043,black);
+      ring(x,1.276,-0.469,0.069,0.006,silver);
+      ring(x,1.276,-0.467,0.06,0.003,gun);
+      ring(x,1.276,-0.455,0.052,0.0015,silver);
+      ring(x,1.276,-0.455,0.027,0.0015,gun);
+      for (let i=0; i<10; i++) add(box(0.005,0.046,0.014).rotateY(0.63).translate(0,0.039,0)
+        .rotateZ(i*PI/5).translate(x,1.276,-0.461),0xabb0b9,M.metal);
+      ring(x,1.276,-0.452,0.019,0.003,silver);
+      disc(x,1.276,-0.454,0.016,0.015,black);
+      slab(x,1.276,-0.446,0.034,0.005,0.008,silver,M.metal);
+    }
+    slab(0.445,1.006,-0.507,0.43,0.171,0.029,leather,M.fabric);
+    slab(0.445,1.044,-0.486,0.091,0.023,0.018,gun,M.metal);
+    slab(0.445,1.044,-0.475,0.078,0.016,0.007,black);
+    // 副驾软包压印
+    const [stamp,ctx] = makeCanvas(512,88);
+    ctx.font = '900 65px Arial';
+    ctx.fillStyle = '#55565b';
+    ctx.fillText('T A N K   3 0 0',4,67,505);
+    ctx.fillStyle = '#202126';
+    ctx.fillText('T A N K   3 0 0',4,63,505);
+    int.add(std('imprint',{map:canvasTexture(stamp),alphaTest:0.4,roughness:0.8}),
+      place(new THREE.PlaneGeometry(0.178,0.031),0.47,1.227,-0.489));
     // 转向柱、拨杆与点火按钮
     add(rod([-0.4,1.113,-0.343],[-0.4,1.057,-0.56],0.058,24),black,M.semi);
     for(const s of [-1,1]) {
@@ -1526,36 +1486,53 @@ export function createVehicle(tank = false, scene = null) {
     }
     ring(-0.241,1.136,-0.469,0.023,0.003,silver);
     disc(-0.241,1.136,-0.474,0.021,0.016,0x971c16);
-    // 空调、金属拨键、换挡杆与地形选择旋钮
-    slab(0,0.97,-0.475,0.393,0.192,0.145,black,M.semi,0.026,-0.31);
-    for (const x of [-0.152,0.152]) {
-      disc(x,1.021,-0.396,0.033,0.046,gun,M.metal);
-      ring(x,1.021,-0.373,0.028,0.004,silver);
-      disc(x,1.021,-0.374,0.024,0.009,black);
-      slab(x,1.039,-0.368,0.004,0.008,0.003,0xffffff,M.legends);
+    // 金属琴键、双区横向风口及短中控台。
+    slab(0,1.081,-0.491,0.414,0.191,0.087,leather,M.semi,0.036);
+    slab(0,1.134,-0.447,0.389,0.045,0.028,black);
+    for (let i=-4;i<=4;i++) {
+      const x=i*0.041;
+      slab(x,1.129,-0.429,0.038,0.012,0.019,silver,M.metal,0.003);
+      if (i) slab(x,1.144,-0.432,0.013,0.003,0.004,0xd3e3fa,M.legends);
+      else {
+        add(place(panel(polyShape([[-0.008,-0.005],[0.008,-0.005],[0,0.006]]),0.002,0),0,1.145,-0.432),0xff392d,M.legends);
+      }
     }
-    for (let i=-3;i<=3;i++) {
-      slab(i*0.032,1.016,-0.405,0.028,0.04,0.039,leather);
-      slab(i*0.032,1.023,-0.384,0.012,0.003,0.004,i ? 0xffffff : 0xff3f1a,M.legends);
-      slab(i*0.04,0.963,-0.393,0.034,0.023,0.043,silver,M.metal);
+    slab(0,1.048,-0.454,0.391,0.075,0.043,silver,M.metal,0.02);
+    slab(0,1.048,-0.442,0.382,0.067,0.029,black,M.semi,0.014);
+    for (let i=-11;i<=11;i++) slab(i*0.016,1.048,-0.424,0.003,0.051,0.012,0x33343b);
+    slab(0,1.048,-0.417,0.369,0.005,0.009,gun,M.metal);
+    for(const x of [-0.108,0.108]) {
+      disc(x,1.048,-0.414,0.013,0.013,black);
+      ring(x,1.048,-0.402,0.011,0.002,silver);
     }
-    slab(0,0.805,-0.045,0.382,0.198,0.834,leather,M.fabric,0.047);
-    slab(0,0.903,-0.144,0.344,0.029,0.532,gun,M.metal);
-    slab(0,0.916,-0.14,0.322,0.015,0.514,black);
-    slab(-0.052,0.93,-0.222,0.115,0.03,0.2,gun,M.metal);
-    slab(-0.052,0.991,-0.214,0.068,0.127,0.071,black,M.semi,0.018,-0.22);
-    slab(-0.052,1.057,-0.208,0.096,0.054,0.089,silver,M.metal,0.018);
-    slab(-0.052,1.076,-0.208,0.085,0.026,0.075,black);
-    for(const z of [-0.275,-0.122]) {
-      add(place(cyl(0.043,0.048,0.039,32),0.084,0.946,z),silver,M.metal);
-      add(place(cyl(0.038,0.038,0.01,32),0.084,0.967,z),leather,M.semi);
-      slab(0.084,0.973,z-0.025,0.004,0.003,0.014,0xff8934,M.legends);
+    slab(0,0.805,-0.045,0.369,0.202,0.824,leather,M.fabric,0.047);
+    slab(0,0.906,-0.172,0.294,0.026,0.415,black);
+    for(const s of [-1,1]) {
+      slab(s*0.156,0.911,-0.174,0.046,0.075,0.436,wine,M.semi,0.022);
+      slab(s*0.155,0.948,-0.172,0.002,0.003,0.385,0xd28e94);
+      for(const z of [-0.206,-0.115]) {
+        slab(s*0.109,0.934,z,0.041,0.032,0.069,silver,M.metal);
+        for(let k=-3;k<=3;k++) slab(s*0.109,0.951,z+k*0.006,0.034,0.002,0.002,gun);
+      }
     }
-    slab(0,0.935,0.23,0.372,0.128,0.349,leather,M.fabric,0.04);
+    for(let i=-2;i<=2;i++) {
+      slab(i*0.032,0.926,-0.194,0.03,0.017,0.039,gun);
+      slab(i*0.032,0.935,-0.194,0.009,0.002,0.004,0xf2f6ff,M.legends);
+    }
+    slab(0,0.923,-0.309,0.231,0.012,0.115,0x27292b);
+    for(let i=-7;i<=7;i++) slab(i*0.014,0.93,-0.309,0.003,0.003,0.103,black);
+    for(const x of [-0.427,-0.315]) {
+      const width = x < -0.4 ? 0.094 : 0.052;
+      slab(x,0.728,-0.666,width,0.11,0.018,gun,M.metal,0.008,-0.43);
+      for(let i=-3;i<=3;i++) slab(x,0.734+i*0.013,-0.654-i*0.006,width-0.009,0.005,0.005,black);
+    }
+    slab(0,0.931,-0.117,0.152,0.024,0.046,silver,M.metal);
+    slab(0,0.936,0.185,0.345,0.119,0.33,wine,M.semi,0.044);
+    for (const s of [-1,1]) slab(s*0.129,0.995,0.187,0.002,0.002,0.25,0xd69396);
   }
 
   function buildInterior() {
-    const trim = tank ? 0x272a2c : 0x35322c, dash = tank ? 0x17191b : 0x2c2a26, seat = tank ? 0x343437 : 0x5a4b36, liner = tank ? 0x353438 : 0x8b867a;
+    const trim = tank ? 0x272a2c : 0x35322c, dash = tank ? 0x17191b : 0x2c2a26, seat = tank ? 0x893542 : 0x5a4b36, liner = tank ? 0xc8c2b9 : 0x8b867a;
     const add = (g, col, mat = M.matte) => int.add(mat, g, col);
     // 防火墙 & 仪表台
     add(place(box(1.72, 0.62, 0.05), 0, 0.92, -0.805), trim);
@@ -1604,10 +1581,10 @@ export function createVehicle(tank = false, scene = null) {
     const chair = (x, z) => {
       add(place(rbox(0.50, 0.14, 0.48, 0.055, 3), x, 0.86, z), seat);
       add(place(rbox(0.50, 0.60, 0.13, 0.06, 3), x, 1.16, z + 0.30, -0.12), seat);
-      for (const s of [-1, 1]) add(place(rbox(0.09, 0.52, 0.17, 0.042), x + s * 0.21, 1.15, z + 0.285, -0.12), tank ? 0x231f1d : 0x463b2b, M.fabric);
+      for (const s of [-1, 1]) add(place(rbox(0.09, 0.52, 0.17, 0.042), x + s * 0.21, 1.15, z + 0.285, -0.12), tank ? 0x742533 : 0x463b2b, M.fabric);
       for (const s of [-1,1]) {
         add(place(rbox(0.087,0.098,0.405,0.04), x+s*0.203,0.916,z),seat,M.fabric);
-        add(rod([x+s*0.167,0.952,z+0.171],[x+s*0.167,1.366,z+0.221],0.003),tank ? 0xdc7837 : C.khaki);
+        add(rod([x+s*0.167,0.952,z+0.171],[x+s*0.167,1.366,z+0.221],0.003),tank ? 0xd68d98 : C.khaki);
       }
       for(let k=0;k<6;k++) add(place(rbox(0.318,0.054,0.032,0.014,1),
         x,1.003+k*0.061,z+0.214+k*0.007,-0.12),seat,M.fabric);
@@ -1628,12 +1605,25 @@ export function createVehicle(tank = false, scene = null) {
       add(place(rbox(0.045, 0.03, 2.92, 0.012), s * 0.822, 1.29, 0.66), 0x1d1c19, M.semi);
       add(place(rbox(0.07, 0.055, 0.42, 0.022), s * 0.80, 1.07, -0.12), 0x22201c);
       add(place(rbox(0.033,0.17,0.69),s*0.801,1.15,-0.18),seat,M.fabric);
-      add(place(rbox(0.044,0.05,0.17),s*0.78,1.182,-0.383),C.black,M.semi);
-      add(place(rbox(0.027,0.014,0.114),s*0.76,1.184,-0.394),C.silver,M.metal);
+      if (!tank) add(place(rbox(0.044,0.05,0.17),s*0.78,1.182,-0.383),C.black,M.semi);
+      if (!tank) add(place(rbox(0.027,0.014,0.114),s*0.76,1.184,-0.394),C.silver,M.metal);
       add(place(rbox(0.059,0.047,0.378),s*0.761,1.082,-0.136),trim,M.semi);
-      add(place(box(0.009,0.004,0.662),s*0.783,1.223,-0.181),tank ? 0xdf7b31 : C.khaki,M.legends);
+      add(place(box(0.009,0.004,0.662),s*0.783,1.223,-0.181),tank ? 0x8294ed : C.khaki,M.legends);
+      if (tank) {
+        // 侧窗内侧包边、扬声器和上车拉手。
+        add(place(rbox(0.109,0.116,0.959,0.025),s*0.819,1.328,-0.19),trim,M.semi);
+        add(place(rbox(0.081,0.087,0.747,0.024),s*0.803,1.887,-0.105),liner);
+        add(place(rbox(0.075,0.598,0.106,0.033),s*0.812,1.606,-0.533,0.443),liner);
+        add(pipe([[s*0.786,1.453,-0.644],[s*0.735,1.493,-0.583],
+          [s*0.722,1.704,-0.499],[s*0.775,1.753,-0.517]],0.016,12),liner,M.semi);
+        add(place(rbox(0.103,0.078,0.47,0.032),s*0.754,1.077,-0.128),seat,M.semi);
+        add(place(rbox(0.042,0.114,0.284,0.019),s*0.789,1.266,-0.254),C.black,M.semi);
+        add(place(rbox(0.028,0.023,0.153),s*0.763,1.259,-0.211,0.13),C.silver,M.metal);
+        for(let k=0;k<12;k++) add(place(box(0.006,0.062,0.002),s*0.767,1.268,-0.373+0.006*k),C.gunmetal,M.metal);
+        for(let k=0;k<(s<0 ? 4 : 1);k++) add(place(rbox(0.045,0.012,0.029),s*0.746,1.115,-0.277+k*0.036),C.black,M.semi);
+      }
       // A / B / C 柱内饰
-      add(place(rbox(0.081,0.757,0.122,0.039),s*0.818,1.605,-0.615,0.38,0,s*0.079),liner,M.fabric);
+      add(place(rbox(0.081,0.757,0.122,0.039),s*0.818,1.605,-0.615,0.38,0,s*0.079),liner,tank ? M.matte : M.fabric);
       add(rod([s*0.805,1.31,-0.683],[s*0.761,1.884,-0.46],0.013),trim);
       add(place(rbox(0.082,0.054,1.011),s*0.822,1.288,-0.233),trim,M.fabric);
       add(tumble(place(box(0.022, 0.62, 0.11), s * 0.826, 1.60, 0.28)), liner);
@@ -1641,11 +1631,18 @@ export function createVehicle(tank = false, scene = null) {
       // 顶部拉手
       add(pipe([[s * 0.76, 1.89, -0.05], [s * 0.73, 1.855, 0.0], [s * 0.73, 1.855, 0.16], [s * 0.76, 1.89, 0.21]], 0.012, 6), C.black, M.semi);
     }
-    add(place(rbox(1.644,0.066,0.143),0,1.905,-0.475),liner,M.fabric);
+    add(place(rbox(1.644,0.066,0.143),0,1.905,-0.475),liner,tank ? M.matte : M.fabric);
+    if (tank) {
+      add(place(rbox(0.305,0.045,0.17,0.029),0,1.89,-0.373),liner,M.semi);
+      for (const s of [-1,1]) {
+        add(place(rbox(0.456,0.021,0.182,0.01),s*0.418,1.895,-0.352),liner,M.matte);
+        add(place(rbox(0.054,0.012,0.112,0.005),s*0.108,1.865,-0.361),C.silver,M.semi);
+      }
+    }
     // 顶棚 + 遮阳板 + 内后视镜
     add(place(box(1.62, 0.015, 2.56), 0, 1.918, 0.80), liner);
-    for (const x of [-0.42, 0.42]) hid.add(M.matte, place(rbox(0.50, 0.022, 0.17, 0.009), x, 1.90, -0.415), 0x777267);
-    add(rod([0, 1.915, -0.50], [0, 1.855, -0.49], 0.008), C.black, M.semi);
+    if (!tank) for (const x of [-0.42, 0.42]) hid.add(M.matte, place(rbox(0.50, 0.022, 0.17, 0.009), x, 1.90, -0.415), 0x777267);
+    add(rod([0, 1.915, -0.50], [0, tank ? 1.795 : 1.815, -0.49], 0.008), C.black, M.semi);
     // 内后视镜本体在「镜面」一节单独成组（朝驾驶员偏转）
   }
 
