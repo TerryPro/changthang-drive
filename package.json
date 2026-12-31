@@ -7,8 +7,6 @@
   "scripts": {
     "build": "node build.mjs",
     "build:local": "node build.mjs --local-tank",
-    "test:driver": "node build.mjs && node model/check-driver.mjs",
-    "test:driver:local": "node build.mjs --local-tank && node model/check-driver.mjs --local-tank",
     "test:local": "node build.mjs --local-tank && node model/check-local.mjs",
     "test:immersion": "node build.mjs && node model/check-immersion.mjs",
     "test:immersion:local": "node build.mjs --local-tank && node model/check-immersion.mjs --local-tank",

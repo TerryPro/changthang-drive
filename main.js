@@ -542,7 +542,6 @@ function applyLens() {
 
 function updateCamera(dt, exterior = false) {
   const car = chassis;
-  vehicle.driver.model.visible=state.cockpit && !exterior && !state.photo && !view.detail;
   if (state.photo && !exterior) {
     photo.update(dt);
     camera.updateMatrixWorld();

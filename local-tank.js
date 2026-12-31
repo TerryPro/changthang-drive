@@ -1,6 +1,5 @@
 // Local 3D66 build only. The regular build excludes both this module and its assets.
 import * as T from 'three';
-import { createDriver } from './driver.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
@@ -164,7 +163,6 @@ export function createLocalTank(scene,{parts,maps},music) {
   column.rotation.x=-0.413;
   column.updateMatrix();
   const wheel=group(column,'steeringWheel');
-  const driver=createDriver(column,0.173,-0.004,0.295);
   const inverse=column.matrix.clone().invert();
   const clock=detailCabin(cabin,wheel,parts,M);
   const ambient=cabin.getObjectByName('interior:ambient');
@@ -246,7 +244,6 @@ export function createLocalTank(scene,{parts,maps},music) {
       if(front) pivot.rotation.y=-steering*0.48;
     }
     wheel.rotation.z=-steering*2.3;
-    if(cockpit)driver.pose(wheel.rotation.z);
     M.tail.emissiveIntensity=brake?2.4:lamps==='off'?0.08:0.68;
     M.stop.emissiveIntensity=brake?2.5:0;
     M.reverse.emissiveIntensity=speed< -0.3?3:0;
@@ -272,6 +269,6 @@ export function createLocalTank(scene,{parts,maps},music) {
     {label:'仪表盘',eye:new T.Vector3(-0.36,1.308,-0.348),pitch:-0.35,fov:43},
     {label:'座舱全景',eye:new T.Vector3(0,1.414,0.425),pitch:-0.177,fov:66},
   ];
-  return {root,eye,chassis,glance,pitch:-0.186,beams,update,setConditions,driver,
+  return {root,eye,chassis,glance,pitch:-0.186,beams,update,setConditions,
     views,touchScreen,toggleScreen:display.toggle,...mirrors};
 }
