@@ -27,7 +27,7 @@ const QUALITY = {
 const chassis = new THREE.Group(), models = new Map();
 
 const CAR_HEIGHT = 2.5, CAR_HALF_LENGTH = 2.35, PIVOT_HEIGHT = CAR_HEIGHT / 2;
-const COCKPIT_FOV = 64, COCKPIT_NEAR = 0.035, COCKPIT_PITCH = THREE.MathUtils.degToRad(-3);
+const COCKPIT_FOV = 67, COCKPIT_NEAR = 0.035, COCKPIT_PITCH = THREE.MathUtils.degToRad(-11.5);
 const CHASE_NEAR = 0.3, FAR = 6000;
 const PAD_LOOK_YAW = 2.4, PAD_LOOK_PITCH = 1.2; // 右摇杆推满的环视角速度（弧度/秒）
 
@@ -214,7 +214,7 @@ function lookBy(yaw, pitch) {
   view.pitch += pitch;
   if (state.cockpit) {
     view.yaw = clamp(view.yaw, -2.2, 2.2);
-    view.pitch = clamp(view.pitch, -0.5, 0.4);
+    view.pitch = clamp(view.pitch, -0.78, 0.4);
   } else {
     view.pitch = clamp(view.pitch, -0.75, 0.1);
   }

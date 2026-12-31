@@ -1,10 +1,22 @@
-# 羌塘无人区 · Changthang Drive 2.2
+# 羌塘无人区 · Changthang Drive 2.2.1
 
-本地体验 2.2 请打开构建后的 `羌塘无人区.html`。[原版在线试玩](https://tibet.hashneuron.space/) 和 [原版发布页](https://github.com/www222fff/changthang-drive/releases/latest) 的版本可能不同。
+本地体验 2.2.1 请打开构建后的 `羌塘无人区.html`。[原版在线试玩](https://tibet.hashneuron.space/) 和 [原版发布页](https://github.com/www222fff/changthang-drive/releases/latest) 的版本可能不同。
 
 免费基础版 · [ISC 代码许可](LICENSE) · [素材与授权](ASSETS.md) · [商业使用说明](COMMERCIAL.md)
 
 ![从经幡旁出发，沿湖驶向北岸垭口](preview.jpg)
+
+## 2.2.1 车辆与驾驶舱
+
+按 **L** 选择「坦克 300」，按 **C** 进入驾驶舱。按 **H** 隐藏界面后，仍可从车内双屏读取车速、挡位、模拟转速、海拔和剩余里程。中控地图随位置平移，青色为主线，橙色为观景支路。夜间会自动降低屏幕亮度。
+
+| 坦克 300 外观 | 羌塘行驶中的双屏 |
+| --- | --- |
+| ![机盖、灯组、格栅和双叉轮辐](tank-front.jpg) | ![车内仪表和牧草河谷的支路地图](tank-cabin.jpg) |
+
+按住鼠标拖动可环顾座舱，查看涡轮风口、时钟、换挡杆和地形旋钮。按键、时钟与旋钮为装饰件。经典探险车保留指针仪表和流苏挂饰。两辆车均更新了方向盘、座椅、门板、后视镜和轮毂细节。
+
+车身参考[坦克 300 车型展示](https://www.tanksuv.com/tank300-new.html)，座舱参考[长城汽车海外版图册](https://www.gwm.co.za/content/dam/gwm/pages/za/en/models/tank-300/gwm_tank_300_new.pdf#page=10)。游戏采用左舵布局，结合了不同版本的设计。
 
 ## 2.2 冰川公路与观景支路
 
@@ -170,7 +182,7 @@
 
 `atmosphere.js` 从现有全景贴图中跟踪山脊，分别对天空与雪峰着色。云层和云影使用同一份风场。若替换全景图，需同步更新山脊控制点和贴图尺寸。
 
-`terrain.js` 中 `heightAt(x,z)` 是地面高度的统一入口。`landmarks.js` 管理经幡和石堆，`plateau.js` 放置牦牛、白塔、羚羊和雁群，`pass-roadside.js` 放置路牌、标杆、站房和山口碑。`alpine.js` 构建近景雪山、冰壁、林地与观景台。`ambience.js` 通过 Web Audio 合成环境声。车辆、驾驶与声音、相机、仪表分别在 `vehicle.js`、`drive.js`、`main.js` 与 `ui.js`。
+`terrain.js` 中 `heightAt(x,z)` 是地面高度的统一入口。`landmarks.js` 管理经幡和石堆，`plateau.js` 放置牦牛、白塔、羚羊和雁群，`pass-roadside.js` 放置路牌、标杆、站房和山口碑。`alpine.js` 构建近景雪山、冰壁、林地与观景台。`ambience.js` 通过 Web Audio 合成环境声。车内双屏由 `dashboard.js` 绘制。车辆、驾驶与声音、相机、界面仪表分别在 `vehicle.js`、`drive.js`、`main.js` 与 `ui.js`。
 
 ## 素材来源
 - [Everestpanoram.jpg](https://commons.wikimedia.org/wiki/File:Everestpanoram.jpg)，W. Mason Fuller，公有领域。

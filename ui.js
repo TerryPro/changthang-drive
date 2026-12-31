@@ -1,4 +1,5 @@
 import { roadX, roadY, LENGTH, route, routes, stages, stageAt, spurs, spurAt, spurX } from './route.js';
+import { gearFor } from './dashboard.js';
 import { createNavigation } from './navigation.js';
 
 const totalMeters = route.distanceAt(LENGTH);
@@ -75,12 +76,6 @@ function formatTime(seconds) {
   const m = Math.floor(tenths / 600);
   const s = ((tenths % 600) / 10).toFixed(1).padStart(4, '0');
   return `${String(m).padStart(2, '0')}:${s}`;
-}
-
-function gearFor(speed, kmh) {
-  if (speed < -0.3) return 'R';
-  if (speed < 0.3) return 'N';
-  return `D${1 + [23, 45, 67, 88].filter((limit) => kmh >= limit).length}`;
 }
 
 // 每条路线的高度剖面按自身高差缩放，横轴按游戏里程采样。

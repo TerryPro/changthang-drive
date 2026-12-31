@@ -161,7 +161,7 @@ export function environment(scene, sun, fill, car, land) {
       light.target.position.set(side * (high ? 2.1 : fog ? 8 : 3.4), high ? 0.0 : fog ? -3.8 : -1.35, -49);
     }
     reverse.intensity = drive.speed < -0.3 ? (dark ? 10 : 2.8) : 0;
-    vehicle.setConditions(lamps, wipers, wet, dark);
+    vehicle.setConditions(lamps, wipers, wet, dark, drive.s, car.position.x, drive.branch);
     drive.night = dark;
     drive.grip = snow ? 0.73 : wet ? 0.84 : 1;
     drive.precipitation = snow ? 'snow' : wet ? 'rain' : '';

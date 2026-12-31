@@ -7,6 +7,7 @@
 //   steer > 0（右）  → 方向盘 rotation.z < 0（驾驶员看去顺时针）
 //   speed > 0（前进）→ 车轮 rotation.x < 0（轮顶向 -Z 走）
 import * as THREE from 'three';
+import { digitalDashboard } from './dashboard.js';
 import { createWindscreen } from './windscreen.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -19,7 +20,7 @@ const REAR_Z = 1.30;             // 后轴（轴距 2.78）
 const BELT_Y = 1.28;             // 腰线
 const TUMBLE = 0.085;            // 上车身内收斜率
 const MAX_STEER = 0.48;          // 前轮最大转角 rad
-const EYE = [-0.40, 1.66, 0.08]; // 驾驶员眼点
+const EYE = [-0.40, 1.66, 0.24]; // 驾驶员眼点
 const MIRROR_W = 512, MIRROR_H = 240, MIRROR_FOV = 34;
 const MIRROR_INTERVAL = 1000 / 15; // ms
 
@@ -307,13 +308,9 @@ function glassTexture() {
   const sky = c.createLinearGradient(0, 0, 0, 256);
   sky.addColorStop(0, 'rgba(160,196,220,0.36)'); sky.addColorStop(0.6, 'rgba(120,150,170,0.06)'); sky.addColorStop(1, 'rgba(150,120,85,0.22)');
   c.fillStyle = sky; c.fillRect(0, 0, 512, 256);
-  for (const [x, w, a] of [[90, 62, 0.22], [172, 18, 0.28], [370, 34, 0.13]]) {
-    c.fillStyle = `rgba(235,246,255,${a})`;
-    c.beginPath(); c.moveTo(x, 256); c.lineTo(x + w, 256); c.lineTo(x + w + 110, 0); c.lineTo(x + 110, 0); c.fill();
-  }
   const rand = rng(21);
   for (let i = 0; i < 900; i++) {
-    c.fillStyle = `rgba(176,148,106,${0.05 + rand() * 0.22})`;
+    c.fillStyle = `rgba(176,148,106,${0.02 + rand() * 0.08})`;
     c.beginPath(); c.arc(rand() * 512, 256 - rand() * rand() * 100, 0.5 + rand() * 1.8, 0, 7); c.fill();
   }
   return canvasTexture(cv);
@@ -490,10 +487,11 @@ export function createVehicle(tank = false) {
   const std = (name, o) => Object.assign(new THREE.MeshStandardMaterial(o), { name });
   const M = {
     paint: Object.assign(new THREE.MeshPhysicalMaterial({
-      ...(tank ? { color: 0xff7415, roughness: 0.32, metalness: 0.21 }
+      ...(tank ? { color: 0xff7819, roughness: 0.255, metalness: 0.23, vertexColors: true }
         : { map: paintMap, roughnessMap: paintRough, roughness: 1, metalness: 0.02 }),
-      clearcoat: 0.45, clearcoatRoughness: 0.16,
+      clearcoat: tank ? 0.85 : 0.45, clearcoatRoughness: 0.13,
     }), { name: 'paint' }),
+    legends: Object.assign(new THREE.MeshBasicMaterial({ vertexColors: true }), { name: 'legend' }),
     matte: std('matte', { vertexColors: true, roughness: 0.88, metalness: 0 }),
     semi: std('semi', { vertexColors: true, roughness: 0.42, metalness: 0.08 }),
     metal: std('metal', { vertexColors: true, roughness: 0.34, metalness: 0.78 }),
@@ -519,8 +517,22 @@ export function createVehicle(tank = false) {
     khaki: 0x8d7d55, strap: 0x2b2a1f, webbing: 0x9a5b26, orange: 0xc8421b, orange2: 0xa93214,
     rust: 0x9c4526, mud: 0x6b5036,
   };
-  const paint = (g) => ext.add(M.paint, paintUV(g.index ? g.toNonIndexed() : g));
+  const paint = g => {
+    if (!tank) return ext.add(M.paint,paintUV(g.index ? g.toNonIndexed() : g));
+    const { position, color, normal } = ext.add(M.paint,g).attributes;
+    // 压低裙边和门槛的反光，侧围从腰线向底部轻微收弧。
+    for (let i=0; i<position.count; i++) {
+      const y = position.getY(i), x = position.getX(i);
+      const shade = 0.53 + 0.47*THREE.MathUtils.smoothstep(y,0.49,1.26);
+      color.setXYZ(i,shade,shade,shade);
+      if (Math.abs(x) > 0.893 && Math.abs(normal.getX(i)) > 0.99 && y < 1.28) {
+        const a = (y-1.015)*0.62;
+        normal.setXYZ(i, Math.sign(x)*Math.cos(a),Math.sin(a),0);
+      }
+    }
+  };
 
+  const display = tank ? digitalDashboard() : null;
   const windscreen = createWindscreen(root);
   buildBody();
   if (tank) buildTank();
@@ -543,9 +555,9 @@ export function createVehicle(tank = false) {
   };
   // 后门备胎：外侧 +X → +Z
   addWheelTo(ext, new THREE.Matrix4().compose(
-    tank ? new THREE.Vector3(0, 1.18, 2.32) : new THREE.Vector3(0.17, 1.04, 2.27),
+    tank ? new THREE.Vector3(0, 1.18, 2.258) : new THREE.Vector3(0.17, 1.04, 2.27),
     new THREE.Quaternion().setFromEuler(new THREE.Euler(0, -PI / 2, 0)),
-    new THREE.Vector3(0.95, 0.95, 0.95)));
+    new THREE.Vector3(tank ? 0.47 : 0.95, tank ? 0.92 : 0.95, tank ? 0.92 : 0.95)));
 
   const wheels = [];
   for (const [name, x, z] of [['FL', -TRACK_X, frontAxle], ['FR', TRACK_X, frontAxle], ['RL', -TRACK_X, REAR_Z], ['RR', TRACK_X, REAR_Z]]) {
@@ -576,7 +588,7 @@ export function createVehicle(tank = false) {
   const hiddenInCockpit = hid.build(root, 'visor', { cast: false });
 
   // ── 独立命名灯具（position 即灯位，便于主程序测方向 / 挂灯）──
-  const lensGeo = () => cyl(0.088, 0.096, 0.035, 24).rotateX(PI / 2);
+  const lensGeo = () => cyl(tank ? 0.046 : 0.081, tank ? 0.039 : 0.09, 0.035, 32).rotateX(PI / 2);
   const headLamp = new THREE.Mesh(lensGeo(), M.headLens);
   headLamp.name = 'headLamp'; headLamp.position.set(-0.69, 0.99, -2.212); root.add(headLamp);
   const headLampR = new THREE.Mesh(headLamp.geometry, M.headLens);
@@ -589,45 +601,82 @@ export function createVehicle(tank = false) {
   tailLampR.name = 'tailLamp'; tailLampR.position.set(0.805, 1.045, 2.168); root.add(tailLampR);
 
   if (tank) {
-    for (const lamp of [headLamp, headLampR]) lamp.position.z = -2.256;
-    for (const lamp of [tailLamp, tailLampR]) lamp.position.z = 2.206;
+    for (const lamp of [headLamp, headLampR]) lamp.position.z = -2.26;
+    for (const lamp of [tailLamp, tailLampR]) lamp.position.z = 2.224;
   }
   const glowMat = new THREE.MeshBasicMaterial({ map: glowTexture(), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false });
   glowMat.name = 'brakeGlow';
-  const glowGeo = mergeGeometries([-0.805, 0.805].map((x) => new THREE.PlaneGeometry(0.46, 0.46).translate(x, 1.045, 2.205)));
+  const glowGeo = mergeGeometries([-0.805, 0.805].map((x) => new THREE.PlaneGeometry(0.46, 0.46).translate(x, 1.045, tank ? 2.252 : 2.205)));
   const glow = new THREE.Mesh(glowGeo, glowMat); glow.name = 'brakeGlow'; glow.visible = false; glow.renderOrder = 3; root.add(glow);
 
   // ── 方向盘 ──
-  const column = new THREE.Group(); column.position.set(EYE[0], 1.212, -0.365); column.rotation.x = -0.42; root.add(column);
+  const column = new THREE.Group(); column.position.set(EYE[0], 1.113, -0.343); column.rotation.x = -0.31; root.add(column);
   const steeringWheel = new THREE.Group(); steeringWheel.name = 'steeringWheel'; column.add(steeringWheel);
   {
     const b = new Batch();
-    b.add(M.semi, new THREE.TorusGeometry(0.19, 0.017, 12, 56), 0x252320);
-    for (const a of [PI, 0, -PI / 2]) {
-      b.add(M.semi, rod([0, 0, -0.02], [Math.cos(a) * 0.185, Math.sin(a) * 0.185, 0], 0.012), 0x2b2925);
-      b.add(M.metal, rod([Math.cos(a) * 0.055, Math.sin(a) * 0.055, -0.002], [Math.cos(a) * 0.12, Math.sin(a) * 0.12, 0.004], 0.006), C.steel);
+    const leather = tank ? 0x26282c : 0x392e25;
+    const alloy = tank ? 0xc8ced4 : 0x938877;
+    const accent = tank ? 0xd36e30 : 0x967752;
+    const part = (w,h,d,x,y,z,color,mat=M.semi,r=0.006) =>
+      b.add(mat,place(rbox(w,h,d,r,1),x,y,z),color);
+    b.add(M.semi,new THREE.TorusGeometry(0.18,0.021,16,72),leather);
+    for (let i=0;i<64;i++) b.add(M.fabric,
+      new THREE.TorusGeometry(0.164,0.0013,4,3,0.061).rotateZ(i*PI/32).translate(0,0,0.014),accent);
+    for (const s of [-1,1]) {
+      b.add(M.semi,place(new THREE.SphereGeometry(1,16,10).scale(0.025,0.052,0.022),s*0.164,0.052,0),leather);
+      const spoke = [[0.041,-0.043],[0.154,-0.029],[0.179,0.035],[0.065,0.03]];
+      b.add(M.metal,panel(roundedPath(spoke.map(([x,y])=>[s*x,y]),0.011),0.027,0.004).translate(0,0,-0.019),alloy);
+      part(0.1,0.05,0.022,s*0.113,0.005,0.004,0x16191c,M.semi,0.01);
+      if (tank) {
+        for (const y of [-0.006,0.015]) for (const x of [0.094,0.143]) {
+          part(0.019,0.017,0.005,s*x,y,0.016,0x343740);
+          part(0.008,0.0018,0.002,s*x,y,0.019,0xeeeeee,M.legends);
+        }
+        part(0.017,0.033,0.01,s*0.119,0.004,0.017,alloy,M.metal);
+        for(let k=-2;k<=2;k++) part(0.017,0.002,0.002,s*0.119,0.004+k*0.005,0.022,0x4c5157);
+        part(0.041,0.098,0.013,s*0.133,0.052,-0.056,alloy,M.metal);
+        part(0.017,0.002,0.002,s*0.133,0.087,-0.049,C.black);
+        if(s>0) part(0.002,0.017,0.002,s*0.133,0.087,-0.049,C.black);
+      } else {
+        for (let j=0;j<3;j++) b.add(M.metal,place(cyl(0.009,0.009,0.005,16),s*(0.093+j*0.025),0.004,0.015,PI/2),C.gunmetal);
+      }
+      b.add(M.metal,place(rbox(0.023,0.136,0.024,0.008),s*0.026,-0.109,-0.005,0,0,-s*0.19),alloy);
     }
-    b.add(M.semi, place(rbox(0.12, 0.08, 0.035, 0.022), 0, 0, -0.012), 0x2b2925);
-    b.add(M.metal, place(cyl(0.022, 0.022, 0.006, 20), 0, 0, 0.008, PI / 2), C.silver);
-    // 12 点方向回正标记
-    b.add(M.semi, place(box(0.011, 0.036, 0.036), 0, 0.19, 0), C.rust);
+    part(0.043,0.094,0.017,0,-0.118,-0.003,C.black);
+    part(0.158,0.145,0.052,0,0,0.015,leather,M.semi,0.026);
+    b.add(M.semi,place(cyl(0.073,0.08,0.025,48),0,0,0.034,PI/2),leather);
+    b.add(M.metal,new THREE.TorusGeometry(0.068,0.0018,6,48).translate(0,0,0.047),C.gunmetal);
+    if (tank) {
+      part(0.056,0.049,0.006,0,0.004,0.048,0x101215);
+      part(0.047,0.009,0.004,0,0.02,0.052,alloy,M.metal);
+      part(0.012,0.031,0.004,0,0,0.052,alloy,M.metal);
+      for (const s of [-1,1]) part(0.006,0.02,0.004,s*0.02,-0.001,0.052,alloy,M.metal);
+    } else {
+      b.add(M.metal,place(cyl(0.031,0.032,0.006,24),0,0,0.049,PI/2),C.steel);
+      b.add(M.semi,place(cyl(0.025,0.025,0.006,24),0,0,0.053,PI/2),C.rust);
+      part(0.012,0.044,0.044,0,0.18,0,C.rust);
+    }
     b.build(steeringWheel, 'steer', { cast: false });
   }
 
   // ── 仪表 ──
-  const cluster = new THREE.Group(); cluster.position.set(EYE[0], 1.35, -0.494); cluster.rotation.x = -0.45; root.add(cluster);
-  const gaugeMap = gaugeTexture();
-  const gaugeMat = std('gauge', { map: gaugeMap, emissive: 0xffffff, emissiveMap: gaugeMap, emissiveIntensity: 0.55, roughness: 0.35 });
-  const face = new THREE.Mesh(new THREE.PlaneGeometry(0.3, 0.1), gaugeMat); face.name = 'gauges'; cluster.add(face);
-  const needleMat = new THREE.MeshBasicMaterial({ color: 0xff5a24 }); needleMat.name = 'needle';
-  const needleGeo = box(0.0035, 0.043, 0.002).translate(0, 0.017, 0);
-  const needles = [-0.1, 0.1].map((x) => {
-    const n = new THREE.Mesh(needleGeo, needleMat); n.position.set(x, 0, 0.004); n.rotation.z = 2.2; cluster.add(n); return n;
-  });
+  const needles = tank ? [] : buildAnalogGauges();
+  function buildAnalogGauges() {
+    const cluster = new THREE.Group(); cluster.position.set(EYE[0], 1.35, -0.494); cluster.rotation.x = -0.45; root.add(cluster);
+    const gaugeMap = gaugeTexture();
+    const gaugeMat = std('gauge', { map: gaugeMap, emissive: 0xffffff, emissiveMap: gaugeMap, emissiveIntensity: 0.55, roughness: 0.35 });
+    const face = new THREE.Mesh(new THREE.PlaneGeometry(0.3, 0.1), gaugeMat); face.name = 'gauges'; cluster.add(face);
+    const needleMat = new THREE.MeshBasicMaterial({ color: 0xff5a24 }); needleMat.name = 'needle';
+    const needleGeo = box(0.0035, 0.043, 0.002).translate(0, 0.017, 0);
+    return [-0.1, 0.1].map((x) => {
+      const n = new THREE.Mesh(needleGeo, needleMat); n.position.set(x, 0, 0.004); n.rotation.z = 2.2; cluster.add(n); return n;
+    });
+  }
 
   // ── 挂饰（绳结 + 珠串 + 红流苏）──
-  const charm = new THREE.Group(); charm.name = 'charm'; charm.position.set(0.0, 1.825, -0.475); root.add(charm);
-  {
+  const charm = new THREE.Group(); charm.name = 'charm'; charm.position.set(0.0, 1.825, -0.475);
+  if (!tank) {
+    root.add(charm);
     const b = new Batch();
     b.add(M.matte, rod([0, 0, 0], [0, -0.092, 0], 0.0018, 5), 0x6b2a1c);
     const beads = [[0.04, 0.008, 0x8a5a2b], [0.056, 0.008, 0x2e8c86], [0.072, 0.008, 0x8a5a2b]];
@@ -640,8 +689,9 @@ export function createVehicle(tank = false) {
   }
 
   // ── 天线 + 经幡小旗 ──
-  const antenna = new THREE.Group(); antenna.name = 'antenna'; antenna.position.set(-0.93, 1.3, 2.02); root.add(antenna);
-  {
+  const antenna = new THREE.Group(); antenna.name = 'antenna'; antenna.position.set(-0.93, 1.3, 2.02);
+  if (!tank) {
+    root.add(antenna);
     const b = new Batch();
     b.add(M.metal, rod([0, 0, 0], [0, 1.36, 0], 0.006, 6), C.gunmetal);
     b.add(M.semi, place(cyl(0.018, 0.024, 0.09, 10), 0, 0.02, 0), C.black);
@@ -772,6 +822,7 @@ export function createVehicle(tank = false) {
     M.tail.color.setHex(brake ? 0xc0140c : 0x7c0b08);
     glow.visible = !!brake && !cockpit;
 
+    const entering = cockpit && !cockpitState;
     if (cockpit !== cockpitState) {
       cockpitState = cockpit;
       for (const m of [...glassMeshes, ...hiddenInCockpit]) m.visible = !cockpit;
@@ -781,10 +832,14 @@ export function createVehicle(tank = false) {
 
     const kmh = Math.abs(speed) * 3.6;
     const rpm = 0.8 + Math.min(kmh / 40, 1) * 1.4 + ((kmh % 40) / 40) * 1.2;
-    needles[0].rotation.z = 2.2 - (Math.min(kmh, 180) / 180) * 4.4;
-    needles[1].rotation.z = 2.2 - (Math.min(rpm, 6) / 6) * 4.4;
+    if (display) {
+      if (cockpit || !dt) display.refresh(time, navigation, speed, rpm, night, entering || !dt);
+    } else {
+      needles[0].rotation.z = 2.2 - (Math.min(kmh, 180) / 180) * 4.4;
+      needles[1].rotation.z = 2.2 - (Math.min(rpm, 6) / 6) * 4.4;
+    }
 
-    if (dt > 0) {
+    if (!tank && dt > 0) {
       const a = THREE.MathUtils.clamp((speed - lastSpeed) / dt, -9, 9);
       accel += (a - accel) * (1 - Math.exp(-6 * dt));
       lastSpeed = speed;
@@ -805,27 +860,34 @@ export function createVehicle(tank = false) {
       antenna.rotation.z = Math.sin(time * 6.1) * 0.012 * (0.3 + wind);
     }
   }
+  const navigation = {};
   update(0, 0, 0, false, false);
 
   const chassis = {
     frontAxle, wheelbase: REAR_Z - frontAxle, track: 2 * TRACK_X * root.scale.x,
     acceleration: tank ? 8.65 : 8.0, suspension: tank ? 0.79 : 1,
   };
-  function setConditions(lights, wipers, wet, dark) {
+  function setConditions(lights, wipers, wet, dark, s, x, branch) {
+    navigation.s = s; navigation.x = x; navigation.branch = branch;
     headlights = lights !== 'off';
     M.headLens.emissiveIntensity = lights === 'high' ? 4.2 : headlights ? 1.9 : 0.13;
     M.fogLens.emissiveIntensity = lights === 'fog' ? 3 : 0;
     wiperMode = wipers;
     rain = wet;
     night = dark;
+    M.legends.color.setScalar(dark ? 0.45 : 1);
   }
   return { root, chassis, update, setConditions, eye: new THREE.Vector3(...EYE).multiply(root.scale), renderMirrors, invalidateMirrors, prewarmMirrors };
 
   // ═══════════════════════ 构件 ═══════════════════════
 
   function buildBody() {
-    const archPts = (cz) => [[cz - 0.52, 0.57], [cz - 0.43, 0.87], [cz - 0.26, 0.995], [cz + 0.26, 0.995], [cz + 0.43, 0.87], [cz + 0.52, 0.57]];
-    const flarePts = (cz) => [[cz - 0.63, 0.57], [cz - 0.51, 0.945], [cz - 0.30, 1.085], [cz + 0.30, 1.085], [cz + 0.51, 0.945], [cz + 0.63, 0.57]];
+    const arc = (cz,r) => Array.from({ length: 21 }, (_,i) => {
+      const a = (i/20 - 0.5)*1.405*2;
+      return [cz+r*Math.sin(a),0.453+r*Math.cos(a)];
+    });
+    const archPts = (cz) => tank ? arc(cz,0.495) : [[cz - 0.52, 0.57], [cz - 0.43, 0.87], [cz - 0.26, 0.995], [cz + 0.26, 0.995], [cz + 0.43, 0.87], [cz + 0.52, 0.57]];
+    const flarePts = (cz) => tank ? arc(cz,0.61) : [[cz - 0.63, 0.57], [cz - 0.51, 0.945], [cz - 0.30, 1.085], [cz + 0.30, 1.085], [cz + 0.51, 0.945], [cz + 0.63, 0.57]];
     const sideShape = polyShape([
       [-2.16, 0.62], ...archPts(frontAxle), ...archPts(REAR_Z), [2.14, 0.60],
       [2.14, BELT_Y], [-0.80, BELT_Y], [-0.80, 1.17], [-2.16, 1.125],
@@ -841,8 +903,7 @@ export function createVehicle(tank = false) {
     for (const s of [-1, 1]) {
       paint(sidePanel(sideShape, s, 0.90, 0.07, 0.018));
       const pillar = tumble(sidePanel(greenShape, s, 0.90, 0.055, 0.012));
-      if (tank) ext.add(M.semi, pillar, 0x15191b);
-      else paint(pillar);
+      paint(pillar);
 
       // 车窗：橡胶密封 + 亮条 + 玻璃
       windows.forEach((w, i) => {
@@ -854,14 +915,14 @@ export function createVehicle(tank = false) {
         ext.add(M.metal, tumble(sidePanel(trim, s, 0.915, 0.006, 0)), C.silver);
         const glass = boundsUV(sidePanel(roundedPath(w, 0.075), s, 0.874, 0.004, 0));
         gl.add(M.glass, tumble(glass));
-        if (i === 0) ext.add(M.semi, tumble(place(box(0.012, 0.52, 0.018), s * 0.91, 1.59, -0.30)), C.black); // 三角窗分隔条
+        if (!tank && i === 0) ext.add(M.semi, tumble(place(box(0.012, 0.52, 0.018), s * 0.91, 1.59, -0.30)), C.black); // 三角窗分隔条
       });
 
       // 轮拱外扩（黑色工程塑料）+ 螺丝
       for (const cz of [frontAxle, REAR_Z]) {
         const ring = polyShape([...flarePts(cz), ...archPts(cz).reverse()]);
         ext.add(M.matte, sidePanel(ring, s, 1.0, 0.13, 0.022), C.plastic);
-        for (const [z, y] of flarePts(cz).map((p, i) => [(p[0] + archPts(cz)[i][0]) / 2, (p[1] + archPts(cz)[i][1]) / 2]).slice(1, 5)) {
+        if (!tank) for (const [z, y] of flarePts(cz).map((p, i) => [(p[0] + archPts(cz)[i][0]) / 2, (p[1] + archPts(cz)[i][1]) / 2]).slice(1, 5)) {
           ext.add(M.metal, place(cyl(0.012, 0.012, 0.008, 8), s * 1.002, y, z, 0, 0, PI / 2), C.gunmetal);
         }
         // 轮舱内衬
@@ -872,35 +933,52 @@ export function createVehicle(tank = false) {
       // 门槛踏板
       ext.add(M.semi, place(rbox(0.17, 0.055, 1.52, 0.022), s * 0.93, 0.49, -0.09), C.black);
       ext.add(M.metal, rod([s * 0.995, 0.485, -0.83], [s * 0.995, 0.485, 0.65], 0.028), C.gunmetal);
-      for (let k = 0; k < 9; k++) ext.add(M.matte, place(box(0.13, 0.008, 0.035), s * 0.92, 0.522, -0.68 + k * 0.15), C.mud);
+      if (tank) {
+        for (let j=0;j<3;j++) ext.add(M.metal,place(box(0.01,0.006,1.41),s*(0.929+j*0.024),0.519,-0.09),C.steel);
+      } else for (let k = 0; k < 9; k++) ext.add(M.matte, place(box(0.13, 0.008, 0.035), s * 0.92, 0.522, -0.68 + k * 0.15), C.mud);
       ext.add(M.matte, place(rbox(0.04, 0.06, 1.55, 0.012), s * 0.895, 0.60, -0.09), C.plastic);
 
-      // 防擦条、门把手、铰链
-      ext.add(M.semi, place(rbox(0.022, 0.05, 1.93, 0.009), s * 0.908, 0.985, -0.215), C.black);
-      for (const z of [0.12, 1.04]) {
-        ext.add(M.semi, place(rbox(0.012, 0.075, 0.17, 0.006), s * 0.902, 1.18, z), C.gunmetal);
-        ext.add(M.semi, place(rbox(0.03, 0.03, 0.13, 0.012), s * 0.918, 1.19, z), C.black);
+      // 门缝延伸到后轮拱，窗柱随侧窗向内收。
+      for (const z of [-0.75,0.285,1.224]) {
+        const low = z > 1 ? 1.08 : 0.635;
+        ext.add(M.semi, rod([s*0.903,low,z],[s*0.903,1.28,z],0.005),C.black);
       }
-      for (const z of [-0.74, 0.33]) for (const y of [0.83, 1.17]) {
-        ext.add(M.semi, place(rbox(0.025, 0.075, 0.045, 0.008), s * 0.91, y, z), C.black);
+      if (tank) {
+        for (const z of [0.28,1.236]) ext.add(M.semi,tumble(place(box(0.02,0.559,0.097),s*0.901,1.598,z)),C.black);
+        ext.add(M.semi,place(rbox(0.032,0.031,2.807,0.012),s*0.902,1.307,0.674),C.black);
+        paint(place(rbox(0.035,0.054,2.871,0.016),s*0.89,1.26,0.679));
+        paint(place(rbox(0.032,0.099,1.017,0.016),s*0.891,0.71,-0.231));
+        paint(place(rbox(0.032,0.099,0.421,0.016),s*0.891,0.71,0.502));
+        ext.add(M.semi,place(rbox(0.061,0.115,1.635,0.027),s*0.91,0.582,-0.074),C.black);
+        for (const z of [0.104,1.023]) {
+          ext.add(M.semi,place(rbox(0.027,0.068,0.183),s*0.892,1.178,z),0xa63b0c);
+          for (const d of [-1,1]) ext.add(M.semi,place(rbox(0.045,0.036,0.035),s*0.918,1.18,z+d*0.085),C.black);
+          ext.add(M.semi,place(rbox(0.035,0.032,0.212),s*0.937,1.183,z),C.black);
+          ext.add(M.metal,place(box(0.003,0.007,0.024),s*0.955,1.185,z+0.058),C.silver);
+        }
+        ext.add(M.semi,place(rbox(0.025,0.146,0.179),s*0.906,1.064,-0.864),C.black);
+        for (let i=0;i<4;i++) ext.add(M.metal,place(box(0.019,0.009,0.145),s*0.916,1.019+0.03*i,-0.864),C.steel);
+        for (const z of [-0.89,1.86]) ext.add(M.matte,place(rbox(0.259,0.278,0.02),s*0.847,0.445,z),C.black);
+      } else {
+        ext.add(M.semi, place(rbox(0.022, 0.05, 1.93, 0.009), s * 0.908, 0.985, -0.215), C.black);
+        for (const z of [0.12, 1.04]) {
+          ext.add(M.semi, place(rbox(0.012, 0.075, 0.17, 0.006), s * 0.902, 1.18, z), C.gunmetal);
+          ext.add(M.semi, place(rbox(0.03, 0.03, 0.13, 0.012), s * 0.918, 1.19, z), C.black);
+        }
+        for (const z of [-0.74, 0.33]) for (const y of [0.83, 1.17]) {
+          ext.add(M.semi, place(rbox(0.025, 0.075, 0.045, 0.008), s * 0.91, y, z), C.black);
+        }
       }
-
-      // 后视镜
-      ext.add(M.semi, pipe([[s * 0.89, 1.29, -0.74], [s * 1.06, 1.33, -0.70], [s * 1.10, 1.37, -0.68]], 0.016, 10), C.black);
-      ext.add(M.semi, pipe([[s * 0.87, 1.47, -0.70], [s * 1.04, 1.54, -0.69], [s * 1.10, 1.52, -0.68]], 0.009, 10), C.black);
-      ext.add(M.semi, place(rbox(0.15, 0.215, 0.085, 0.035, 3), s * 1.11, 1.445, -0.68, 0, s * -0.16, 0), C.black);
+      // 折叠后视镜与转向灯
+      ext.add(M.semi,pipe([[s*0.89,1.314,-0.665],[s*1.076,1.325,-0.684],[s*1.099,1.406,-0.69]],0.035,8),C.black);
+      ext.add(M.semi,place(rbox(0.186,0.221,0.131,0.047,4),s*1.112,1.445,-0.701,0,-s*0.16),C.black);
+      ext.add(M.metal,place(rbox(0.158,0.014,0.035),s*1.114,1.442,-0.756,0,-s*0.16),C.silver);
       ext.add(M.metal, place(rbox(0.122, 0.18, 0.008, 0.003), s * 1.103, 1.445, -0.635, 0, s * -0.16, 0), 0xaebfca);
 
       // A/B/C 柱底座排水槽
       ext.add(M.semi, rod([s * 0.86, 1.938, -0.56], [s * 0.86, 1.938, 2.15], 0.017), C.gunmetal);
 
-      if (tank) {
-        for (const z of [-0.75, 0.285, 1.205]) {
-          const bottom = z > 1 ? 1.08 : 0.63;
-          ext.add(M.semi, rod([s*0.901, bottom, z], [s*0.901, 1.28, z], 0.005), C.black);
-        }
-        continue;
-      }
+      if (tank) continue;
       // 侧面字样（仅前门）
       const word = atlasPlane(0.82, 0.178, 0, 352, 588, 128);
       ext.add(M.decal, place(word, s * 0.9045, 0.855, -0.245, 0, s * PI / 2, 0));
@@ -909,12 +987,13 @@ export function createVehicle(tank = false) {
     }
     // 左侧油箱盖
     ext.add(M.semi, place(cyl(0.085, 0.085, 0.012, 24), -0.902, 1.17, 1.66, 0, 0, PI / 2), C.gunmetal);
-    ext.add(M.metal, place(cyl(0.05, 0.05, 0.022, 16), -0.906, 1.17, 1.66, 0, 0, PI / 2), C.silver);
+    if (tank) paint(place(cyl(0.08,0.08,0.011,32),-0.905,1.17,1.66,0,0,PI/2));
+    else ext.add(M.metal, place(cyl(0.05, 0.05, 0.022, 16), -0.906, 1.17, 1.66, 0, 0, PI / 2), C.silver);
 
     // 车顶
     const roof = place(rbox(1.73, 0.085, 2.73, 0.04, 3), 0, 1.968, 0.79);
     if (tank) {
-      ext.add(M.semi, roof, 0x23272a);
+      paint(roof);
       ext.add(M.semi, place(rbox(1.24, 0.019, 0.91, 0.009), 0, 2.011, 0.15), C.black);
       gl.add(M.glass, place(boundsUV(box(1.19, 0.008, 0.86)), 0, 2.022, 0.15));
     } else {
@@ -967,71 +1046,130 @@ export function createVehicle(tank = false) {
       const mat = std('badge', { map: canvasTexture(cv), alphaTest: 0.5, roughness: 0.32 });
       ext.add(mat, place(new THREE.PlaneGeometry(w, h), x, y, z, 0, front ? PI : 0));
     }
-    // 隆起的机盖、三道格栅、环形日行灯和横贯灯带。
-    paint(place(rbox(1.79, 0.13, 1.43, 0.06), 0, 1.165, -1.49));
-    paint(place(rbox(1.08, 0.085, 1.19, 0.04), 0, 1.238, -1.49));
-    trim(0, 0.934, -2.154, 1.79, 0.43, 0.14, dark, M.semi, 0.065);
-    for (const y of [0.83, 0.951, 1.072]) trim(0, y, -2.233, 1.09, 0.045, 0.037, 0x687176, M.metal);
-    trim(0, 0.95, -2.263, 0.27, 0.26, 0.045, dark);
-    trim(0, 1.02, -2.293, 0.195, 0.044, 0.02, alloy, M.metal);
-    trim(0, 0.925, -2.293, 0.048, 0.168, 0.02, alloy, M.metal);
-    trim(0, 0.634, -2.166, 1.97, 0.235, 0.272, dark, M.semi, 0.055);
-    trim(0, 0.51, -2.19, 0.95, 0.158, 0.17, 0x838b8b, M.metal);
-    ext.add(M.decal, place(atlasPlane(0.448, 0.144, 0, 0, 512, 166), 0, 0.63, -2.307, 0, PI));
-    for (const s of [-1, 1]) {
-      ring(s*0.69, 0.99, -2.235, 0.137, 0.028, M.metal, 0x55585c);
-      ring(s*0.69, 0.99, -2.258, 0.124, 0.012, M.headLens);
-      trim(s*0.78, 0.99, -2.283, 0.34, 0.024, 0.02, null, M.headLens);
-      trim(s*0.76, 0.639, -2.30, 0.20, 0.062, 0.024, null, M.fogLens);
-      trim(s*0.70, 2.053, 0.83, 0.074, 0.076, 2.35, dark);
-      trim(s*0.72, 2.069, 0.83, 0.045, 0.025, 2.17, alloy, M.metal);
+    // 机盖以横断面放样。中心隆起向前收窄，肩线与翼子板留缝。
+    const hood = new THREE.BoxGeometry(2, 1, 1, 48, 1, 14);
+    const p = hood.attributes.position;
+    for (let i = 0; i < p.count; i++) {
+      const u = p.getX(i), t = p.getZ(i) + 0.5, a = Math.abs(u);
+      const shoulder = THREE.MathUtils.smoothstep(a, 0.52 + t*0.08, 0.67 + t*0.08);
+      const crown = 0.05*(1-shoulder) + 0.018*(1-a*a) - 0.04*Math.pow(a, 18);
+      const lip = 0.035 * Math.pow(1-t, 10);
+      p.setXYZ(i, u*(0.894 + 0.008*t), p.getY(i) > 0 ? 1.204+t*0.057+crown-lip : 1.095+t*0.064,
+        -2.223+t*1.35+0.06*Math.pow(a, 12)*(1-t));
     }
-    // 深色尾窗、竖向尾灯组、高位制动灯、外挂备胎与同色硬壳。
-    paint(place(rbox(1.81, 0.74, 0.135, 0.052), 0, 0.962, 2.087));
-    trim(0, 1.625, 2.104, 1.686, 0.666, 0.085, 0x101517, M.semi, 0.04);
-    gl.add(M.glass, place(boundsUV(rbox(1.48, 0.517, 0.022, 0.01)), 0, 1.62, 2.15));
-    trim(0, 1.954, 2.177, 1.696, 0.088, 0.178);
-    trim(0, 1.948, 2.273, 0.52, 0.033, 0.014, null, M.tail);
-    trim(0, 0.563, 2.147, 1.953, 0.265, 0.228, dark, M.semi, 0.05);
-    trim(0, 0.441, 2.17, 1.04, 0.124, 0.176, 0x93979a, M.metal);
-    ext.add(M.decal, place(atlasPlane(0.45, 0.147, 0, 0, 512, 166), 0, 0.579, 2.268));
-    for (const s of [-1, 1]) {
-      trim(s*0.799, 1.054, 2.162, 0.202, 0.457, 0.088, 0x261819, M.semi, 0.042);
-      for (const dx of [-0.052, 0.052]) trim(s*0.805 + dx, 1.045, 2.209, 0.024, 0.317, 0.02, null, M.tail);
-      trim(s*0.805, 1.236, 2.208, 0.127, 0.025, 0.02, null, M.amber);
-      trim(s*0.805, 0.865, 2.211, 0.14, 0.032, 0.019, null, M.reverse);
-      trim(s*0.775, 0.56, 2.265, 0.17, 0.035, 0.016, null, M.tail);
+    hood.computeVertexNormals();
+    paint(hood);
+    for (const s of [-1,1]) {
+      paint(place(rbox(0.137,0.076,0.156,0.031),s*0.814,1.196,-0.86));
+      ext.add(M.semi,rod([s*0.896,1.129,-2.147],[s*0.902,1.192,-0.823],0.004),C.black);
+      // 黑色内衬贴合轮眉，避免露出橙色背面。
+      for (const axle of [frontAxle,REAR_Z]) {
+        const lining = new THREE.CylinderGeometry(0.481,0.481,0.311,36,1,true,PI,PI);
+        lining.rotateZ(PI/2);
+        lining.scale(1,-1,1);
+        ext.add(M.matte,lining.translate(s*0.733,0.453,axle),C.chassis);
+      }
     }
-    paint(place(cyl(0.394, 0.409, 0.084, 64), 0, 1.18, 2.474, PI/2));
-    ring(0, 1.18, 2.519, 0.364, 0.014, M.semi, dark);
-    trim(0, 1.18, 2.522, 0.725, 0.137, 0.035);
-    badge('T A N K', 0, 1.18, 2.543, 0.421, 0.105);
-    badge('300', 0.55, 0.924, 2.161, 0.209, 0.073);
-    trim(-0.564, 1.231, 2.173, 0.163, 0.04, 0.044);
+    const black = 0x080b10, chrome = 0xe2e8ed;
+    const disc = (x, y, z, r, depth, color, mat = M.semi) =>
+      ext.add(mat, place(cyl(r, r, depth, 36), x, y, z, PI/2), color);
+    const fascia = (points, z, d, col, mat = M.semi) =>
+      ext.add(mat, place(panel(roundedPath(points, 0.035), d, 0.012), 0, 0, z), col);
+    // 格栅深处为散热片，前方横梁带独立亮边。
+    trim(0, 0.947, -2.153, 1.798, 0.451, 0.124, dark, M.semi, 0.06);
+    trim(0, 0.954, -2.212, 1.19, 0.378, 0.02, black);
+    for (let i=-15; i<=15; i++) ext.add(M.matte, place(box(0.009,0.323,0.014),i*0.035,0.949,-2.225), 0x343941);
+    for (const y of [0.826,0.959,1.092]) {
+      trim(0,y,-2.233,1.163,0.061,0.052,0x41474c,M.metal);
+      trim(0,y+0.018,-2.259,1.09,0.009,0.006,alloy,M.metal);
+    }
+    trim(0,0.969,-2.258,0.642,0.16,0.036,black);
+    badge('T A N K',0,0.966,-2.278,0.657,0.173,true);
 
-    // 中控液晶与圆形出风口。
-    const [cv, ctx] = makeCanvas(640, 238);
-    ctx.fillStyle = '#101c2d';
-    ctx.fillRect(0, 0, 640, 238);
-    ctx.fillStyle = '#84e1f6';
-    ctx.font = 'bold 38px Arial';
-    ctx.fillText('TANK   300', 39, 69);
-    ctx.fillStyle = '#c9dfe7';
-    ctx.font = '26px Arial';
-    ctx.fillText('4H     •     OFF ROAD', 40, 128);
-    for (let i = 0; i < 22; i++) ctx.fillRect(42 + i*11, 186, 6, -10 - 12*Math.sin(i*0.19));
-    ctx.strokeStyle = '#54bfdf';
-    ctx.lineWidth = 3;
-    for (let j = 0; j < 5; j++) {
-      ctx.beginPath();
-      for (let i = 0; i <= 32; i++) ctx.lineTo(328 + i*10, 145 + j*14 - 70*Math.sin(i/10) + 17*Math.cos(i/2+j/4));
-      ctx.stroke();
+    // 前后保险杠斜切的两端包住轮眉。
+    for (const end of [-1,1]) {
+      const front = end < 0, face = front ? -2.31 : 2.277;
+      const bumper = rbox(1.99,0.285,0.335,0.057,4);
+      const pos = bumper.attributes.position;
+      for (let i=0; i<pos.count; i++) {
+        const a = Math.abs(pos.getX(i));
+        pos.setZ(i, pos.getZ(i)-end*(0.177*Math.max(0,a-0.55)+0.62*Math.max(0,a-0.89)));
+        pos.setY(i, pos.getY(i)+Math.max(0,a-0.61)*0.115);
+      }
+      bumper.computeVertexNormals();
+      ext.add(M.matte,place(bumper,0,0.601,face-end*0.1675),0x25282c);
+      trim(0,0.596,face,1.08,0.213,0.04,black);
+      for (const y of [0.535,0.575,0.615,0.655]) trim(0,y,face+end*0.021,1.01,0.011,0.012,0x383c41);
+      trim(0,0.606,face+end*0.026,0.485,0.179,0.026,dark);
+      ext.add(M.decal, place(atlasPlane(0.448,0.144,0,0,512,166),0,0.606,face+end*0.041,0,front ? PI : 0));
+      fascia([[-0.65,0.51],[-0.47,0.372],[0.47,0.372],[0.65,0.51],[0.53,0.526],[-0.53,0.526]],
+        front ? -2.319 : 2.147,0.14,0x969da1,M.metal);
+      for (let j=-3; j<=3; j++) trim(j*0.113,0.453,face,0.072,0.048,0.028,0x303339);
+      for (const s of [-1,1]) {
+        for (const x of [0.332,0.581]) disc(s*x,0.701,face,0.014,0.016,0x63676b);
+        const pocket = (w,h,d,offset,mat,col) => ext.add(mat,
+          place(rbox(w,h,d,0.023),s*0.774,0.625,face-end*offset,0,s*end*0.177),col);
+        pocket(0.302,0.143,0.05,0.037,M.semi,0x555a60);
+        pocket(0.274,0.119,0.048,0.031,M.semi,black);
+        pocket(0.188,0.047,0.038,0.016,front ? M.fogLens : M.tail);
+        for (let k=-3;k<=3;k++) trim(s*0.774+k*0.024,0.625,face-end*(0.013+s*k*0.0042),0.004,0.047,0.035,0x54575c);
+        ring(s*0.583,0.465,face-end*0.032,0.04,0.012,M.metal,0xbe4527);
+      }
     }
-    int.add(M.semi, place(rbox(0.42, 0.163, 0.046, 0.012), -0.005, 1.347, -0.536), dark);
-    int.add(new THREE.MeshBasicMaterial({ map: canvasTexture(cv) }), place(new THREE.PlaneGeometry(0.40, 0.148), -0.005, 1.347, -0.512));
-    for (const x of [-0.72, -0.1, 0.1, 0.7]) {
-      int.add(M.metal, place(new THREE.TorusGeometry(0.061, 0.009, 8, 28), x, 1.183, -0.477), alloy);
+    for (const s of [-1,1]) {
+      // 圆灯的透镜、遮光罩和日行灯带各自独立。
+      const x = s*0.69;
+      disc(x,0.99,-2.219,0.179,0.079,black);
+      ring(x,0.99,-2.259,0.161,0.009,M.metal,0x767e84);
+      ring(x,0.99,-2.264,0.139,0.012,M.headLens);
+      ring(x,0.99,-2.26,0.11,0.014,M.metal,0x373d48);
+      ring(x,0.99,-2.265,0.069,0.007,M.metal,alloy);
+      disc(x,0.99,-2.264,0.064,0.016,0x243548);
+      trim(s*0.757,0.99,-2.28,0.312,0.045,0.027,dark);
+      trim(s*0.757,0.99,-2.294,0.298,0.021,0.009,null,M.headLens);
+      trim(s*0.894,0.99,-2.205,0.024,0.041,0.156,null,M.amber);
+      // 行李架与雨槽
+      for (const z of [-0.285,0.83,1.915]) trim(s*0.718,2.033,z,0.078,0.059,0.202);
+      trim(s*0.718,2.066,0.815,0.06,0.045,2.405,dark,M.semi,0.022);
+      trim(s*0.747,2.068,0.815,0.007,0.016,2.213,alloy,M.metal);
     }
+    paint(place(rbox(1.8,0.739,0.14,0.049),0,0.963,2.088));
+    // 尾门单独压边，后窗有胶条、加热丝和雨刷。
+    paint(place(rbox(1.704,0.668,0.097,0.048),0,1.618,2.087));
+    trim(0,1.612,2.129,1.576,0.587,0.057,black,M.semi,0.027);
+    gl.add(M.glass,place(boundsUV(rbox(1.501,0.532,0.016,0.008)),0,1.613,2.161));
+    for (let k=-4; k<=4; k++) ext.add(M.matte,place(box(1.404,0.0016,0.002),0,1.613+k*0.051,2.17),0x685849);
+    disc(0.552,1.371,2.18,0.032,0.05,dark);
+    ext.add(M.semi,rod([0.552,1.371,2.196],[0.204,1.452,2.199],0.011),dark);
+    trim(0.208,1.444,2.182,0.487,0.022,0.019);
+    paint(place(rbox(1.706,0.069,0.199,0.031),0,1.969,2.151));
+    trim(0,1.924,2.177,1.591,0.044,0.13);
+    trim(0,1.924,2.243,0.466,0.028,0.01,null,M.tail);
+    for (const s of [-1,1]) {
+      trim(s*0.681,1.033,2.157,0.008,0.575,0.01);
+      trim(s*0.805,1.044,2.166,0.195,0.463,0.1,0x100f14,M.semi,0.041);
+      trim(s*0.805,1.062,2.212,0.171,0.397,0.028,0x4d0b10);
+      for (const dx of [-0.052,0.052]) trim(s*0.805+dx,1.045,2.231,0.025,0.3,0.025,null,M.tail);
+      for (let i=-4; i<=4; i++) trim(s*0.805,1.045+i*0.031,2.24,0.145,0.0035,0.009,0x681619);
+      trim(s*0.805,1.229,2.232,0.13,0.015,0.016,null,M.amber);
+      trim(s*0.805,0.866,2.232,0.126,0.023,0.016,null,M.reverse);
+    }
+    for (const y of [0.852,1.224]) trim(0.662,y,2.169,0.088,0.044,0.047);
+    trim(-0.545,1.212,2.172,0.175,0.048,0.055);
+    badge('坦 克',-0.544,0.945,2.162,0.222,0.071);
+    badge('300',0.54,0.944,2.162,0.266,0.079);
+    // 备胎复合罩。圆肩向内翻边，中心留出后摄像头。
+    const shell = new THREE.LatheGeometry([[0.401,2.164],[0.416,2.197],[0.418,2.324],
+      [0.413,2.354],[0.397,2.378],[0.371,2.39],[0.336,2.39],[0.321,2.376],[0.318,2.357]]
+      .map(([r,z])=>new THREE.Vector2(r,z)),72).rotateX(PI/2);
+    paint(shell.translate(0,1.18,0));
+    disc(0,1.18,2.361,0.332,0.029,0x1d2025);
+    ring(0,1.18,2.377,0.309,0.006,M.metal,alloy);
+    ring(0,1.18,2.377,0.285,0.004,M.semi,black);
+    trim(0,1.18,2.383,0.612,0.141,0.028,black,M.semi,0.013);
+    badge('T A N K',0,1.18,2.399,0.487,0.13);
+    disc(0,1.058,2.392,0.028,0.033,black);
+    disc(0,1.058,2.411,0.012,0.008,0x4676a2,M.metal);
   }
 
   function buildFront() {
@@ -1281,53 +1419,138 @@ export function createVehicle(tank = false) {
     ext.add(M.matte, place(box(1.08, 0.06, 1.50), 0, 0.64, 1.36), C.chassis);            // 后地板
   }
 
+  function buildTankCabin(add) {
+    const leather = 0x292b2e, black = 0x0f1115, silver = 0xc6cbd2, gun = 0x535962;
+    const slab = (x,y,z,w,h,d,col,mat=M.semi,r=0.01,rx=0) =>
+      add(place(rbox(w,h,d,r,1),x,y,z,rx),col,mat);
+    const ring = (x,y,z,r,t,col,mat=M.metal) =>
+      add(place(new THREE.TorusGeometry(r,t,8,40),x,y,z),col,mat);
+    const disc = (x,y,z,r,d,col,mat=M.semi) =>
+      add(place(cyl(r,r,d,32),x,y,z,PI/2),col,mat);
+    slab(0,1.063,-0.667,1.663,0.394,0.314,leather,M.fabric,0.07);
+    slab(0,1.232,-0.661,1.66,0.094,0.343,leather,M.fabric,0.04);
+    slab(0,1.166,-0.511,1.644,0.177,0.064,gun,M.metal,0.026);
+    slab(0,1.082,-0.48,1.597,0.018,0.013,silver,M.metal);
+    slab(0,1.071,-0.487,1.595,0.004,0.011,0xeb7318,M.legends);
+    for (let i=-53;i<=53;i++) add(place(box(0.009,0.002,0.003),i*0.015,1.256,-0.49),0xcf875c,M.fabric);
+    // 悬置双屏微向上倾斜，银边、钢琴黑玻璃和显示面分层。
+    slab(-0.206,1.355,-0.554,0.807,0.178,0.052,gun,M.metal,0.019,-0.245);
+    slab(-0.206,1.357,-0.536,0.799,0.17,0.026,black,M.semi,0.013,-0.245);
+    int.add(display.material,place(new THREE.PlaneGeometry(0.779,0.151),-0.206,1.361,-0.521,-0.245));
+
+    // 四个带导流叶片的涡轮风口，中心是独立时钟。
+    for (const x of [-0.679,-0.128,0.128,0.679]) {
+      disc(x,1.17,-0.477,0.078,0.052,black);
+      ring(x,1.17,-0.452,0.07,0.007,silver);
+      ring(x,1.17,-0.448,0.061,0.003,0xd37528,M.legends);
+      for (let i=0; i<10; i++) add(box(0.005,0.044,0.015).rotateY(0.65).translate(0,0.038,0)
+        .rotateZ(i*PI/5).translate(x,1.17,-0.446),0x787e83,M.metal);
+      ring(x,1.17,-0.437,0.023,0.003,silver);
+      disc(x,1.17,-0.44,0.021,0.014,black);
+      slab(x,1.17,-0.43,0.041,0.006,0.009,silver,M.metal);
+    }
+    disc(0,1.171,-0.462,0.044,0.043,black);
+    ring(0,1.171,-0.44,0.043,0.004,silver);
+    for(let i=0;i<12;i++) add(box(0.002,0.006,0.003).translate(0,0.033,0)
+      .rotateZ(i*PI/6).translate(0,1.171,-0.439),0xffffff,M.legends);
+    for(const [x,y] of [[0.022,0.016],[-0.016,0.01]]) add(rod([0,1.171,-0.436],[x,1.171+y,-0.436],0.0018),silver,M.legends);
+    slab(0.429,1.17,-0.421,0.332,0.05,0.062,leather,M.fabric,0.021);
+    for (const x of [0.255,0.603]) slab(x,1.17,-0.45,0.041,0.071,0.114,silver,M.metal,0.016);
+    slab(0.426,0.966,-0.507,0.406,0.18,0.026,leather,M.fabric);
+    slab(0.426,1.027,-0.49,0.106,0.017,0.018,gun,M.metal);
+    // 转向柱、拨杆与点火按钮
+    add(rod([-0.4,1.113,-0.343],[-0.4,1.057,-0.56],0.058,24),black,M.semi);
+    for(const s of [-1,1]) {
+      add(rod([-0.4,1.095,-0.427],[-0.4+s*0.178,1.116,-0.421],0.01),black,M.semi);
+      slab(-0.4+s*0.168,1.116,-0.421,0.065,0.028,0.031,leather);
+    }
+    ring(-0.241,1.136,-0.469,0.023,0.003,silver);
+    disc(-0.241,1.136,-0.474,0.021,0.016,0x971c16);
+    // 空调、金属拨键、换挡杆与地形选择旋钮
+    slab(0,0.97,-0.475,0.393,0.192,0.145,black,M.semi,0.026,-0.31);
+    for (const x of [-0.152,0.152]) {
+      disc(x,1.021,-0.396,0.033,0.046,gun,M.metal);
+      ring(x,1.021,-0.373,0.028,0.004,silver);
+      disc(x,1.021,-0.374,0.024,0.009,black);
+      slab(x,1.039,-0.368,0.004,0.008,0.003,0xffffff,M.legends);
+    }
+    for (let i=-3;i<=3;i++) {
+      slab(i*0.032,1.016,-0.405,0.028,0.04,0.039,leather);
+      slab(i*0.032,1.023,-0.384,0.012,0.003,0.004,i ? 0xffffff : 0xff3f1a,M.legends);
+      slab(i*0.04,0.963,-0.393,0.034,0.023,0.043,silver,M.metal);
+    }
+    slab(0,0.805,-0.045,0.382,0.198,0.834,leather,M.fabric,0.047);
+    slab(0,0.903,-0.144,0.344,0.029,0.532,gun,M.metal);
+    slab(0,0.916,-0.14,0.322,0.015,0.514,black);
+    slab(-0.052,0.93,-0.222,0.115,0.03,0.2,gun,M.metal);
+    slab(-0.052,0.991,-0.214,0.068,0.127,0.071,black,M.semi,0.018,-0.22);
+    slab(-0.052,1.057,-0.208,0.096,0.054,0.089,silver,M.metal,0.018);
+    slab(-0.052,1.076,-0.208,0.085,0.026,0.075,black);
+    for(const z of [-0.275,-0.122]) {
+      add(place(cyl(0.043,0.048,0.039,32),0.084,0.946,z),silver,M.metal);
+      add(place(cyl(0.038,0.038,0.01,32),0.084,0.967,z),leather,M.semi);
+      slab(0.084,0.973,z-0.025,0.004,0.003,0.014,0xff8934,M.legends);
+    }
+    slab(0,0.935,0.23,0.372,0.128,0.349,leather,M.fabric,0.04);
+  }
+
   function buildInterior() {
-    const trim = tank ? 0x272a2c : 0x35322c, dash = tank ? 0x17191b : 0x2c2a26, seat = tank ? 0x322e2a : 0x5a4b36, liner = 0x8b867a;
+    const trim = tank ? 0x272a2c : 0x35322c, dash = tank ? 0x17191b : 0x2c2a26, seat = tank ? 0x343437 : 0x5a4b36, liner = tank ? 0x353438 : 0x8b867a;
     const add = (g, col, mat = M.matte) => int.add(mat, g, col);
     // 防火墙 & 仪表台
     add(place(box(1.72, 0.62, 0.05), 0, 0.92, -0.805), trim);
-    const prof = polyShape([[-0.805, 1.02], [-0.805, 1.268], [-0.56, 1.288], [-0.515, 1.272], [-0.50, 1.235], [-0.535, 1.09], [-0.62, 1.02]]);
-    add(sidePanel(prof, 1, 0.835, 1.67, 0.018), dash);
-    add(place(rbox(1.62, 0.018, 0.035, 0.008), 0, 1.272, -0.52), 0x171614, M.semi);
-    add(place(rbox(1.60, 0.012, 0.012, 0.004), 0, 1.205, -0.508), C.steel, M.metal);
-    // 仪表罩
-    add(place(rbox(0.36, 0.13, 0.075, 0.03), EYE[0], 1.334, -0.545), dash);
-    add(place(rbox(0.37, 0.02, 0.115, 0.009), EYE[0], 1.408, -0.522, -0.08), 0x1c1b18);
-    for (const s of [-1, 1]) add(place(rbox(0.018, 0.12, 0.09, 0.008), EYE[0] + s * 0.174, 1.347, -0.52), 0x1c1b18);
-    add(rod([EYE[0], 1.21, -0.37], [EYE[0], 1.07, -0.63], 0.035, 12), 0x1a1a18, M.semi);
-    for (const s of [-1, 1]) add(rod([EYE[0], 1.18, -0.44], [EYE[0] + s * 0.13, 1.19, -0.415], 0.009), 0x141412, M.semi);
-    // 出风口
-    for (const x of [-0.72, -0.10, 0.10, 0.70]) {
-      add(place(rbox(0.15, 0.07, 0.022, 0.01), x, 1.19, -0.505), 0x121210, M.semi);
-      for (let k = 0; k < 3; k++) add(place(box(0.125, 0.007, 0.012), x, 1.17 + k * 0.02, -0.492), C.gunmetal, M.metal);
+    if (tank) buildTankCabin(add);
+    else buildClassicCabin();
+    function buildClassicCabin() {
+      const prof = polyShape([[-0.805, 1.02], [-0.805, 1.268], [-0.56, 1.288], [-0.515, 1.272], [-0.50, 1.235], [-0.535, 1.09], [-0.62, 1.02]]);
+      add(sidePanel(prof, 1, 0.835, 1.67, 0.018), dash);
+      add(place(rbox(1.62, 0.018, 0.035, 0.008), 0, 1.272, -0.52), 0x171614, M.semi);
+      add(place(rbox(1.60, 0.012, 0.012, 0.004), 0, 1.205, -0.508), C.steel, M.metal);
+      // 仪表罩
+      add(place(rbox(0.36, 0.13, 0.075, 0.03), EYE[0], 1.334, -0.545), dash);
+      add(place(rbox(0.37, 0.02, 0.115, 0.009), EYE[0], 1.408, -0.522, -0.08), 0x1c1b18);
+      for (const s of [-1, 1]) add(place(rbox(0.018, 0.12, 0.09, 0.008), EYE[0] + s * 0.174, 1.347, -0.52), 0x1c1b18);
+      add(rod([EYE[0], 1.113, -0.343], [EYE[0], 1.07, -0.63], 0.035, 12), 0x1a1a18, M.semi);
+      for (const s of [-1, 1]) add(rod([EYE[0], 1.18, -0.44], [EYE[0] + s * 0.13, 1.19, -0.415], 0.009), 0x141412, M.semi);
+      // 出风口
+      for (const x of [-0.72, -0.10, 0.10, 0.70]) {
+        add(place(rbox(0.15, 0.07, 0.022, 0.01), x, 1.19, -0.505), 0x121210, M.semi);
+        for (let k = 0; k < 3; k++) add(place(box(0.125, 0.007, 0.012), x, 1.17 + k * 0.02, -0.492), C.gunmetal, M.metal);
+      }
+      // 中控、收音机、旋钮
+      add(place(rbox(0.36, 0.28, 0.12, 0.02), 0, 1.02, -0.55), dash);
+      add(place(rbox(0.28, 0.07, 0.01, 0.004), 0, 1.09, -0.486), C.silver, M.metal);
+      add(place(box(0.15, 0.028, 0.006), 0, 1.095, -0.479), 0x14302a, M.semi);
+      for (const x of [-0.11, 0.11]) add(place(cyl(0.018, 0.018, 0.03, 14), x, 1.09, -0.47, PI / 2), C.black, M.semi);
+      for (const x of [-0.09, 0, 0.09]) add(place(cyl(0.026, 0.026, 0.02, 16), x, 0.99, -0.485, PI / 2), C.black, M.semi);
+      // 台面罗盘/倾角仪
+      add(place(cyl(0.047, 0.056, 0.022, 20), 0.02, 1.296, -0.64), C.black, M.semi);
+      add(place(new THREE.SphereGeometry(0.037, 20, 12), 0.02, 1.326, -0.64), 0x1d3b3f, M.semi);
+      add(place(new THREE.TorusGeometry(0.038, 0.004, 6, 24), 0.02, 1.326, -0.64, PI / 2), C.silver, M.metal);
+      // 副驾扶手
+      add(pipe([[0.27, 1.19, -0.50], [0.29, 1.22, -0.45], [0.60, 1.22, -0.45], [0.62, 1.19, -0.50]], 0.016, 8), C.black, M.semi);
+      // 台面除霜口
+      for (const x of [-0.55, 0.45]) for (let k = 0; k < 6; k++) add(place(box(0.028, 0.006, 0.07), x + k * 0.042, 1.286, -0.69, 0.082), 0x0c0c0b);
+      // 档把
+      add(place(rbox(0.34, 0.24, 0.75, 0.04), 0, 0.74, -0.18), trim);
+      add(rod([0.03, 0.85, -0.26], [-0.02, 1.08, -0.18], 0.012), C.gunmetal, M.metal);
+      add(place(new THREE.SphereGeometry(0.035, 16, 10), -0.02, 1.095, -0.178), C.black, M.semi);
+      add(place(cyl(0.026, 0.06, 0.09, 14), 0.025, 0.89, -0.255), 0x1c1a16);
+      add(rod([0.12, 0.85, -0.14], [0.13, 1.00, -0.08], 0.009), C.gunmetal, M.metal);
+      add(place(new THREE.SphereGeometry(0.022, 12, 8), 0.13, 1.008, -0.078), C.rust, M.semi);
     }
-    // 中控、收音机、旋钮
-    add(place(rbox(0.36, 0.28, 0.12, 0.02), 0, 1.02, -0.55), dash);
-    add(place(rbox(0.28, 0.07, 0.01, 0.004), 0, 1.09, -0.486), C.silver, M.metal);
-    add(place(box(0.15, 0.028, 0.006), 0, 1.095, -0.479), 0x14302a, M.semi);
-    for (const x of [-0.11, 0.11]) add(place(cyl(0.018, 0.018, 0.03, 14), x, 1.09, -0.47, PI / 2), C.black, M.semi);
-    for (const x of [-0.09, 0, 0.09]) add(place(cyl(0.026, 0.026, 0.02, 16), x, 0.99, -0.485, PI / 2), C.black, M.semi);
-    // 台面罗盘/倾角仪
-    add(place(cyl(0.047, 0.056, 0.022, 20), 0.02, 1.296, -0.64), C.black, M.semi);
-    add(place(new THREE.SphereGeometry(0.037, 20, 12), 0.02, 1.326, -0.64), 0x1d3b3f, M.semi);
-    add(place(new THREE.TorusGeometry(0.038, 0.004, 6, 24), 0.02, 1.326, -0.64, PI / 2), C.silver, M.metal);
-    // 副驾扶手
-    add(pipe([[0.27, 1.19, -0.50], [0.29, 1.22, -0.45], [0.60, 1.22, -0.45], [0.62, 1.19, -0.50]], 0.016, 8), C.black, M.semi);
-    // 台面除霜口
-    for (const x of [-0.55, 0.45]) for (let k = 0; k < 6; k++) add(place(box(0.028, 0.006, 0.07), x + k * 0.042, 1.286, -0.69, 0.082), 0x0c0c0b);
-    // 档把
-    add(place(rbox(0.34, 0.24, 0.75, 0.04), 0, 0.74, -0.18), trim);
-    add(rod([0.03, 0.85, -0.26], [-0.02, 1.08, -0.18], 0.012), C.gunmetal, M.metal);
-    add(place(new THREE.SphereGeometry(0.035, 16, 10), -0.02, 1.095, -0.178), C.black, M.semi);
-    add(place(cyl(0.026, 0.06, 0.09, 14), 0.025, 0.89, -0.255), 0x1c1a16);
-    add(rod([0.12, 0.85, -0.14], [0.13, 1.00, -0.08], 0.009), C.gunmetal, M.metal);
-    add(place(new THREE.SphereGeometry(0.022, 12, 8), 0.13, 1.008, -0.078), C.rust, M.semi);
 
     // 座椅
     const chair = (x, z) => {
       add(place(rbox(0.50, 0.14, 0.48, 0.055, 3), x, 0.86, z), seat);
       add(place(rbox(0.50, 0.60, 0.13, 0.06, 3), x, 1.16, z + 0.30, -0.12), seat);
-      for (const s of [-1, 1]) add(place(rbox(0.09, 0.52, 0.17, 0.042), x + s * 0.21, 1.15, z + 0.285, -0.12), 0x463b2b);
+      for (const s of [-1, 1]) add(place(rbox(0.09, 0.52, 0.17, 0.042), x + s * 0.21, 1.15, z + 0.285, -0.12), tank ? 0x231f1d : 0x463b2b, M.fabric);
+      for (const s of [-1,1]) {
+        add(place(rbox(0.087,0.098,0.405,0.04), x+s*0.203,0.916,z),seat,M.fabric);
+        add(rod([x+s*0.167,0.952,z+0.171],[x+s*0.167,1.366,z+0.221],0.003),tank ? 0xdc7837 : C.khaki);
+      }
+      for(let k=0;k<6;k++) add(place(rbox(0.318,0.054,0.032,0.014,1),
+        x,1.003+k*0.061,z+0.214+k*0.007,-0.12),seat,M.fabric);
       for (const s of [-1, 1]) add(rod([x + s * 0.07, 1.42, z + 0.33], [x + s * 0.07, 1.54, z + 0.355], 0.009), C.gunmetal, M.metal);
       add(place(rbox(0.27, 0.17, 0.10, 0.045), x, 1.56, z + 0.36, -0.08), seat);
       add(place(box(0.34, 0.18, 0.40), x, 0.72, z), C.chassis);
@@ -1344,13 +1567,21 @@ export function createVehicle(tank = false) {
       add(place(box(0.03, 0.58, 1.80), s * 0.818, 0.96, 0.09), trim);
       add(place(rbox(0.045, 0.03, 2.92, 0.012), s * 0.822, 1.29, 0.66), 0x1d1c19, M.semi);
       add(place(rbox(0.07, 0.055, 0.42, 0.022), s * 0.80, 1.07, -0.12), 0x22201c);
+      add(place(rbox(0.033,0.17,0.69),s*0.801,1.15,-0.18),seat,M.fabric);
+      add(place(rbox(0.044,0.05,0.17),s*0.78,1.182,-0.383),C.black,M.semi);
+      add(place(rbox(0.027,0.014,0.114),s*0.76,1.184,-0.394),C.silver,M.metal);
+      add(place(rbox(0.059,0.047,0.378),s*0.761,1.082,-0.136),trim,M.semi);
+      add(place(box(0.009,0.004,0.662),s*0.783,1.223,-0.181),tank ? 0xdf7b31 : C.khaki,M.legends);
       // A / B / C 柱内饰
-      add(rod([s * 0.828, 1.29, -0.765], [s * 0.782, 1.89, -0.525], 0.026), liner);
+      add(place(rbox(0.081,0.757,0.122,0.039),s*0.818,1.605,-0.615,0.38,0,s*0.079),liner,M.fabric);
+      add(rod([s*0.805,1.31,-0.683],[s*0.761,1.884,-0.46],0.013),trim);
+      add(place(rbox(0.082,0.054,1.011),s*0.822,1.288,-0.233),trim,M.fabric);
       add(tumble(place(box(0.022, 0.62, 0.11), s * 0.826, 1.60, 0.28)), liner);
       add(tumble(place(box(0.022, 0.62, 0.12), s * 0.826, 1.60, 1.235)), liner);
       // 顶部拉手
       add(pipe([[s * 0.76, 1.89, -0.05], [s * 0.73, 1.855, 0.0], [s * 0.73, 1.855, 0.16], [s * 0.76, 1.89, 0.21]], 0.012, 6), C.black, M.semi);
     }
+    add(place(rbox(1.644,0.066,0.143),0,1.905,-0.475),liner,M.fabric);
     // 顶棚 + 遮阳板 + 内后视镜
     add(place(box(1.62, 0.015, 2.56), 0, 1.918, 0.80), liner);
     for (const x of [-0.42, 0.42]) hid.add(M.matte, place(rbox(0.50, 0.022, 0.17, 0.009), x, 1.90, -0.415), 0x777267);
@@ -1382,14 +1613,18 @@ export function createVehicle(tank = false) {
     // 轮毂桶与刹车鼓
     b.add(M.matte, along(cyl(0.262, 0.262, 0.23, 40, true), 0), C.chassis);
     b.add(M.matte, along(cyl(0.255, 0.255, 0.012, 32), 0.02), 0x0e0e0d);
-    b.add(M.metal, along(cyl(0.16, 0.16, 0.05, 24), 0.05), 0x4c4640);
+    b.add(M.metal, along(cyl(0.199,0.199,0.022,48),0.061),0x797b7c);
+    for (const radius of [0.138,0.19]) b.add(M.metal,new THREE.TorusGeometry(radius,0.003,5,40).rotateY(PI/2).translate(0.074,0,0),C.gunmetal);
     if (tank) {
-      b.add(M.metal, along(new THREE.TorusGeometry(0.244, 0.013, 8, 48).rotateX(PI/2), 0.13), 0x9c9fa2);
-      for (let i = 0; i < 6; i++) {
-        for (const d of [-1, 1]) {
-          const spoke = rbox(0.048, 0.206, 0.032, 0.009).rotateX(0.28*d)
-            .translate(0.12, 0.147, d*0.037).rotateX(i*PI/3);
-          b.add(M.metal, spoke, 0x696d70);
+      // 双叉轮辐，每支都有深色筋和切削亮面。
+      for (const d of [-1,1]) {
+        const spoke = (pts, depth, x) => panel(polyShape(pts.map(([r,z])=>[-d*z,r])),depth,0.003)
+          .rotateY(PI/2).translate(x,0,0);
+        const base = spoke([[0.061,-0.024],[0.146,0.006],[0.236,0.012],[0.228,0.089],[0.15,0.05],[0.064,0.024]],0.044,0.095);
+        const edge = spoke([[0.079,0.01],[0.155,0.023],[0.236,0.031],[0.226,0.069],[0.156,0.042]],0.009,0.138);
+        for(let i=0;i<6;i++) {
+          b.add(M.semi,base.clone().rotateX(i*PI/3),0x24282d);
+          b.add(M.metal,edge.clone().rotateX(i*PI/3),0xd3d8dc);
         }
       }
     } else {
@@ -1404,13 +1639,14 @@ export function createVehicle(tank = false) {
     }
     const ring = (r, t, x, col) => b.add(M.metal, new THREE.TorusGeometry(r, t, 8, 48).rotateY(PI / 2).translate(x, 0, 0), col);
     ring(0.249, 0.019, 0.128, tank ? 0x343536 : C.rim);
-    if (!tank) ring(0.224, 0.009, 0.118, C.gunmetal);
-    b.add(M.metal, along(cyl(0.085, 0.105, 0.04, 28), 0.128), C.rim);
-    b.add(M.metal, along(cyl(0.052, 0.064, 0.055, 20), 0.158), C.silver);
+    if (tank) ring(0.245,0.004,0.147,C.silver);
+    else ring(0.224, 0.009, 0.118, C.gunmetal);
+    b.add(M.metal, along(cyl(0.085, 0.105, 0.04, 28), 0.128), tank ? 0x45484a : C.rim);
+    b.add(M.metal, along(cyl(0.052, 0.064, 0.055, 20), 0.158), tank ? 0x30353c : C.silver);
     b.add(M.semi, along(cyl(0.028, 0.032, 0.012, 16), 0.19), C.black);
     for (let i = 0; i < 6; i++) {
       const a = (i / 6) * PI * 2 + 0.26;
-      b.add(M.metal, along(cyl(0.012, 0.014, 0.028, 6), 0.155).translate(0, Math.cos(a) * 0.082, Math.sin(a) * 0.082), C.gunmetal);
+      b.add(M.metal, along(cyl(0.012, 0.014, 0.028, 6), 0.155).translate(0, Math.cos(a) * 0.082, Math.sin(a) * 0.082), tank ? C.silver : C.gunmetal);
     }
     b.add(M.semi, along(cyl(0.006, 0.006, 0.035, 6), 0.133).translate(0, 0.222, 0), C.black); // 气门嘴
     return [...b.map].map(([mat, list]) => {

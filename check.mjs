@@ -556,6 +556,8 @@ try {
         assert(dist(outside.cam, inside.cam) > 1, '切换后相机位置几乎没变');
         assert(dist(inside.cam, inside.pos) < dist(outside.cam, outside.pos), '车内相机没有比车外更靠近车');
         assert(dot(inside.camForward, inside.carForward ?? outside.camForward) > 0.7, '车内视角没有朝向车头');
+        assert(await page.evaluate(() => game.car.getObjectByName('gauges') &&
+          !game.car.getObjectByName('interior:digitalDashboard')), '经典探险车应使用指针仪表');
         return await shot('cockpit.jpg');
       } finally {
         await action('camera');
@@ -813,6 +815,25 @@ try {
       await shot('.tools/tank-lake-night.jpg');
       await action('camera');
       await shot('.tools/tank-lake-cockpit.jpg');
+      const instruments = () => page.evaluate(() => {
+        const { car } = game;
+        const panel = car.getObjectByName('interior:digitalDashboard').material;
+        const wheel = car.getObjectByName('steeringWheel');
+        const axle = name => car.getObjectByName('wheel' + name).position.z;
+        const dial = panel.map.image.getContext('2d').getImageData(95,105,120,90);
+        return {
+          speedPixels: dial.data.reduce((sum,v,i) => sum + (i%4 === 0 ? v : 0),0),
+          rotation: wheel.rotation.z, brightness: panel.color.r,
+          wheelbase: axle('RL')-axle('FL'), analog: !!car.getObjectByName('gauges'),
+        };
+      });
+      const parked = await instruments();
+      assert(!parked.analog && parked.brightness < 1 && Math.abs(parked.wheelbase-2.75)<1e-5,
+        '坦克 300 夜间双屏或轴距异常');
+      await holding(['KeyW','KeyD'], () => step(32));
+      const moving = await instruments();
+      assert(moving.rotation < -0.1 && moving.speedPixels !== parked.speedPixels, '转向或双屏车速未随行驶更新');
+      await reset(before.s);
       await action('camera');
       for (const [weather, time] of [['rain','dawn'],['snow','day'],['fog','dusk'],['cloud','night'],['clear','auto']]) {
         await action('routes');
