@@ -40,12 +40,10 @@ export function createDrive(scene, car, obstacles = []) {
   let freeTime = 0, offAmt = 0, impact = 0, wasHit = false;
   const spring = { heave: 0, heaveV: 0, pitch: 0, pitchV: 0, roll: 0, rollV: 0 };
 
-  // Optional: if the main program sets car.userData.body (a child holding the shell but
-  // not the wheels), visible suspension travel goes there and the root stays on the ground.
-  let bodyNode = null;
-  const bodyBase = { y: 0, q: new THREE.Quaternion() };
+  // 顺序与模型的 FL、FR、RL、RR 一致。每个弹簧只响应本轮接地点。
+  const corners = Array.from({ length: 4 }, () => ({ y: 0, velocity: 0, ground: 0 }));
   const euler = new THREE.Euler(0, 0, 0, 'YXZ');
-  const tmpQ = new THREE.Quaternion();
+  const contact = new THREE.Vector3();
 
   const dust = createDust(scene);
   const shadow = createContactShadow(scene);
@@ -261,41 +259,43 @@ export function createDrive(scene, car, obstacles = []) {
     spring[key] += spring[key + 'V'] * dt;
   }
 
-  function pose() {
+  function pose(dt = 0) {
     const b = basis(h);
-    const at = (r, f) => ground(x + b.rx * r + b.fx * f, z + b.rz * r + b.fz * f);
-    const t = (car.userData.track ?? TRACK) / 2, w = (car.userData.wheelbase ?? WHEELBASE) / 2;
-    const fl = at(-t, w), fr = at(t, w), rl = at(-t, -w), rr = at(t, -w);
-    const mean = (fl + fr + rl + rr) / 4;
-    const slopeF = (fl + fr - rl - rr) / (4 * w);
-    const slopeR = (fr + rr - fl - rl) / (4 * t);
-    // a rigid plane cannot touch a twisted patch with all four tyres: split the error
-    const twist = Math.abs(fl - fr - rl + rr) / 4;
-    const groundPitch = Math.atan(slopeF);
-    const groundRoll = Math.atan(slopeR * Math.cos(groundPitch));
-    let y = mean + twist * 0.5;
+    const { track = TRACK, wheelbase = WHEELBASE, frontAxle = -wheelbase/2, suspension = 1 } = car.userData;
+    const half = track / 2, rearAxle = frontAxle + wheelbase;
+    // 车轮贴地，簧上质量通过阻尼弹簧跟随。跳转、重置和换车时直接落到地面。
+    const omega = 13 * suspension;
+    for (let i = 0; i < 4; i++) {
+      const r = i % 2 ? half : -half, f = i < 2 ? -frontAxle : -rearAxle;
+      const corner = corners[i];
+      const y = ground(x + b.rx*r + b.fx*f, z + b.rz*r + b.fz*f);
+      if (!dt) {
+        corner.y = y;
+        corner.velocity = 0;
+      } else {
+        // 半隐式阻尼项，保留长坡共同上升速度，滤掉搓板路的高频冲击。
+        const roadSpeed = clamp((y - corner.ground) / dt, -3, 3);
+        const damping = 1.46 * omega;
+        corner.velocity += dt * (omega*omega*(y - corner.y) + damping * (0.65*roadSpeed - corner.velocity));
+        corner.y = y + clamp(corner.y + dt*corner.velocity - y, -0.105, 0.14);
+      }
+      corner.ground = y;
+    }
+    const [fl, fr, rl, rr] = corners;
+    const front = (fl.y + fr.y) / 2, rear = (rl.y + rr.y) / 2;
+    const slope = (front - rear) / wheelbase;
+    const roll = (fr.y - fl.y + rr.y - rl.y) / (2 * track);
+    const pitch = Math.atan(slope) + clamp(spring.pitch, -0.065, 0.055);
+    car.position.set(x, rear + rearAxle * slope + clamp(spring.heave, -0.065, 0.07), z);
+    car.quaternion.setFromEuler(euler.set(pitch, -h, Math.atan(roll*Math.cos(pitch)) + clamp(spring.roll, -0.07, 0.07)));
 
-    const node = car.userData.body && car.userData.body.isObject3D ? car.userData.body : null;
-    if (node !== bodyNode) {
-      if (bodyNode) { bodyNode.position.y = bodyBase.y; bodyNode.quaternion.copy(bodyBase.q); }
-      bodyNode = node;
-      if (node) { bodyBase.y = node.position.y; bodyBase.q.copy(node.quaternion); }
+    // 在车身坐标系中求解轮跳，补偿俯仰、侧倾造成的接地点位移。
+    const up = Math.max(0.5, contact.set(0, 1, 0).applyQuaternion(car.quaternion).y);
+    for (let i = 0; i < 4; i++) {
+      contact.set(i % 2 ? half : -half, 0, i < 2 ? frontAxle : rearAxle)
+        .applyQuaternion(car.quaternion).add(car.position);
+      drive.travel[i] = clamp((ground(contact.x, contact.z) - contact.y) / up, -0.18, 0.145);
     }
-    let pitch = groundPitch, roll = groundRoll;
-    if (node) {
-      node.position.y = bodyBase.y + clamp(spring.heave, -0.07, 0.07);
-      euler.set(spring.pitch, 0, spring.roll);
-      node.quaternion.copy(tmpQ.setFromEuler(euler)).multiply(bodyBase.q);
-    } else {
-      // whole rig moves, tyres included: keep travel small so they stay planted
-      const dp = clamp(spring.pitch * 0.45, -0.018, 0.018);
-      const dr = clamp(spring.roll * 0.5, -0.025, 0.025);
-      pitch += dp; roll += dr;
-      y += clamp(spring.heave * 0.5, -0.012, 0.022) + (Math.abs(dp) * w + Math.abs(dr) * t) * 0.5;
-    }
-    car.position.set(x, y, z);
-    euler.set(pitch, -h, roll);
-    car.quaternion.setFromEuler(euler);
 
     drive.s = -z;
     drive.lean.pitch = spring.pitch; drive.lean.roll = spring.roll; drive.lean.heave = spring.heave;
@@ -307,7 +307,7 @@ export function createDrive(scene, car, obstacles = []) {
     time += dt;
     const n = Math.ceil(dt * 60 - 1e-6) || 1;
     for (let i = 0; i < n; i++) physics(dt / n, input);
-    pose();
+    pose(dt);
     drive.wheelSpin = (drive.wheelSpin + drive.speed * dt / 0.42) % (Math.PI * 2);
     const slip = Math.max(Math.abs(vLat), input.hand && Math.abs(drive.speed) > 2 ? 3 : 0);
     const launch = (input.gas || input.throttle > 0) && drive.speed >= 0 && drive.speed < 7 ? Math.max(0, throttle) * (1 - drive.speed / 7) : 0;
@@ -383,6 +383,7 @@ export function createDrive(scene, car, obstacles = []) {
   }
 
   const drive = {
+    travel: new Float32Array(4), refreshPose: pose,
     grip: 1, precipitation: '',
     speed: 0, steer: 0, brake: false, s: 0, offroad: false,
     // extras for the main program's wheel models (radians)

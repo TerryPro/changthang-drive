@@ -33,7 +33,7 @@
   </header>
 
   <nav class="tools hud" aria-label="游戏控制">
-    <button type="button" class="tool map-tool" data-action="routes" aria-label="路线、车辆、天气与时间" aria-haspopup="dialog">
+    <button type="button" class="tool map-tool" data-action="routes" aria-label="路线、车辆、天气、时间、车灯和雨刷" aria-haspopup="dialog">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m2.5 5 6-2.5 7 2.5 6-2.5V19l-6 2.5-7-2.5-6 2.5ZM8.5 2.5V19m7-14v16.5"/></svg>
       <span>行程</span><span class="tip">车辆与环境<kbd>L</kbd></span>
     </button>
@@ -68,6 +68,7 @@
   </section>
 
   <section class="route hud" aria-label="路线导航">
+    <div id="systems" hidden></div>
     <div id="stage" hidden><b id="stage-name"></b><span id="surface"></span></div>
     <div class="turn" id="turn" hidden>
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 20v-7a4 4 0 0 1 4-4h7m-4-4.500L18.500 9 14 13.500"/></svg>
@@ -88,6 +89,8 @@
     <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd>驾驶</span>
     <span><kbd class="wide">空格</kbd>手刹</span>
     <span><kbd>C</kbd>视角</span>
+    <span><kbd>B</kbd>车灯</span>
+    <span><kbd>V</kbd>雨刷</span>
     <span><kbd>R</kbd>回正</span>
   </div>
 
@@ -136,6 +139,8 @@
           <div><dt><kbd>A</kbd><kbd>D</kbd></dt><dd>转向（方向键同效）</dd></div>
           <div><dt><kbd>空格</kbd></dt><dd>手刹</dd></div>
           <div><dt><kbd>R</kbd></dt><dd>回正车辆</dd></div>
+          <div><dt><kbd>B</kbd></dt><dd>切换车灯</dd></div>
+          <div><dt><kbd>V</kbd></dt><dd>切换雨刷</dd></div>
           <div><dt><kbd>L</kbd></dt><dd>行程设置</dd></div>
           <div><dt><kbd>C</kbd></dt><dd>车内 / 车外</dd></div>
           <div><dt><kbd>M</kbd></dt><dd>静音</dd></div>
@@ -189,7 +194,7 @@
       <h2 id="routes-title">行程设置</h2>
       <div id="route-list"></div>
       <div id="choices"></div>
-      <p class="route-note">车辆与环境即时切换，保留进度。换路线将从起点出发。</p>
+      <p class="route-note">设置即时生效。仅切换路线时从新起点出发。</p>
       <p class="pad-hint for-pad">十字键选择 <kbd data-pad="a">A</kbd>确认 <kbd data-pad="b">B</kbd>返回</p>
       <button type="button" class="primary" data-action="routes">完成设置</button>
     </div>

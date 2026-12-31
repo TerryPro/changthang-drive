@@ -1,12 +1,15 @@
 import * as THREE from 'three';
+import { atmosphere } from './atmosphere.js';
 import { LENGTH, stages, isPass } from './route.js';
 
 export const options = {
   car: { label: '车辆', values: { expedition: '经典探险车', tank300: '坦克 300' } },
   weather: { label: '天气', values: { clear: '晴天', cloud: '阴天', rain: '降雨', snow: '飘雪', fog: '浓雾' } },
+  lights: { label: '车灯', values: { auto: '自动', low: '近光', high: '远光', fog: '雾灯', off: '关闭' } },
+  wipers: { label: '雨刷', values: { auto: '自动', slow: '慢速', fast: '快速', off: '关闭' } },
   time: { label: '时间', values: { auto: '自动', dawn: '清晨', day: '白天', dusk: '黄昏', night: '夜晚' } },
 };
-const query = new URLSearchParams(location.search);
+const query = new URLSearchParams(globalThis.location?.search);
 export const settings = {};
 for (const [key, { values }] of Object.entries(options)) {
   const value = query.get(key);
@@ -14,36 +17,10 @@ for (const [key, { values }] of Object.entries(options)) {
 }
 
 export const skyUniforms = {
+  ...atmosphere,
   dusk: { value: 0 }, dawn: { value: 0 }, night: { value: 0 },
   clouds: { value: 0 }, haze: { value: new THREE.Color() },
 };
-
-export const skyTint = /* glsl */`
-  float horizon = 1.0 - smoothstep(0.02, 0.48, dir.y);
-  vec3 day = gl_FragColor.rgb;
-  vec3 evening = day * vec3(0.92, 0.54, 0.51)
-    + vec3(0.17, 0.055, 0.043) * horizon + vec3(0.01, 0.014, 0.07);
-  vec3 morning = day * vec3(0.65,0.66,0.76) + vec3(0.31,0.15,0.06)*pow(horizon,3.0);
-  vec3 skyColor = mix(mix(day, evening, dusk), morning, dawn);
-  float altitude = smoothstep(0.04,0.30,dir.y);
-  vec3 dark = day * vec3(0.016,0.032,0.075) + vec3(0.004,0.008,0.021)*horizon;
-  // 将星点固定在天球上，转向时不随屏幕移动。
-  vec2 grid = dir.xz / (1.04+dir.y) * 245.0;
-  vec2 cell = floor(grid);
-  vec3 seed = fract(vec3(cell.xyx) * vec3(0.1031,0.1030,0.0973));
-  seed += dot(seed,seed.yzx + 33.33);
-  seed = fract((seed.xxy+seed.yzz)*seed.zyx);
-  float point = length(fract(grid) - (0.15+0.70*seed.xy));
-  float star = smoothstep(0.90,1.0,seed.z) * (1.0-smoothstep(0.025,0.22,point));
-  dark += star * altitude * vec3(0.78,0.89,1.0);
-  float moon = length(dir-normalize(vec3(-0.19,0.228,-1.0)));
-  dark += vec3(0.76,0.85,1.0) * (1.0-smoothstep(0.017,0.0185,moon) + 0.09*exp(-moon*31.0));
-  skyColor = mix(skyColor, dark, night);
-  float luma = dot(day, vec3(0.22,0.64,0.14));
-  vec3 overcast = haze * (0.61 + 0.48*luma + 0.15*altitude);
-  float mist = (1.0 - smoothstep(0.0,0.33,dir.y)) * smoothstep(0.45,0.9,clouds);
-  gl_FragColor.rgb = mix(mix(skyColor, overcast, clouds), haze, max(mist,smoothstep(0.91,1.0,clouds)));
-`;
 
 // 相机周围循环的雨丝和雪片，顶点以世界坐标计算，车辆前进时会穿过它们。
 function precipitation(scene) {
@@ -101,8 +78,34 @@ function precipitation(scene) {
   };
 }
 
+// 灯光投影纹理。近光左低右高，远光集中照向前方，雾灯压低并向两侧铺开。
+function beamPattern(mode) {
+  const n = 128, data = new Uint8Array(n*n*4);
+  for (let j=0; j<n; j++) for (let i=0; i<n; i++) {
+    const x = (i+0.5)/n*2-1, y = (j+0.5)/n*2-1;
+    const cutoff = mode === 'low' ? 0.075 + THREE.MathUtils.smoothstep(x, -0.14, 0.28)*0.055
+      : mode === 'high' ? 0.32 : 0.12;
+    const edge = 1 - THREE.MathUtils.smoothstep(y, cutoff-0.07, cutoff+0.025);
+    const hot = Math.exp(-x*x*5 - y*y*8);
+    const brightness = (0.025 + 0.975 * edge) * (0.58 + 0.42*hot);
+    const k = (j*n+i)*4;
+    data[k] = data[k+1] = data[k+2] = Math.round(255*brightness);
+    data[k+3] = 255;
+  }
+  const map = new THREE.DataTexture(data, n, n);
+  map.minFilter = map.magFilter = THREE.LinearFilter;
+  map.needsUpdate = true;
+  return map;
+}
+
 export function environment(scene, sun, fill, car, land) {
   const particles = precipitation(scene);
+  const patterns = { low: beamPattern('low'), high: beamPattern('high'), fog: beamPattern('fog') };
+  const reverse = new THREE.SpotLight(0xfffafa, 0, 16, 0.85, 0.76, 0);
+  reverse.name = 'reverseBeam';
+  reverse.position.set(0, 0.8, 2.57);
+  reverse.target.position.set(0,-0.72,10);
+  car.add(reverse, reverse.target);
   const beams = [-1, 1].map(side => {
     const light = new THREE.SpotLight(0xfff3d9, 0, 115, 0.34, 0.85, 0);
     light.position.set(side*0.69, 0.98, -2.34);
@@ -120,7 +123,15 @@ export function environment(scene, sun, fill, car, land) {
     const dusk = time === 'auto' ? THREE.MathUtils.smoothstep(drive.s, stages[6].s, LENGTH-300) : Number(time === 'dusk');
     const clouds = cloudiness[weather];
     const wet = weather === 'rain', snow = weather === 'snow';
-    const lamps = dark || dawn || dusk > 0.6 || wet || snow || weather === 'fog';
+    const auto = weather === 'fog' ? 'fog' : (dark || dawn || dusk > 0.6 || wet || snow) ? 'low' : 'off';
+    const lamps = settings.lights === 'auto' ? auto : settings.lights;
+    const wipers = settings.wipers === 'auto' ? (wet ? (Math.abs(drive.speed) > 17 ? 'fast' : 'slow') : 'off') : settings.wipers;
+    drive.lights = lamps;
+    drive.wipers = wipers;
+    atmosphere.wind.value.x += dt*11.7;
+    atmosphere.wind.value.y -= dt*4.1;
+    atmosphere.cover.value = clouds;
+    atmosphere.golden.value = Math.max(+dawn, dusk) * (1-clouds);
     skyUniforms.dusk.value = dusk;
     skyUniforms.dawn.value = Number(dawn);
     skyUniforms.night.value = Number(dark);
@@ -136,8 +147,21 @@ export function environment(scene, sun, fill, car, land) {
     scene.fog.color.lerp(haze, clouds);
     if (dark) scene.fog.color.setHex(0x192940);
     skyUniforms.haze.value.copy(scene.fog.color);
-    for (const light of beams) light.intensity = dark ? (snow ? 9 : isPass ? 26 : 14) : lamps ? 3 : 0;
-    vehicle.setLights(lamps);
+    const high = lamps === 'high', fog = lamps === 'fog';
+    const output = dark ? (snow ? 10 : isPass ? 29 : 16) : 3.5;
+    for (let i=0; i<beams.length; i++) {
+      const light = beams[i], side = i ? 1 : -1;
+      light.name = i ? 'rightBeam' : 'leftBeam';
+      light.map = patterns[lamps] || patterns.low;
+      light.distance = high ? 185 : fog ? 42 : 88;
+      light.angle = high ? 0.247 : fog ? 0.56 : 0.36;
+      light.color.setHex(fog ? 0xffc15d : high ? 0xf1f6ff : 0xfff1d6);
+      light.intensity = lamps === 'off' ? 0 : output * (high ? 1.52 : fog ? 0.75 : 1);
+      light.position.set(side * (fog ? 0.78 : 0.69), (fog ? 0.61 : 0.99) * vehicle.root.scale.y, -2.34);
+      light.target.position.set(side * (high ? 2.1 : fog ? 8 : 3.4), high ? 0.0 : fog ? -3.8 : -1.35, -49);
+    }
+    reverse.intensity = drive.speed < -0.3 ? (dark ? 10 : 2.8) : 0;
+    vehicle.setConditions(lamps, wipers, wet, dark);
     drive.grip = snow ? 0.73 : wet ? 0.84 : 1;
     drive.precipitation = snow ? 'snow' : wet ? 'rain' : '';
     land.weather.wet.value = Number(wet);

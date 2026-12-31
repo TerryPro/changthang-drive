@@ -134,6 +134,7 @@ export function createUI(action, input, settings, options, configure) {
   $('route-list').append(...cards);
   const current = cards[routes.indexOf(route)];
   const rows = [cards];
+  const selected = {};
   for (const [key, { label, values }] of Object.entries(options)) {
     const row = document.createElement('div');
     row.setAttribute('role', 'group');
@@ -155,6 +156,7 @@ export function createUI(action, input, settings, options, configure) {
       row.append(button);
       return button;
     });
+    selected[key] = buttons;
     rows.push(buttons);
     $('choices').append(row);
   }
@@ -354,7 +356,12 @@ export function createUI(action, input, settings, options, configure) {
     }
     autoHelp();
     // 焦点落在对话框本身，按住中的驾驶键不会误触按钮
-    if (next === 'routes') current.focus();
+    if (next === 'routes') {
+      for (const [key, buttons] of Object.entries(selected)) {
+        for (const b of buttons) b.setAttribute('aria-pressed', String(b.dataset[key] === settings[key]));
+      }
+      current.focus();
+    }
     else if (next) el[next].focus({ preventScroll: true });
     else document.activeElement?.blur?.();
   }
@@ -380,6 +387,16 @@ export function createUI(action, input, settings, options, configure) {
     root.classList.toggle('is-hidden', !!state.hidden);
     root.classList.toggle('is-cockpit', !!state.cockpit);
     el.restore.hidden = !state.hidden || overlay !== null;
+
+    const systems = [];
+    if (state.lights !== 'off' || settings.lights !== 'auto') {
+      systems.push('车灯 ' + options.lights.values[state.lights]);
+    }
+    if (state.wipers !== 'off' || settings.wipers !== 'auto') {
+      systems.push('雨刷 ' + options.wipers.values[state.wipers]);
+    }
+    $('systems').hidden = !systems.length;
+    setText($('systems'), systems.join('   ·   '));
 
     const camera = state.cockpit ? '切换至车外视角' : '切换至车内视角';
     if (el['btn-camera'].getAttribute('aria-label') !== camera) el['btn-camera'].setAttribute('aria-label', camera);

@@ -2,7 +2,8 @@
 // 坐标约定：s = -z，朝 -Z 前进，+X 为右；heading 从 -Z 向右为正（弧度），Object3D 偏航 = -heading。
 import * as THREE from 'three';
 import assets from 'game-assets';
-import { environment, options, settings, skyUniforms, skyTint } from './conditions.js';
+import { environment, options, settings, skyUniforms } from './conditions.js';
+import { initAtmosphere, skyGLSL } from './atmosphere.js';
 import { LENGTH, isPass } from './route.js';
 import { createTerrain, heightAt } from './terrain.js';
 import { createLandmarks } from './landmarks.js';
@@ -30,6 +31,7 @@ const KEYS = {
   Space: 'hand',
 };
 const ACTION_KEYS = {
+  KeyB: 'lights', KeyV: 'wipers',
   KeyC: 'camera', KeyM: 'sound', KeyR: 'reset', KeyH: 'hud', KeyP: 'pause', Escape: 'pause', KeyF: 'fullscreen', KeyL: 'routes',
 };
 // 过终点后的停车指令：油门与刹车同时给，drive 只制动、不会转为倒车。
@@ -59,6 +61,7 @@ function attachVehicle() {
   vehicle = models.get(settings.car);
   chassis.add(vehicle.root);
   Object.assign(chassis.userData, vehicle.chassis);
+  drive?.refreshPose();
 }
 
 function configure(key, value) {
@@ -66,7 +69,7 @@ function configure(key, value) {
   settings[key] = value;
   if (key === 'car') attachVehicle();
   updateEnvironment(0, drive, vehicle);
-  vehicle.update(0, drive.speed, drive.steer, drive.brake, state.cockpit);
+  vehicle.update(0, drive.speed, drive.steer, drive.brake, state.cockpit, drive.travel);
   vehicle.invalidateMirrors();
   updateCamera(0);
   land.update(0, camera);
@@ -238,11 +241,17 @@ function action(name) {
       state.choosing = !state.choosing;
       syncSound(true);
       break;
+    case 'lights':
+    case 'wipers': {
+      const values = Object.keys(options[name].values);
+      configure(name, values[(values.indexOf(settings[name])+1) % values.length]);
+      break;
+    }
     case 'camera':
       state.cockpit = !state.cockpit;
       view.yaw = view.pitch = 0;
       applyLens();
-      vehicle.update(0, drive.speed, drive.steer, drive.brake, state.cockpit);
+      vehicle.update(0, drive.speed, drive.steer, drive.brake, state.cockpit, drive.travel);
       updateCamera(0);
       land.update(0, camera);
       break;
@@ -298,7 +307,7 @@ function settle() {
   view.heading = carHeading();
   updateEnvironment(0, drive, vehicle);
   view.pivotY = chassis.position.y + PIVOT_HEIGHT;
-  vehicle.update(0, drive.speed, drive.steer, drive.brake, state.cockpit);
+  vehicle.update(0, drive.speed, drive.steer, drive.brake, state.cockpit, drive.travel);
   vehicle.invalidateMirrors();
   props.update(0, drive.s);
   updateCamera(0);
@@ -388,8 +397,7 @@ function createSky(panorama) {
       }`,
     fragmentShader: /* glsl */`
       uniform sampler2D panorama;
-      uniform float dusk, dawn, night, clouds;
-      uniform vec3 haze;
+      ${skyGLSL}
       varying vec3 vDir;
       void main() {
         vec3 dir = normalize(vDir);
@@ -402,7 +410,7 @@ function createSky(panorama) {
         dx.x -= floor(dx.x + 0.5);
         dy.x -= floor(dy.x + 0.5);
         gl_FragColor = textureGrad(panorama, uv, dx, dy);
-        ${skyTint}
+        gl_FragColor.rgb = skyLight(dir,uv.x,gl_FragColor.rgb);
         #include <colorspace_fragment>
       }`,
     side: THREE.BackSide,
@@ -483,7 +491,7 @@ function simulate(dt, controls) {
       }
     }
     updateEnvironment(dt, drive, vehicle);
-    vehicle.update(dt, drive.speed, drive.steer, drive.brake, state.cockpit);
+    vehicle.update(dt, drive.speed, drive.steer, drive.brake, state.cockpit, drive.travel);
     props.update(dt, drive.s);
   }
   updateCamera(dt);
@@ -513,6 +521,7 @@ function updateUI() {
     finished: state.finished,
     hidden: state.hidden,
     heading: carHeading(),
+    lights: drive.lights, wipers: drive.wipers,
     gamepad: pad.connected,
     padType: pad.type,
   });
@@ -558,6 +567,7 @@ async function boot() {
   const panorama = await new THREE.TextureLoader().loadAsync(assets['sky.webp']);
   panorama.colorSpace = THREE.SRGBColorSpace;
   panorama.wrapS = THREE.RepeatWrapping;
+  initAtmosphere(panorama.image);
   sky = createSky(panorama);
   scene.add(sky);
   scene.environment = createEnvironment(panorama);

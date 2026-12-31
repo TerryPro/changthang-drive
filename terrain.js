@@ -10,6 +10,8 @@
 //   scree_diff              brown_mud_rocks_01
 
 import * as THREE from 'three';
+import { atmosphere, cloudGLSL, skyGLSL } from './atmosphere.js';
+import { skyUniforms } from './conditions.js';
 import { roadX, roadY, LENGTH, isPass, landscape, stages } from './route.js';
 
 /* ------------------------------------------------------------------ 噪声 */
@@ -491,6 +493,7 @@ const vec3 M_SCREE = vec3(0.103, 0.079, 0.049);
 `;
 
 const TERRAIN_PARS = /* glsl */`
+${cloudGLSL}
 uniform float wet, flurry;
 uniform sampler2D tGround, tGroundN, tGravel, tGravelN, tSand, tRock, tRockN, tScree, tNoise;
 varying vec3 vW;
@@ -752,6 +755,9 @@ vData = aData;`);
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = gRough;')
       .replace('#include <normal_fragment_maps>', 'normal = normalize((viewMatrix * vec4(gNw, 0.0)).xyz);')
       .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>
+float cloudFactor = cloudShade(vW);
+reflectedLight.directDiffuse *= cloudFactor;
+reflectedLight.directSpecular *= cloudFactor;
 reflectedLight.directDiffuse *= vData.z * vec3(1.08, 0.99, 0.86);
 reflectedLight.directSpecular *= vData.z * 0.35;
 reflectedLight.indirectDiffuse *= vData.y * vec3(1.05, 0.99, 0.92);
@@ -937,6 +943,7 @@ vW = (modelMatrix * wp_).xyz;
 vBase = position.y;`);
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', `#include <common>
+${cloudGLSL}
 uniform sampler2D tRock, tRockN, tScree, tNoise;
 varying vec3 vW;
 varying float vBase;
@@ -949,6 +956,7 @@ tx /= M_ROCK;
 float l = dot(tx, vec3(0.3, 0.6, 0.1));
 vec3 grit = texture2D(tScree, (vW.xz + vW.y * 0.7) / 1.3).rgb / M_SCREE;
 float nz = texture2D(tNoise, vW.xz / 90.0 + vW.y / 37.0).r;
+diffuseColor.rgb *= mix(1.0,cloudShade(vW),0.67);
 diffuseColor.rgb *= mix(vec3(l), tx, 0.3) * mix(vec3(1.0), grit, 0.4);
 diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.34, 0.22, 0.11) * l, smoothstep(0.45, 0.95, fn.y) * smoothstep(0.35, 0.75, nz) * 0.6);
 diffuseColor.rgb *= mix(0.5, 1.0, smoothstep(-0.35, 0.2, vBase));`)
@@ -1223,6 +1231,7 @@ void main() {
     fragmentShader: /* glsl */`
 uniform sampler2D tWave, tNoise, tPano;
 uniform float uTime, uHasPano, daylight;
+${skyGLSL}
 uniform vec3 uSun;
 varying vec3 vW;
 varying float vDepth;
@@ -1237,7 +1246,7 @@ vec3 sky(vec3 d) {
   vec3 color = mix(vec3(0.52, 0.6, 0.66), vec3(0.09, 0.22, 0.45), pow(clamp(d.y, 0.0, 1.0), 0.5));
   if (uHasPano > 0.5) {
     vec2 uv = vec2(fract(0.5 + atan(d.x, -d.z) / 6.2831853), 0.5 + asin(clamp(d.y, -1.0, 1.0)) / 3.14159265);
-    color = textureLod(tPano, uv, 1.0).rgb;
+    color = skyLight(d,uv.x,textureLod(tPano, uv, 1.0).rgb);
   }
   return color;
 }
@@ -1270,7 +1279,7 @@ void main() {
   float shimmer = texture2D(tNoise, p / 1900.0).r;
   vec3 body = mix(vec3(0.07, 0.40, 0.31), vec3(0.004, 0.19, 0.215), smoothstep(0.15, 2.2, depth));
   body = mix(body, vec3(0.002, 0.082, 0.16), smoothstep(2.0, 6.0, depth + (shimmer - 0.5) * 2.0));
-  body *= 0.9 + 0.22 * gust;
+  body *= (0.9 + 0.22 * gust) * cloudShade(vW);
 
   vec3 refl = sky(R) * vec3(0.72, 0.87, 0.98);
   float a = clamp(smoothstep(0.0, 1.5, depth) * 0.86 + 0.08, 0.0, 0.95);
@@ -1292,7 +1301,7 @@ void main() {
   col = mix(col, vec3(0.62, 0.66, 0.6), lap * 0.55);
   alpha = max(alpha, lap * 0.45);
 
-  gl_FragColor = vec4(col * daylight, alpha);
+  gl_FragColor = vec4(col * daylight + refl * Fe * night * 0.8, alpha);
   #include <colorspace_fragment>
   #include <fog_fragment>
 }`,
@@ -1356,7 +1365,7 @@ export async function createTerrain(scene, assets, panorama) {
   const uTime = { value: 0 };
   const weather = { wet: { value: 0 }, flurry: { value: 0 }, daylight: { value: 1 } };
   const uniforms = {
-    ...weather,
+    ...atmosphere, ...weather,
     tGround: { value: ground }, tGroundN: { value: groundN }, tGravel: { value: gravel }, tGravelN: { value: gravelN },
     tSand: { value: sand }, tRock: { value: rockT }, tRockN: { value: rockN }, tScree: { value: scree },
     tNoise: { value: noiseTex }, uTime,
@@ -1441,7 +1450,7 @@ export async function createTerrain(scene, assets, panorama) {
   {
     const pano = panorama || null;
     const water = buildWater(makeWaterMaterial({
-      daylight: weather.daylight, tWave: { value: makeWaveTex() }, tNoise: { value: noiseTex }, tPano: { value: pano },
+      ...skyUniforms, daylight: weather.daylight, tWave: { value: makeWaveTex() }, tNoise: { value: noiseTex }, tPano: { value: pano },
       uHasPano: { value: pano ? 1 : 0 }, uTime, uSun: { value: SUN.clone() },
     }));
     root.add(water);

@@ -715,6 +715,58 @@ try {
       }
       return measure(lake);
     });
+    async function suspensionTest() {
+      await reset(5340);
+      const stats = await page.evaluate(() => {
+        const { car, drive, step, input } = window.game;
+        const pivots = ['FL','FR','RL','RR'].map(n => car.getObjectByName('wheel' + n));
+        const stats = { twist: 0, error: 0, peak: 0, lift: 0, dive: 0 };
+        try {
+          for (let i=0; i<180; i++) {
+            input.gas = i<104;
+            input.back = !input.gas;
+            step(1/60);
+            const [fl, fr, rl, rr] = drive.travel;
+            stats.twist = Math.max(stats.twist,Math.abs(fl-fr-rl+rr));
+            stats.lift = Math.max(stats.lift,drive.lean.pitch);
+            stats.dive = Math.min(stats.dive,drive.lean.pitch);
+            pivots.forEach((p,j) => {
+              const actual = (p.position.y - 0.42)*p.parent.scale.y;
+              stats.error = Math.max(stats.error, Math.abs(actual-drive.travel[j]));
+              stats.peak = Math.max(stats.peak,Math.abs(actual));
+            });
+          }
+          return stats;
+        } finally { input.gas = input.back = false; }
+      });
+      assert(stats.twist > 0.002 && stats.error < 0.0001 && stats.peak <= 0.181 &&
+        stats.lift > 0.01 && stats.dive < -0.01, JSON.stringify(stats));
+      await action('reset');
+      assert(await page.evaluate(() => !game.drive.lean.pitch && !game.drive.lean.roll), '回正后仍在晃动');
+      return '最大轮跳 ' + (stats.peak*100).toFixed(1) + ' cm';
+    }
+    await check('探险车四轮独立行程与加减速俯仰', suspensionTest);
+    await check('灯型切换与倒车照明', async () => {
+      await reset(620);
+      const profiles = {};
+      for (const mode of ['low','high','fog','off']) {
+        await page.keyboard.press('KeyB');
+        const beam = await page.evaluate(() => {
+          const light = game.car.getObjectByName('leftBeam');
+          return { distance: light.distance, angle: light.angle, power: light.intensity, mode: game.drive.lights };
+        });
+        profiles[mode] = beam;
+        assert(beam.mode === mode, '车灯快捷键异常');
+      }
+      await page.keyboard.press('KeyB');
+      const { low,high,fog,off } = profiles;
+      assert(high.distance > low.distance && low.distance > fog.distance && fog.angle > low.angle &&
+        high.power > low.power && off.power === 0, JSON.stringify(profiles));
+      await holding(['KeyS'], () => step(45));
+      assert(await page.evaluate(() => game.car.getObjectByName('reverseBeam').intensity > 0), '倒车灯未亮');
+      await action('reset');
+      assert(await page.evaluate(() => !game.car.getObjectByName('reverseBeam').intensity), '倒车灯未熄灭');
+    });
     await check('行程中切换车辆、时段和天气，保留位置并切入驾驶舱', async () => {
       await reset(9534);
       const before = await state();
@@ -743,8 +795,38 @@ try {
         const falling = ['rain', 'snow'].includes(weather);
         assert(data.precipitation === falling && (data.grip < 1) === falling, '降水或抓地力异常 ' + weather);
         assert((data.fog > 0.01) === (weather === 'fog'), '雾密度异常');
+        if (weather === 'rain') {
+          await action('camera');
+          const snapshot = () => page.evaluate(() => {
+            const drops = game.car.getObjectByName('windscreenRain');
+            const attr = drops.geometry.getAttribute('drop');
+            const sky = game.scene.getObjectByName('sky').material.uniforms;
+            let cleared = 0;
+            for (let i=0; i<attr.count; i++) if (attr.getW(i) < 0) cleared++;
+            return [game.car.getObjectByName('wiper').rotation.z,cleared,sky.wind.value.x,game.drive.wipers];
+          });
+          const start = await snapshot();
+          await step(22);
+          const wiping = await snapshot();
+          assert(wiping[0] > start[0] && wiping[1] > start[1]+50 && wiping[2] > start[2], '雨刷、水滴或云层未更新');
+          await shot('.tools/rain-cockpit.jpg');
+          await action('pause');
+          await step(35);
+          assert(JSON.stringify(await snapshot()) === JSON.stringify(wiping), '暂停后雨刷或云层继续运动');
+          await action('pause');
+          for (const mode of ['slow','fast','off','slow']) {
+            await page.keyboard.press('KeyV');
+            assert((await snapshot())[3] === mode, '雨刷切换异常 ' + mode);
+            if (mode === 'off') {
+              await step(30);
+              assert(Math.abs((await snapshot())[0]-0.075) < 1e-6, '雨刷没有归位');
+            }
+          }
+          await action('camera');
+        }
         await shot('.tools/lake-' + weather + '.jpg');
       }
+      await suspensionTest();
       await action('routes');
       await page.locator('[data-car="expedition"]').click();
       await action('routes');

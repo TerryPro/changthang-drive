@@ -7,6 +7,7 @@
 //   steer > 0（右）  → 方向盘 rotation.z < 0（驾驶员看去顺时针）
 //   speed > 0（前进）→ 车轮 rotation.x < 0（轮顶向 -Z 走）
 import * as THREE from 'three';
+import { createWindscreen } from './windscreen.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
@@ -501,6 +502,8 @@ export function createVehicle(tank = false) {
     glass: std('glass', { map: glassTexture(), transparent: true, roughness: 0.06, metalness: 0.35, depthWrite: false }),
     decal: std('decal', { map: decalMap, roughness: 0.5, transparent: false, alphaTest: 0.35, polygonOffset: true, polygonOffsetFactor: -2 }),
     headLens: std('headLens', { color: 0xdfe6e4, roughness: 0.08, metalness: 0.55, emissive: 0xfff1cc, emissiveIntensity: 0.22 }),
+    fogLens: std('fogLens', { color: 0xd5d4c8, roughness: 0.16, emissive: 0xffcb6e, emissiveIntensity: 0 }),
+    reverse: std('reverseLens', { color: 0xc5c8cc, roughness: 0.17, emissive: 0xffffff, emissiveIntensity: 0 }),
     amber: std('amber', { color: 0xd8780c, roughness: 0.18, metalness: 0.1, emissive: 0x7a3600, emissiveIntensity: 0.35 }),
     tail: std('tailRed', { color: 0x7c0b08, roughness: 0.16, metalness: 0.15, emissive: 0xff1205, emissiveIntensity: 0.18 }),
   };
@@ -518,6 +521,7 @@ export function createVehicle(tank = false) {
   };
   const paint = (g) => ext.add(M.paint, paintUV(g.index ? g.toNonIndexed() : g));
 
+  const windscreen = createWindscreen(root);
   buildBody();
   if (tank) buildTank();
   else {
@@ -554,7 +558,11 @@ export function createVehicle(tank = false) {
     }
     root.add(pivot);
     if (tank) pivot.scale.z = 0.922;
-    wheels.push({ pivot, spin, front: z === frontAxle });
+    const arm = new THREE.Mesh(rod([0, 0, 0], [Math.sign(x)*0.52, 0, 0], 0.043), M.tire);
+    arm.position.set(Math.sign(x)*0.18, WHEEL_R, z);
+    arm.name = 'controlArm' + name;
+    root.add(arm);
+    wheels.push({ pivot, spin, arm, front: z === frontAxle });
   }
 
   if (tank) {
@@ -734,11 +742,11 @@ export function createVehicle(tank = false) {
 
   // ─────────── 动画状态 ───────────
   let spinAngle = 0, steerVis = 0, lastSpeed = 0, accel = 0, time = 0, inited = false;
-  let headlights = false;
+  let headlights = false, wiperMode = 'off', rain = false, night = false;
   const pend = { x: 0, z: 0, vx: 0, vz: 0 };
   let cockpitState = null;
 
-  function update(dt = 0, speed = 0, steer = 0, brake = false, cockpit = false) {
+  function update(dt = 0, speed = 0, steer = 0, brake = false, cockpit = false, travel = null) {
     dt = Math.min(Math.max(dt || 0, 0), 0.1);
     speed = Number.isFinite(speed) ? speed : 0;
     steer = THREE.MathUtils.clamp(Number.isFinite(steer) ? steer : 0, -1, 1);
@@ -747,13 +755,19 @@ export function createVehicle(tank = false) {
 
     steerVis += (steer - steerVis) * (1 - Math.exp(-14 * dt));
     spinAngle = (spinAngle - (speed * dt) / wheelRadius) % (PI * 2);
-    for (const w of wheels) {
+    for (let i = 0; i < wheels.length; i++) {
+      const w = wheels[i];
+      const lift = (travel?.[i] ?? 0) / root.scale.y;
+      w.pivot.position.y = WHEEL_R + lift;
+      w.arm.rotation.z = Math.sign(w.pivot.position.x) * Math.atan2(lift, 0.52);
+      w.arm.scale.x = Math.hypot(0.52, lift) / 0.52;
       w.spin.rotation.x = spinAngle;
       if (w.front) w.pivot.rotation.y = -steerVis * MAX_STEER;
     }
     steeringWheel.rotation.z = -steerVis * 2.3;
 
-    M.headLens.emissiveIntensity = headlights ? 2.1 : 0.22;
+    windscreen(dt, wiperMode, rain, night, speed);
+    M.reverse.emissiveIntensity = speed < -0.3 ? 3 : 0;
     M.tail.emissiveIntensity = brake ? 2.4 : headlights ? 0.74 : 0.18;
     M.tail.color.setHex(brake ? 0xc0140c : 0x7c0b08);
     glow.visible = !!brake && !cockpit;
@@ -794,10 +808,18 @@ export function createVehicle(tank = false) {
   update(0, 0, 0, false, false);
 
   const chassis = {
-    wheelbase: REAR_Z - frontAxle, track: 2 * TRACK_X * root.scale.x,
+    frontAxle, wheelbase: REAR_Z - frontAxle, track: 2 * TRACK_X * root.scale.x,
     acceleration: tank ? 8.65 : 8.0, suspension: tank ? 0.79 : 1,
   };
-  return { root, chassis, update, setLights(on) { headlights = on; }, eye: new THREE.Vector3(...EYE).multiply(root.scale), renderMirrors, invalidateMirrors, prewarmMirrors };
+  function setConditions(lights, wipers, wet, dark) {
+    headlights = lights !== 'off';
+    M.headLens.emissiveIntensity = lights === 'high' ? 4.2 : headlights ? 1.9 : 0.13;
+    M.fogLens.emissiveIntensity = lights === 'fog' ? 3 : 0;
+    wiperMode = wipers;
+    rain = wet;
+    night = dark;
+  }
+  return { root, chassis, update, setConditions, eye: new THREE.Vector3(...EYE).multiply(root.scale), renderMirrors, invalidateMirrors, prewarmMirrors };
 
   // ═══════════════════════ 构件 ═══════════════════════
 
@@ -912,12 +934,6 @@ export function createVehicle(tank = false) {
     ext.add(M.semi, place(panel(seal, 0.068, 0.006), 0, BELT_Y, -0.837, rake), C.black);
     gl.add(M.glass, place(boundsUV(panel(roundedPath(hole, 0.075), 0.003, 0)), 0, BELT_Y, -0.808, rake));
 
-    // 雨刮
-    for (const x of [-0.42, 0.34]) {
-      ext.add(M.semi, rod([x, 1.287, -0.862], [x + 0.30, 1.322, -0.846], 0.008), C.black);
-      ext.add(M.matte, rod([x + 0.04, 1.318, -0.850], [x + 0.46, 1.33, -0.842], 0.007), C.rubber);
-      ext.add(M.metal, place(cyl(0.018, 0.018, 0.02, 10), x, 1.285, -0.862), C.gunmetal);
-    }
     // 前围通风板
     paint(place(rbox(1.77, 0.07, 0.15, 0.022), 0, 1.232, -0.855));
     ext.add(M.matte, place(box(1.45, 0.012, 0.055), 0, 1.268, -0.875), C.black);
@@ -966,7 +982,7 @@ export function createVehicle(tank = false) {
       ring(s*0.69, 0.99, -2.235, 0.137, 0.028, M.metal, 0x55585c);
       ring(s*0.69, 0.99, -2.258, 0.124, 0.012, M.headLens);
       trim(s*0.78, 0.99, -2.283, 0.34, 0.024, 0.02, null, M.headLens);
-      trim(s*0.76, 0.639, -2.30, 0.20, 0.062, 0.024, null, M.headLens);
+      trim(s*0.76, 0.639, -2.30, 0.20, 0.062, 0.024, null, M.fogLens);
       trim(s*0.70, 2.053, 0.83, 0.074, 0.076, 2.35, dark);
       trim(s*0.72, 2.069, 0.83, 0.045, 0.025, 2.17, alloy, M.metal);
     }
@@ -983,6 +999,7 @@ export function createVehicle(tank = false) {
       trim(s*0.799, 1.054, 2.162, 0.202, 0.457, 0.088, 0x261819, M.semi, 0.042);
       for (const dx of [-0.052, 0.052]) trim(s*0.805 + dx, 1.045, 2.209, 0.024, 0.317, 0.02, null, M.tail);
       trim(s*0.805, 1.236, 2.208, 0.127, 0.025, 0.02, null, M.amber);
+      trim(s*0.805, 0.865, 2.211, 0.14, 0.032, 0.019, null, M.reverse);
       trim(s*0.775, 0.56, 2.265, 0.17, 0.035, 0.016, null, M.tail);
     }
     paint(place(cyl(0.394, 0.409, 0.084, 64), 0, 1.18, 2.474, PI/2));
@@ -1042,6 +1059,7 @@ export function createVehicle(tank = false) {
       ext.add(M.semi, place(rbox(0.30, 0.27, 0.035, 0.045), s * 0.69, 0.985, -2.178), C.black);
       ext.add(M.metal, place(new THREE.TorusGeometry(0.103, 0.015, 8, 28), s * 0.69, 0.99, -2.205), C.silver);
       ext.add(M.amber, place(rbox(0.19, 0.06, 0.035, 0.012), s * 0.70, 0.775, -2.19));
+      ext.add(M.fogLens, place(rbox(0.135, 0.061, 0.024), s*0.856, 0.60, -2.312, 0, -s*0.22));
       // 前保险杠端头
       ext.add(M.semi, place(rbox(0.23, 0.2, 0.19, 0.055, 3), s * 0.86, 0.60, -2.21, 0, s * -0.22, 0), C.black);
       // 护杠
@@ -1086,7 +1104,7 @@ export function createVehicle(tank = false) {
     for (const s of [-1, 1]) {
       ext.add(M.semi, place(rbox(0.155, 0.44, 0.045, 0.018), s * 0.805, 0.945, 2.148), C.black);
       ext.add(M.amber, place(rbox(0.115, 0.095, 0.045, 0.018), s * 0.805, 0.895, 2.168));
-      ext.add(M.headLens, place(rbox(0.115, 0.075, 0.042, 0.015), s * 0.805, 0.795, 2.167));
+      ext.add(M.reverse, place(rbox(0.115, 0.075, 0.042, 0.015), s * 0.805, 0.795, 2.167));
       for (const y of [1.01, 1.045, 1.08]) ext.add(M.semi, place(box(0.11, 0.005, 0.006), s * 0.805, y, 2.194), 0x5a0704);
       // 护灯栏
       ext.add(M.semi, pipe([[s * 0.73, 0.75, 2.17], [s * 0.73, 0.75, 2.22], [s * 0.885, 0.75, 2.22], [s * 0.885, 0.75, 2.17]], 0.009, 8), C.black);
@@ -1253,7 +1271,7 @@ export function createVehicle(tank = false) {
       }
     }
     for (const z of [frontAxle, REAR_Z]) {
-      ext.add(M.matte, rod([-0.72, WHEEL_R, z], [0.72, WHEEL_R, z], 0.05), C.chassis);
+      ext.add(M.matte, rod([-0.20, WHEEL_R, z], [0.20, WHEEL_R, z], 0.05), C.chassis);
       ext.add(M.matte, place(new THREE.SphereGeometry(0.15, 16, 12), 0, WHEEL_R, z), C.chassis);
     }
     ext.add(M.matte, rod([0, 0.45, frontAxle], [0, 0.45, REAR_Z], 0.04), C.chassis);
