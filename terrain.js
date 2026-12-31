@@ -1,3 +1,4 @@
+import { crossings } from './experience.js';
 // 高原地貌：湖岸砂石路与唐古拉雪谷公路。
 //
 // 坐标：s = -z（沿路前进），d = x - roadX(s)（正 = 右 = 湖侧），p = d·cosθ（到中心线的垂距近似），湖面 y = 0。
@@ -511,7 +512,7 @@ const vec3 M_SCREE = vec3(0.103, 0.079, 0.049);
 
 const TERRAIN_PARS = /* glsl */`
 ${cloudGLSL}
-uniform float wet, flurry;
+uniform float wet, flurry, flowTime;
 uniform sampler2D tGround, tGroundN, tGravel, tGravelN, tSand, tRock, tRockN, tScree, tNoise;
 varying vec3 vW;
 varying vec3 vNw;
@@ -756,6 +757,25 @@ const TERRAIN_ALBEDO = /* glsl */`
   float roadWet = wet * (0.68 + 0.32*n4);
   col *= 1.0 - 0.39*roadWet;
   gRough = mix(gRough, 0.23, roadWet);
+  if(abs(lat)<4.1) {
+    float water = 0.0;
+    #ifdef TANGGULA
+      float rut = 2.32;
+    #else
+      float rut = 1.05;
+      ${crossings.map(([center,width])=>`water=max(water,1.0-smoothstep(${width*0.65},${width}.0,abs(s-${center}.0+lat*0.7)));`).join('\n      ')}
+    #endif
+    float puddle = wet*(1.0-smoothstep(3.0,7.0,abs(mod(s+40.0,83.0)-41.5)))
+      *(1.0-smoothstep(0.42,1.1,abs(abs(lat)-rut)));
+    water=max(water,0.63*puddle)*(1.0-smoothstep(3.2,4.1,abs(lat)));
+    if(water>0.0) {
+      float ripple=sin(s*8.0+lat*3.0+flowTime*2.7)*cos(lat*14.0+flowTime*1.3);
+      float sheen=pow(1.0-abs(normalize(cameraPosition-vW).y),3.0);
+      col=mix(col, col*0.24+vec3(0.12,0.21,0.30)*(0.19+sheen+0.065*ripple),water);
+      gRough=mix(gRough,0.14,water);
+      bump=mix(bump,vec2(0.022*ripple,0.018*sin(lat*11.0+flowTime)),water);
+    }
+  }
   float coat = flurry * (1.0-smoothstep(0.33,0.73,slope)) * (0.52+0.44*n3);
   float lane = abs(lat);
   #ifdef TANGGULA
@@ -1403,7 +1423,7 @@ export async function createTerrain(scene, assets, panorama) {
   ]);
   const noiseTex = makeNoiseTex();
   const uTime = { value: 0 };
-  const weather = { wet: { value: 0 }, flurry: { value: 0 }, daylight: { value: 1 } };
+  const weather = { flowTime:{value:0}, wet: { value: 0 }, flurry: { value: 0 }, daylight: { value: 1 } };
   const uniforms = {
     ...atmosphere, ...weather,
     tGround: { value: ground }, tGroundN: { value: groundN }, tGravel: { value: gravel }, tGravelN: { value: gravelN },

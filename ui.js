@@ -391,6 +391,12 @@ export function createUI(action, input, settings, options, configure, journal, j
     el.restore.hidden = !state.hidden || overlay !== null;
 
     const systems = [];
+    const {phase,rpm}=state.engine;
+    const ignition=$('ignition');
+    ignition.dataset.phase=phase;
+    setText(ignition,'⏻  '+(phase==='running'?Math.round(rpm/10)*10+' RPM':phase==='starting'?'自检中':phase==='off'?'重新启动 · X':'启动 · X'));
+    ignition.setAttribute('aria-label',phase==='running'?'停稳熄火':'启动发动机');
+    if(settings.time==='cycle'||settings.weather==='dynamic') systems.push(state.sky.clock+'  '+options.weather.values[state.sky.weather]);
     const fork = spurs.find(b => s >= b.start - 145 && s < b.start + 65);
     if (fork && !state.branch) {
       const distance = Math.max(0, Math.round(route.distanceAt(fork.start)-route.distanceAt(s)));
@@ -419,7 +425,7 @@ export function createUI(action, input, settings, options, configure, journal, j
     el.needle.setAttribute('transform', `rotate(${angleOf(shownKmh).toFixed(2)})`);
     sweep.setAttribute('stroke-dasharray', `${((clamp(shownKmh, 0, MAX_KMH) / MAX_KMH) * 100).toFixed(2)} 100`);
     setText(el.speed, Math.round(kmh));
-    setText(el.gear, gearFor(speed, kmh));
+    setText(el.gear, gearFor(speed, kmh, state.engine));
     el.gear.classList.toggle('reverse', speed < -0.3);
 
     // 海拔与路线
@@ -435,7 +441,7 @@ export function createUI(action, input, settings, options, configure, journal, j
       const i = stageAt(s);
       const spur = state.branch && spurAt(s);
       setText(stageName, spur ? spur.name : '0' + (i + 1) + '  ' + stages[i].name);
-      setText(surface, spur ? (s > spur.end-145 ? '并回主路' : '砂石支路') : stages[i].surface);
+      setText(surface, state.surface || (spur ? (s > spur.end-145 ? '并回主路' : '砂石支路') : stages[i].surface));
     }
 
     if (lastTurnS === null || Math.abs(s - lastTurnS) >= 3) {

@@ -2,14 +2,16 @@ import * as THREE from 'three';
 import { atmosphere } from './atmosphere.js';
 import { LENGTH, stages, isPass } from './route.js';
 import { preference } from './journal.js';
+import { climate } from './experience.js';
 
 export const options = {
   car: { label: '车辆', values: { expedition: '经典探险车', tank300: '坦克 300' } },
-  weather: { label: '天气', values: { clear: '晴天', cloud: '阴天', rain: '降雨', snow: '飘雪', fog: '浓雾' } },
+  weather: { label: '天气', values: { clear: '晴天', cloud: '阴天', rain: '降雨', snow: '飘雪', fog: '浓雾', dynamic:'动态' } },
   lights: { label: '车灯', values: { auto: '自动', low: '近光', high: '远光', fog: '雾灯', off: '关闭' } },
   wipers: { label: '雨刷', values: { auto: '自动', slow: '慢速', fast: '快速', off: '关闭' } },
-  time: { label: '时间', values: { auto: '自动', dawn: '清晨', day: '白天', dusk: '黄昏', night: '夜晚' } },
+  time: { label: '时间', values: { auto: '自动', dawn: '清晨', day: '白天', dusk: '黄昏', night: '夜晚', cycle:'循环' } },
   quality: { label: '画质', values: { low: '低', medium: '中', high: '高', ultra: '极致' } },
+  motion: { label: '体感', values: { normal:'标准', mild:'轻微', off:'关闭' } },
 };
 export const settings = {};
 const localTank = typeof __LOCAL_TANK__ !== 'undefined' && __LOCAL_TANK__;
@@ -71,12 +73,13 @@ function precipitation(scene) {
   particles.frustumCulled = false;
   particles.renderOrder = 5;
   scene.add(particles);
-  return (dt, dim) => {
-    particles.visible = settings.weather === 'rain' || settings.weather === 'snow';
+  return (dt, {rain,snow,night}) => {
+    geometry.instanceCount = Math.round(count*Math.max(rain,snow));
+    particles.visible = geometry.instanceCount>0;
     if (!particles.visible) return;
     uniforms.elapsed.value += dt;
-    uniforms.snowing.value = Number(settings.weather === 'snow');
-    uniforms.brightness.value = dim ? 0.35 : 1;
+    uniforms.snowing.value = Number(snow>0);
+    uniforms.brightness.value = 1-0.65*night;
   };
 }
 
@@ -117,17 +120,17 @@ export function environment(scene, sun, fill, car, land) {
   });
   const amber = new THREE.Color(0xffb785), rose = new THREE.Color(0xd9aaa0);
   const haze = new THREE.Color(0xbcc9d2);
-  const cloudiness = { clear: 0, cloud: 0.79, rain: 0.91, snow: 0.83, fog: 0.98 };
-  const density = { clear: isPass ? 0.00125 : 0.0011, cloud: 0.0021, rain: 0.0058, snow: 0.007, fog: 0.017 };
+  const twilight = new THREE.Color(0x91b9ff), sunrise = new THREE.Color(0xffcf95);
+  const nightFog = new THREE.Color(0x192940), dawnFog = new THREE.Color(0xe3c5b6);
+  const clearDensity = isPass ? 0.00125 : 0.0011;
   return (dt, drive, vehicle) => {
-    const { time, weather } = settings;
-    const dark = time === 'night', dawn = time === 'dawn';
-    const dusk = time === 'auto' ? THREE.MathUtils.smoothstep(drive.s, stages[6].s, LENGTH-300) : Number(time === 'dusk');
-    const clouds = cloudiness[weather];
-    const wet = weather === 'rain', snow = weather === 'snow';
-    const auto = weather === 'fog' ? 'fog' : (dark || dawn || dusk > 0.6 || wet || snow) ? 'low' : 'off';
-    const lamps = settings.lights === 'auto' ? auto : settings.lights;
-    const wipers = settings.wipers === 'auto' ? (wet ? (Math.abs(drive.speed) > 17 ? 'fast' : 'slow') : 'off') : settings.wipers;
+    const sky = drive.sky = climate(drive.elapsed,settings.weather,settings.time,
+      THREE.MathUtils.smoothstep(drive.s, stages[6].s, LENGTH-300));
+    const {night,dawn,dusk,clouds,rain,snow,fog:mist} = sky;
+    const dark=night>0.48, wet=rain>0.05, off=drive.engine.phase==='off';
+    const auto = mist>0.45 ? 'fog' : (night>0.2 || dawn>0.5 || dusk>0.6 || wet || snow>0.1) ? 'low' : 'off';
+    const lamps = off ? 'off' : settings.lights === 'auto' ? auto : settings.lights;
+    const wipers = off ? 'off' : settings.wipers === 'auto' ? (wet ? (Math.abs(drive.speed)>17 && rain>0.55 ? 'fast':'slow'):'off') : settings.wipers;
     drive.lights = lamps;
     drive.wipers = wipers;
     atmosphere.wind.value.x += dt*11.7;
@@ -135,22 +138,21 @@ export function environment(scene, sun, fill, car, land) {
     atmosphere.cover.value = clouds;
     atmosphere.golden.value = Math.max(+dawn, dusk) * (1-clouds);
     skyUniforms.dusk.value = dusk;
-    skyUniforms.dawn.value = Number(dawn);
-    skyUniforms.night.value = Number(dark);
+    skyUniforms.dawn.value = dawn;
+    skyUniforms.night.value = night;
     skyUniforms.clouds.value = clouds;
     sun.color.setHex(isPass ? 0xfff8ef : 0xffefd8).lerp(amber, dusk);
-    if (dark || dawn) sun.color.setHex(dark ? 0x91b9ff : 0xffcf95);
-    sun.intensity = dark ? 0.17 : (dawn ? 1.22 : isPass ? 1.94 : 2.1) * (1 - 0.92*clouds);
-    fill.intensity = dark ? 0.11 : (dawn ? 1.06 : 1.45) * (1 - 0.22*clouds);
-    scene.environmentIntensity = dark ? 0.018 : 0.28 * (1 - 0.52*clouds);
-    scene.fog.density = density[weather];
+    sun.color.lerp(sunrise,dawn).lerp(twilight,night);
+    const mix=THREE.MathUtils.lerp;
+    sun.intensity = mix(mix(isPass?1.94:2.1,1.22,Math.max(dawn,dusk*0.72))*(1-0.92*clouds),0.17,night);
+    fill.intensity = mix((1.45-0.39*dawn)*(1-0.22*clouds),0.11,night);
+    scene.environmentIntensity = mix(0.28*(1-0.52*clouds),0.018,night);
+    scene.fog.density = mix(clearDensity,0.0021,Math.min(1,clouds/0.79))+0.0037*rain+0.0049*snow+0.0149*mist;
     scene.fog.color.setHex(isPass ? 0xc2d4e5 : 0xb5b5b2).lerp(rose, dusk);
-    if (dawn) scene.fog.color.setHex(0xe3c5b6);
-    scene.fog.color.lerp(haze, clouds);
-    if (dark) scene.fog.color.setHex(0x192940);
+    scene.fog.color.lerp(dawnFog,dawn).lerp(haze,clouds).lerp(nightFog,night);
     skyUniforms.haze.value.copy(scene.fog.color);
     const high = lamps === 'high', fog = lamps === 'fog';
-    const output = dark ? (snow ? 10 : isPass ? 29 : 16) : 3.5;
+    const output = mix(3.5,mix(isPass?29:16,10,snow),night);
     for (let i=0; i<beams.length; i++) {
       const light = beams[i], side = i ? 1 : -1;
       light.name = i ? 'rightBeam' : 'leftBeam';
@@ -164,13 +166,14 @@ export function environment(scene, sun, fill, car, land) {
       light.target.position.set(side * (high ? 2.1 : fog ? 8 : 3.4), high ? 0.0 : fog ? -3.8 : -1.35, -49);
     }
     reverse.intensity = drive.speed < -0.3 ? (dark ? 10 : 2.8) : 0;
-    vehicle.setConditions(lamps, wipers, wet, dark, drive.s, car.position.x, drive.branch);
+    vehicle.setConditions(lamps,wipers,wet,dark,drive.s,car.position.x,drive.branch,drive);
     drive.night = dark;
-    drive.grip = snow ? 0.73 : wet ? 0.84 : 1;
-    drive.precipitation = snow ? 'snow' : wet ? 'rain' : '';
-    land.weather.wet.value = Number(wet);
-    land.weather.flurry.value = Number(snow);
-    land.weather.daylight.value = dark ? 0.038 : 1 - clouds * 0.58 - dusk * 0.18;
-    particles(dt, dark);
+    drive.grip = 1-0.27*snow-0.16*rain;
+    drive.precipitation = snow>0.05 ? 'snow' : wet ? 'rain' : '';
+    land.weather.flowTime.value = drive.elapsed;
+    land.weather.wet.value = rain;
+    land.weather.flurry.value = snow;
+    land.weather.daylight.value = mix(1-clouds*0.58-dusk*0.18,0.038,night);
+    particles(dt,sky);
   };
 }

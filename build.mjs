@@ -9,12 +9,17 @@ import { fileURLToPath } from 'node:url';
 const root = path.dirname(fileURLToPath(import.meta.url));
 const at = (...p) => path.join(root, ...p);
 const localTank = process.argv.includes('--local-tank');
-const OUT = localTank ? '羌塘无人区-V2.4写实版.html' : '羌塘无人区.html';
+const OUT = localTank ? '羌塘无人区-V2.5写实版.html' : '羌塘无人区.html';
 // --web：输出 dist/（JS 外置，便于 CDN 缓存），不改写离线版
 const WEB = process.argv.includes('--web');
 if (localTank && WEB) throw new Error('本地车模不参与 Web 发布');
 const allowed = JSON.parse(await readFile(at('free-assets.json'), 'utf8'));
 
+// Only index filenames for offline builds. Private audio never enters the bundle or dist.
+const localMusic = !WEB && existsSync(at('music')) ?
+  (await readdir(at('music'), {withFileTypes:true}))
+    .filter(entry=>entry.isFile() && /\.mp3$/i.test(entry.name))
+    .map(entry=>entry.name).sort((a,b)=>a.localeCompare(b,'zh',{numeric:true})) : [];
 const MIME = {
   '.mp3': 'audio/mpeg',
   '.glb': 'model/gltf-binary',
@@ -85,7 +90,7 @@ const common = { absWorkingDir: root, bundle: true, write: false, minify: true, 
 const js = await esbuild.build({
   ...common,
   entryPoints: ['main.js'],
-  define: { __LOCAL_TANK__: JSON.stringify(localTank) },
+  define: { __LOCAL_MP3__: JSON.stringify(localMusic), __LOCAL_TANK__: JSON.stringify(localTank) },
   format: 'iife',
   platform: 'browser',
   target: 'es2022',
@@ -113,7 +118,7 @@ const parts = {
   STYLE: safeStyle(css.outputFiles[0].text),
 };
 let page = template;
-if (localTank) page = page.replace('<title>羌塘无人区', '<title>羌塘无人区 V2.4 写实版（本地）');
+if (localTank) page = page.replace('<title>羌塘无人区', '<title>羌塘无人区 V2.5 写实版（本地）');
 let jsName;
 if (WEB) {
   const tag = '<script>/*BUNDLE*/</script>';

@@ -28,14 +28,14 @@ export function createAmbience(ctx, master, node, chain, loop, white, brown, dro
       tone.stop(start+0.12);
     }
   }
-  return (clock, s, speed, weather, night, paved) => {
+  return (clock, s, speed, sky, night, paved) => {
     if (clock < nextMix) return;
     nextMix = clock + 0.09;
     const section = (a,b) => Math.max(0,Math.min(1,(s-a+130)/130,(b-s+130)/130));
     const wetland = paved ? section(4800,7000) : section(0,2350)+section(7280,13650);
     const grass = section(2500,4590)+section(11800,13800);
-    const rain = weather==='rain' ? 1 : 0;
-    const snowy = weather==='snow' ? 1 : 0;
+    const rain = sky?.rain ?? 0;
+    const snowy = sky?.snow ?? 0;
     const swell = 0.72 + 0.24*Math.sin(clock*1.47) + 0.04*Math.cos(clock*3.76);
     const breeze = 0.65+0.21*Math.sin(clock*0.67)+0.14*Math.sin(clock*1.68);
     to(water.g.gain,wetland*0.122*swell,0.35);

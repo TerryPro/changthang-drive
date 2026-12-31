@@ -1,10 +1,11 @@
 import { chromium } from 'playwright';
 import assert from 'node:assert/strict';
 import { pathToFileURL } from 'node:url';
-import { writeFile } from 'node:fs/promises';
+import { writeFile, readdir } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
 
 const local=process.argv.includes('--local-tank');
-const url=pathToFileURL(local?'羌塘无人区-V2.4写实版.html':'羌塘无人区.html');
+const url=pathToFileURL(local?'羌塘无人区-V2.5写实版.html':'羌塘无人区.html');
 url.search='?test&car=tank300&time=day';
 const browser=await chromium.launch({channel:'chrome',args:['--enable-unsafe-swiftshader']});
 try {
@@ -53,6 +54,19 @@ try {
   await playing('雨落羌塘',113.5);
   await page.locator('#music-volume').fill('24');
   assert.equal(await page.locator('#soundtrack').evaluate(a=>a.volume),0.24);
+  const files=existsSync('music')?(await readdir('music',{withFileTypes:true}))
+    .filter(f=>f.isFile() && /\.mp3$/i.test(f.name))
+    .map(f=>f.name).sort((a,b)=>a.localeCompare(b,'zh',{numeric:true})):[];
+  assert.equal(await page.locator('#music-list button').count(),3+files.length);
+  for(const name of files){
+    await page.locator('#soundtrack').evaluate(a=>a.currentTime=a.duration-0.25);
+    await page.waitForFunction(name=>{
+      const a=document.getElementById('soundtrack');
+      return decodeURIComponent(new URL(a.currentSrc).pathname).endsWith('/music/'+name)
+        && a.duration>0 && a.currentTime>0 && a.currentTime<a.duration-0.25 && !a.paused;
+    },name,{timeout:15000});
+  }
+  console.log('PASS offline MP3 files:',files.length);
   await page.locator('#soundtrack').evaluate(a=>a.currentTime=a.duration-0.25);
   await playing('湖岸初光');
   await page.locator('[data-action=next]').click();
@@ -83,6 +97,20 @@ try {
     assert(await paused());
     await touch(1492,343);
     await playing('湖岸初光');
+    if(files.length>=2){
+      for(let i=0;i<3;i++) await touch(1774,279);
+      const checkLocal=async i=>page.waitForFunction(name=>{
+        const a=document.getElementById('soundtrack');
+        return !a.paused && a.currentTime>0 &&
+          decodeURIComponent(new URL(a.currentSrc).pathname).endsWith('/music/'+name);
+      },files[i]);
+      await checkLocal(0);
+      await touch(1682,343);
+      await checkLocal(1);
+      console.log('PASS local MP3 page and in-dash selection');
+      for(let i=0;i<4;i++)await key('[');
+      await playing('湖岸初光');
+    }
     await key('u');await step(10);await playing('湖岸初光');
     console.log('PASS in-dash controls and navigation');
   }
@@ -92,6 +120,15 @@ try {
   assert(bounds.x>=0 && bounds.x+bounds.width<=375);
   await page.locator('#music-toggle').click();
   assert(await paused());
+  const chooser=page.waitForEvent('filechooser');
+  await page.locator('#music-add').click();
+  await (await chooser).setFiles('assets/lake-light.mp3');
+  await page.waitForFunction(()=>{
+    const a=document.getElementById('soundtrack');
+    return a.currentSrc.startsWith('blob:') && a.currentTime>0 && !a.paused;
+  });
+  assert.equal(await page.locator('#music-list button').count(),4+files.length);
+  console.log('PASS adding music without rebuild');
   assert.deepEqual(errors,[]);
   console.log('PASS narrow screen and offline playback');
 } finally {

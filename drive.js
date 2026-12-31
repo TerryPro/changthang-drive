@@ -5,6 +5,7 @@
 //   forward = (sin h, 0, -cos h), right = (cos h, 0, sin h), Object3D yaw = -h.
 //   steer > 0 turns right. Positive pitch = nose up, positive roll = right side up.
 import { createAmbience } from './ambience.js';
+import { createEngine, waterAt } from './experience.js';
 import * as THREE from 'three';
 import { roadX, roadY, LENGTH, isPass, landscape, spurX, spurOffset, onSpur } from './route.js';
 import { heightAt } from './terrain.js';
@@ -49,6 +50,25 @@ export function createDrive(scene, car, obstacles = []) {
   const dust = createDust(scene);
   const shadow = createContactShadow(scene);
   const audio = createAudio();
+  const engine = createEngine();
+  const motion = {surge:0, sway:0, bounce:0};
+  const surface = {water:0, mud:0, gravel:0, snow:0, rough:0, label:''};
+  const water = new Float32Array(4);
+  function sampleWater(s, b) {
+    const {wheelbase=WHEELBASE,track=TRACK,frontAxle=-wheelbase/2}=car.userData;
+    const rain=drive.sky?.rain ?? 0;
+    water.fill(0);
+    if(!rain && (isPass || s<11945 || s>13845))return 0;
+    let total=0;
+    for(let i=0;i<4;i++){
+      const f=i<2 ? -frontAxle : -frontAxle-wheelbase, r=(i%2?1:-1)*track/2;
+      const at=s-b.fz*f-b.rz*r;
+      const lat=(x+b.fx*f+b.rx*r-roadX(at))/Math.hypot(1,roadSlope(at));
+      water[i]=waterAt(at,lat,rain,isPass);
+      total+=water[i];
+    }
+    return total/4;
+  }
   let debugGroup = null, debugCar = null, debugOn = false;
 
   // ---------- obstacle buckets (static data) ----------
@@ -161,7 +181,9 @@ export function createDrive(scene, car, obstacles = []) {
     const w = isPass ? null : landscape(s);
     const loose = w ? w[2] + w[6] : 0;
     const mud = w ? w[5] : 0, snow = w ? w[7] : 0;
-    const traction = drive.grip * (1 - 0.08 * loose - 0.19 * mud - 0.15 * snow);
+    const b = basis(h);
+    const pool = sampleWater(s,b);
+    const traction = drive.grip * (1 - 0.08 * loose - 0.19 * mud - 0.15 * snow - 0.17*pool);
     const branch = onSpur(s,x);
     const lane = branch ? spurX : roadX;
     // 分合流时两幅路面相交，按两个可驶区域的并集判定，导航仍跟随当前车道。
@@ -171,6 +193,11 @@ export function createDrive(scene, car, obstacles = []) {
       : mainDist;
     offAmt = damp(offAmt, smooth(ROAD_HALF - 0.8, ROAD_HALF + 0.9, offDist), 9, dt);
     drive.offroad = offDist > ROAD_HALF - 0.25;
+    surface.water=pool;
+    surface.snow=Math.max(snow,drive.sky?.snow??0);
+    surface.mud=mud*(1-pool);
+    surface.gravel=Math.max(offAmt,branch?0.76:0,isPass?0:0.3+0.7*loose)*(1-mud)*(1-surface.snow);
+    surface.label=pool>0.12?'浅水':surface.snow>0.55?'积雪':mud>0.55?'泥泞':surface.gravel>0.7?'碎石':'';
 
     // longitudinal
     let braking = false, target = 0;
@@ -189,7 +216,7 @@ export function createDrive(scene, car, obstacles = []) {
     if (hand) { resist += 6.5; a *= 0.3; }
     resist += offAmt * (0.9 + Math.max(0, Math.abs(v) - V_OFF) * 0.55);
 
-    const b = basis(h);
+    resist+=pool*(0.18*Math.abs(v)+0.003*v*v);
     const grade = (ground(x + b.fx * 1.4, z + b.fz * 1.4) - ground(x - b.fx * 1.4, z - b.fz * 1.4)) / 2.8;
     const moving = target !== 0 || Math.abs(v) > 0.35;
     if (moving) a -= clamp(grade, -0.3, 0.3) * 3.2;
@@ -248,7 +275,9 @@ export function createDrive(scene, car, obstacles = []) {
 
     // body springs
     const accel = clamp((drive.speed - prev) / dt, -14, 9);
-    const rough = (car.userData.suspension ?? 1) * smooth(0.5, 14, Math.abs(drive.speed)) * ((isPass ? 0.025 : 0.12 + loose * 0.31 - w[4] * 0.09) + offAmt);
+    const rough = (car.userData.suspension ?? 1) * smooth(0.5, 14, Math.abs(drive.speed)) *
+      ((isPass ? 0.025 : 0.12 + loose * 0.31 - w[4] * 0.09 + mud*0.17) + offAmt + pool*0.26 + (branch?0.24:0));
+    surface.rough=rough;
     const pos = x * 0.9 - z * 1.7;
     const bumpA = Math.sin(pos * 2.3) * 0.6 + Math.sin(pos * 5.1 + 1.7) * 0.4;
     const bumpB = Math.sin(pos * 1.7 + x * 3.1) * 0.7 + Math.sin(pos * 4.3) * 0.3;
@@ -261,6 +290,10 @@ export function createDrive(scene, car, obstacles = []) {
     stepSpring('heave', bumpA * rough * 0.028, 150, 13, dt);
     stepSpring('pitch', clamp(accel * 0.0047, -0.055, 0.034) + bumpB * rough * 0.012, 95, 11, dt);
     stepSpring('roll', clamp(drive.speed * yawRate * 0.0058, -0.06, 0.06) + bumpA * rough * 0.016, 85, 10.5, dt);
+    // Inertial movement relative to the seat, separate from chassis pitch and roll.
+    motion.surge=damp(motion.surge,clamp(accel/11,-1,0.8),6,dt);
+    motion.sway=damp(motion.sway,clamp(v*yawRate/9,-1,1),7,dt);
+    motion.bounce=damp(motion.bounce,clamp(bumpA*rough+spring.heaveV*1.6,-1,1),24,dt);
     impact *= Math.exp(-5 * dt);
   }
 
@@ -317,15 +350,19 @@ export function createDrive(scene, car, obstacles = []) {
     dt = Math.min(dt, 0.05);
     time += dt;
     const n = Math.ceil(dt * 60 - 1e-6) || 1;
-    for (let i = 0; i < n; i++) physics(dt / n, input);
+    drive.elapsed+=dt;
+    const running=engine.advance(dt,input);
+    for (let i = 0; i < n; i++) physics(dt / n, running?input:{hand:true});
+    if(!running)drive.brake=false;
     pose(dt);
     drive.wheelSpin = (drive.wheelSpin + drive.speed * dt / 0.42) % (Math.PI * 2);
     const slip = Math.max(Math.abs(vLat), input.hand && Math.abs(drive.speed) > 2 ? 3 : 0);
     const launch = (input.gas || input.throttle > 0) && drive.speed >= 0 && drive.speed < 7 ? Math.max(0, throttle) * (1 - drive.speed / 7) : 0;
-    dust.emit(dt, { branch: drive.branch, precipitation: drive.precipitation, x, z, b: basis(h), speed: drive.speed, vLat, slip, off: offAmt, launch });
+    engine.spin(dt,drive.speed,Math.abs(throttle),launch);
+    dust.emit(dt, {water,surface,sky:drive.sky,car:car.userData,branch: drive.branch, precipitation: drive.precipitation, x, z, b: basis(h), speed: drive.speed, vLat, slip, off: offAmt, launch });
     dust.update(dt);
     shadow.update(x, z, basis(h));
-    audio.update(dt, { s: drive.s, night:drive.night, weather:drive.precipitation, speed: drive.speed, throttle: Math.abs(throttle), off: offAmt, slip, launch });
+    audio.update(dt, {engine,surface,sky:drive.sky,s:drive.s,night:drive.night,speed:drive.speed,off:offAmt,slip});
     updateDebug();
   }
 
@@ -336,6 +373,10 @@ export function createDrive(scene, car, obstacles = []) {
     x = branch ? spurX(s) : roadX(s) + (isPass ? 1.74 / Math.cos(h) : 0);
     z = -s;
     vLat = yawRate = throttle = freeTime = offAmt = impact = 0;
+    motion.surge=motion.sway=motion.bounce=0;
+    surface.label='';
+    surface.water=surface.rough=0;
+    if(engine.phase==='running') Object.assign(engine,{rpm:850,gear:0,shift:0,load:0});
     wasHit = false;
     for (const k in spring) spring[k] = 0;
     drive.speed = drive.steer = drive.wheelAngle = drive.wheelSpin = 0;
@@ -395,6 +436,12 @@ export function createDrive(scene, car, obstacles = []) {
   }
 
   const drive = {
+    engine, surface, motion, elapsed:0,
+    ignition() {
+      if (!engine.toggle(drive.speed)) return false;
+      drive.speed=throttle=vLat=yawRate=0;
+      return true;
+    },
     travel: new Float32Array(4), refreshPose: pose,
     grip: 1, precipitation: '',
     speed: 0, steer: 0, brake: false, s: 0, offroad: false,
@@ -492,7 +539,7 @@ function createDust(scene) {
 
   const mat = new THREE.ShaderMaterial({
     transparent: true, depthWrite: false, fog: true,
-    uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { viewH: { value: 800 }, snow: { value: 0 } }]),
+    uniforms: THREE.UniformsUtils.merge([THREE.UniformsLib.fog, { viewH: { value: 800 }, snow: { value: 0 }, daylight: { value: 1 } }]),
     vertexShader: /* glsl */`
       attribute vec4 info;
       attribute float floorY;
@@ -517,7 +564,7 @@ function createDust(scene) {
         #include <fog_vertex>
       }`,
     fragmentShader: /* glsl */`
-      uniform float snow;
+      uniform float snow, daylight;
       varying vec4 vInfo;
       varying float vHeight;
       varying float vSize;
@@ -538,7 +585,21 @@ function createDust(scene) {
         if (r > 1.0) discard;
         float a;
         vec3 col;
-        if (vInfo.w > 0.5) {
+        if (vInfo.w > 1.5) {
+          bool water = vInfo.w < 2.5;
+          if (water) {
+            // Fine droplets and a low translucent veil of spray.
+            if (vInfo.z<0.77) {
+              float tilt = 2.0*vInfo.z-0.7;
+              r=length(vec2((p.x+tilt*p.y)*2.0,p.y));
+            } else {
+              r+=0.44*(noise(p*3.2+vInfo.z*60.0)-0.5);
+            }
+          }
+          a = (1.0-smoothstep(water?0.0:0.55,1.0,r))*vInfo.y;
+          col = water ? mix(vec3(0.27,0.40,0.48),vec3(0.91,0.97,1.0),vInfo.z)
+                      : mix(vec3(0.055,0.028,0.015),vec3(0.20,0.11,0.06),vInfo.z);
+        } else if (vInfo.w > 0.5) {
           a = smoothstep(1.0, 0.65, r) * vInfo.y;
           col = mix(vec3(0.16, 0.105, 0.065), vec3(0.42, 0.29, 0.17), vInfo.z);
         } else {
@@ -550,7 +611,8 @@ function createDust(scene) {
           a *= smoothstep(-0.02, 0.3, vHeight - p.y * vSize * 0.5);
         }
         vec3 powder = mix(vec3(0.42, 0.48, 0.56), vec3(0.88, 0.94, 1.0), vInfo.z);
-        col = mix(col, powder, snow);
+        if (vInfo.w < 1.5) col = mix(col, powder, snow);
+        col *= daylight;
         a *= vNear;
         if (a < 0.004) discard;
         gl_FragColor = vec4(col, a);
@@ -569,11 +631,14 @@ function createDust(scene) {
   let next = 0, acc = 0, gritAcc = 0, live = 0;
   const rnd = (a, b) => a + Math.random() * (b - a);
 
-  function spawn(e, side, kind, strength) {
+  const spray = new Float32Array(4);
+  function spawn(e, side, kind, strength, wheel) {
     const i = next; next = (next + 1) % N;
     if (life[i] <= 0) live++;
-    const f = e.speed >= -0.3 ? -WHEELBASE / 2 - 0.38 : WHEELBASE / 2 + 0.38;
-    const r = side * TRACK / 2 + rnd(-0.18, 0.18);
+    const {wheelbase=WHEELBASE, track=TRACK, frontAxle=-wheelbase/2} = e.car;
+    const axle = wheel ?? (e.speed >= -0.3 ? 2 : 0);
+    const f = -frontAxle - (axle>=2 ? wheelbase : 0) - Math.sign(e.speed)*0.24;
+    const r = side * track / 2 + rnd(-0.14,0.14);
     const { b } = e;
     const px = e.x + b.rx * r + b.fx * f, pz = e.z + b.rz * r + b.fz * f;
     const gy = ground(px, pz);
@@ -581,7 +646,7 @@ function createDust(scene) {
     floor[i] = gy;
     const carry = e.speed * (kind ? 0.45 : 0.16);
     const wake = kind ? 0 : smooth(8, 29, Math.abs(e.speed));
-    const out = side * rnd(0.05, 0.8 + 1.6 * wake) - e.vLat * 0.2;
+    const out = side * (kind>=2 ? rnd(0.55,3.9)*strength : rnd(0.05, 0.8 + 1.6 * wake)) - e.vLat * 0.2;
     vel[i * 3] = b.fx * carry + b.rx * out + rnd(-0.4, 0.4);
     vel[i * 3 + 1] = kind ? rnd(1.2, 3.2) : rnd(0.25, 1.0) * (0.6 + strength);
     vel[i * 3 + 2] = b.fz * carry + b.rz * out + rnd(-0.4, 0.4);
@@ -589,7 +654,16 @@ function createDust(scene) {
     life[i] = kind ? rnd(0.35, 0.8) : rnd(0.9, 2.3);
     size0[i] = kind ? rnd(0.025, 0.07) : rnd(0.35, 0.65) * (1 + 0.35 * wake);
     alpha0[i] = kind ? 0.9 : rnd(0.18, 0.32) * (0.5 + 0.5 * Math.min(1, strength)) * (1 + 0.45 * wake);
-    info[i * 4 + 2] = Math.random();
+    const seed = Math.random();
+    if (kind>=2) {
+      vel[i*3+1]=rnd(0.6,kind===2?4.5:3.3)*strength;
+      life[i]=Math.min(0.86,0.065+vel[i*3+1]/4.9);
+      const mist=kind===2 && seed>=0.77;
+      if (mist) vel[i*3+1]*=0.62;
+      size0[i]=mist?rnd(0.21,0.48):kind===2?rnd(0.026,0.105):rnd(0.021,0.058);
+      alpha0[i]=mist?0.13:kind===2?0.68:0.88;
+    }
+    info[i * 4 + 2] = seed;
     info[i * 4 + 3] = kind;
   }
 
@@ -597,9 +671,19 @@ function createDust(scene) {
     emit(dt, e) {
       const av = Math.abs(e.speed);
       const w = isPass ? null : landscape(-e.z);
-      mat.uniforms.snow.value = e.precipitation ? 1 : isPass ? smooth(14100,16600,-e.z) : w[7];
+      mat.uniforms.snow.value = e.surface.snow;
+      mat.uniforms.daylight.value=1-0.92*(e.sky?.night??0);
+      const kick = smooth(0.4,14,av);
+      for (let i=0;i<4;i++) {
+        const wet=e.water[i]>0.02;
+        spray[i]+=dt*kick*(wet?e.water[i]*415:e.surface.mud*95);
+        while (spray[i]>=1) {
+          spray[i]--;
+          spawn(e,i%2?1:-1,wet?2:3,0.4+kick*0.78,i);
+        }
+      }
       const strength = clamp(smooth(1.5, 24, av) * (0.75 + e.off * 0.8) + smooth(1, 4, e.slip) * 0.7 + e.launch * 0.8, 0, 1.6)
-        * (e.precipitation ? (e.precipitation === 'rain' ? 0.16 : 0.57) : isPass ? (e.branch ? 0.62 : e.off) : 1 - 0.9 * w[5] - 0.52 * w[1] - 0.35 * w[7]);
+        * (1-e.surface.water)*(1-e.surface.mud) * (e.precipitation ? (e.precipitation === 'rain' ? 0.16 : 0.57) : isPass ? (e.branch ? 0.62 : e.off) : 1 - 0.9 * w[5] - 0.52 * w[1] - 0.35 * w[7]);
       if (strength < 0.02) return;
       acc += dt * strength * 190;
       gritAcc += dt * strength * (30 + e.off * 80);
@@ -633,7 +717,7 @@ function createDust(scene) {
       geo.attributes.floorY.needsUpdate = true;
     },
     clear() {
-      life.fill(0); info.fill(0); live = 0; acc = gritAcc = 0;
+      spray.fill(0); life.fill(0); info.fill(0); live = 0; acc = gritAcc = 0;
       geo.attributes.info.needsUpdate = true;
     },
   };
@@ -642,8 +726,7 @@ function createDust(scene) {
 // ================================ audio ================================
 function createAudio() {
   let ctx = null, n = null, on = false, timer = 0;
-  let gear = 0, rpm = 850, shift = 0, clock = 0;
-  const TOPS = [6.5, 12.5, 18.5, 24.5, 33];
+  let clock = 0, previousLoad = 0, lastAudioTime = -1;
 
   function noiseBuffer(seconds, fill) {
     const len = Math.floor(ctx.sampleRate * seconds);
@@ -674,7 +757,7 @@ function createAudio() {
     const curve = new Float32Array(512);
     for (let i = 0; i < 512; i++) curve[i] = Math.tanh((i / 255.5 - 1) * 2.4);
     shaper.curve = curve;
-    const engGain = node('createGain', { gain: 0.08 });
+    const engGain = node('createGain', { gain: 0 });
     const mix = node('createGain', { gain: 0.6 });
     chain(mix, shaper, engFilter, engGain, master);
     const osc = [['sawtooth', 1, 0.42], ['square', 0.5, 0.28], ['sine', 0.5, 0.75], ['triangle', 2.01, 0.14]].map(([type, ratio, level]) => {
@@ -711,6 +794,10 @@ function createAudio() {
     n = {
       master, engFilter, engGain, osc, white,
       ambience: createAmbience(ctx,master,node,chain,loop,white,brown,stones,to),
+      starter: loop(stones, 'bandpass', 780, 1),
+      intake: loop(brown, 'bandpass', 300, 0.85),
+      splash: loop(white, 'bandpass', 1650, 0.72),
+      mud: loop(brown, 'bandpass', 155, 1.2),
       road: loop(white, 'bandpass', 650, 0.6),
       stones: loop(stones, 'highpass', 900, 0.5),
       wind: loop(brown, 'bandpass', 380, 0.55),
@@ -739,29 +826,34 @@ function createAudio() {
     },
     update(dt, s) {
       clock += dt;
-      if (!on || !ctx) return;
+      if (!on || !ctx || lastAudioTime===ctx.currentTime) return;
+      lastAudioTime=ctx.currentTime;
       const av = Math.abs(s.speed);
-      n.ambience(clock,s.s,av,s.weather,s.night,isPass);
-      shift = Math.max(0, shift - dt);
-      if (s.speed < -0.2) gear = 0;
-      else if (!shift) {
-        if (gear < TOPS.length - 1 && av > TOPS[gear]) { gear++; shift = 0.22; }
-        else if (gear > 0 && av < TOPS[gear - 1] - 1.8) { gear--; shift = 0.16; }
-      }
-      const low = gear ? TOPS[gear - 1] * 0.55 : 0;
-      let target = 850 + clamp((av - low) / (TOPS[gear] - low), 0, 1.05) * 3000;
-      target = Math.max(target, 850 + s.throttle * (gear === 0 ? 1100 : 500), 850 + s.launch * 1500);
-      rpm = damp(rpm, target, shift ? 14 : 9, dt);
-      const f = rpm / 30;                                    // four-cylinder firing rate
-      for (const { o, ratio } of n.osc) to(o.frequency, f * ratio, 0.025);
-      const load = shift ? s.throttle * 0.25 : s.throttle;
-      to(n.engFilter.frequency, 170 + rpm * 0.12 + load * 520);
-      to(n.engGain.gain, 0.085 + load * 0.11 + rpm * 0.000012, 0.04);
-      const roll = smooth(0.3, 24, av);
-      to(n.road.g.gain, roll * (0.11 + s.off * 0.14));
-      to(n.road.f.frequency, 420 + av * 18 - s.off * 150);
-      to(n.stones.g.gain, roll * (0.22 + s.off * 0.55));
-      to(n.stones.src.playbackRate, 0.55 + av / 28);
+      n.ambience(clock,s.s,av,s.sky,s.night,isPass);
+      const {rpm,phase,load,check} = s.engine;
+      const {water,mud,snow,gravel} = s.surface;
+      const cranking = phase==='starting' ? 1-smooth(0.48,0.82,check) : 0;
+      const running = phase==='running' ? 1 : phase==='starting' ? 1-cranking : 0;
+      const pulse = 0.72+0.25*Math.sin(44*clock);
+      to(n.starter.g.gain, cranking*pulse*1.2,0.015);
+      to(n.starter.src.playbackRate,0.6+check*0.93);
+      const f = rpm/30 + 0.31*Math.sin(clock*12.7); // Four-cylinder firing rate
+      for (const { o, ratio } of n.osc) to(o.frequency, Math.max(1,f)*ratio,0.025);
+      const lift = Math.max(0,previousLoad-load);
+      previousLoad = damp(previousLoad,load,8,dt);
+      to(n.engFilter.frequency,170+rpm*0.12+load*520);
+      to(n.engGain.gain, running*(0.085+load*0.11+rpm*0.000012)+cranking*0.052,0.04);
+      to(n.intake.f.frequency, 160+rpm*0.17);
+      to(n.intake.g.gain, running*(load*0.16+lift*0.23),0.04);
+      const roll = smooth(0.3,24,av);
+      const kick = smooth(0.4,13,av);
+      to(n.splash.g.gain, kick*(0.31*water+0.055*(s.sky?.rain??0)),0.035);
+      to(n.splash.f.frequency, 900+av*48);
+      to(n.mud.g.gain, kick*(0.2*mud+0.11*water+0.07*snow));
+      to(n.road.g.gain, roll*(0.11+s.off*0.14)*(1-0.65*snow)*(1-0.5*water));
+      to(n.road.f.frequency, 420+av*18-s.off*150-snow*130);
+      to(n.stones.g.gain, kick*(0.04+gravel*0.51)*(1-water));
+      to(n.stones.src.playbackRate, 0.55+av/28);
       const gust = 0.75 + 0.18 * Math.sin(clock * 0.43) + 0.07 * Math.sin(clock * 1.31 + 2);
       to(n.wind.g.gain, (0.09 + smooth(5, 30, av) * 0.2) * gust, 0.25);
       to(n.wind.f.frequency, 300 + av * 16 + gust * 90, 0.3);

@@ -1,3 +1,4 @@
+import { instrumentState } from './experience.js';
 // 程序化建模的探险越野车与坦克 300。共用悬架、驾驶机构和后视镜。
 //
 // 坐标约定（全模块唯一来源）：root 原点 = 车体中心地面；车头 = 本地 -Z；右 = 本地 +X
@@ -798,12 +799,14 @@ export function createVehicle(tank = false, scene = null, tankParts = null) {
     }
 
     const kmh = Math.abs(speed) * 3.6;
-    const rpm = 0.8 + Math.min(kmh / 40, 1) * 1.4 + ((kmh % 40) / 40) * 1.2;
+    const rpm = (navigation.engine?.rpm??0)/1000;
     if (display) {
       if (cockpit || !dt) display.refresh(time, navigation, speed, rpm, night, entering || !dt);
     } else {
-      needles[0].rotation.z = 2.2 - (Math.min(kmh, 180) / 180) * 4.4;
-      needles[1].rotation.z = 2.2 - (Math.min(rpm, 6) / 6) * 4.4;
+      const {checking,sweep,off}=instrumentState(navigation.engine);
+      needles[0].material.color.setHex(off?0x492016:0xff5a24);
+      needles[0].rotation.z = 2.2 - (checking?sweep:Math.min(kmh, 180) / 180) * 4.4;
+      needles[1].rotation.z = 2.2 - (checking?sweep:Math.min(rpm, 6) / 6) * 4.4;
     }
 
     if (!tank && dt > 0) {
@@ -834,7 +837,11 @@ export function createVehicle(tank = false, scene = null, tankParts = null) {
     frontAxle, wheelbase: REAR_Z - frontAxle, track: 2 * TRACK_X * root.scale.x,
     acceleration: tank ? 8.65 : 8.0, suspension: tank ? 0.79 : 1,
   };
-  function setConditions(lights, wipers, wet, dark, s, x, branch) {
+  const gauges = root.getObjectByName('gauges');
+  function setConditions(lights, wipers, wet, dark, s, x, branch, drive) {
+    navigation.engine=drive.engine;
+    const off=drive.engine.phase==='off';
+    if(gauges) gauges.material.emissiveIntensity=off?0:dark?0.35:0.55;
     navigation.s = s; navigation.x = x; navigation.branch = branch;
     headlights = lights !== 'off';
     M.headLens.emissiveIntensity = lights === 'high' ? 4.2 : headlights ? 1.9 : 0.13;
@@ -849,7 +856,7 @@ export function createVehicle(tank = false, scene = null, tankParts = null) {
       M.metal.envMapIntensity = scene.environmentIntensity * 3.15;
       M.optic.envMapIntensity = scene.environmentIntensity * 4.2;
     }
-    M.legends.color.setScalar(dark ? 0.45 : 1);
+    M.legends.color.setHex(off?0x16171b:dark?0x89caff:0xffffff);
   }
   return { root, chassis, update, setConditions, eye: new THREE.Vector3(...EYE).multiply(root.scale), renderMirrors, invalidateMirrors, prewarmMirrors };
 

@@ -27,6 +27,7 @@ export function createJournal(route, settings) {
     get progress() { return visited.reduce((a, b) => a + b, 0) / count; },
   };
   const resume = {
+    world: valid(previous?.world),
     branch: previous?.branch === true,
     s: valid(previous?.s, route.length), seconds: valid(previous?.elapsed),
     start: valid(previous?.start, distance(route.length)),
@@ -39,6 +40,7 @@ export function createJournal(route, settings) {
     saved.route = route.id;
     saved.settings = settings;
     saved[route.id] = {
+      world: state.finished ? 0 : state.world,
       branch: !state.finished && !!branch,
       s: state.finished ? 0 : Math.max(0, Math.min(route.length, s)),
       elapsed: state.finished ? 0 : state.seconds, start: state.finished ? 0 : state.startMeters,

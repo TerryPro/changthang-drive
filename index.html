@@ -72,6 +72,8 @@
       <button id="music-toggle" data-action="play" title="播放或暂停 K" aria-label="播放音乐"><svg viewBox="0 0 24 24"><path class="play" d="M7 4v16l13-8Z"/><path class="pause" d="M9 5v14M15 5v14"/></svg></button>
       <button data-action="next" title="下一首 ]" aria-label="下一首"><svg viewBox="0 0 24 24"><path d="M19 5v14M5 5l10 7-10 7Z"/></svg></button>
     </div>
+    <button type="button" id="music-add">＋ 添加本地 MP3</button>
+    <input type="file" id="music-files" accept=".mp3,audio/mpeg" multiple hidden>
     <div id="music-list"></div>
     <label>音乐音量<input id="music-volume" type="range" min="0" max="100" step="1"><output id="music-level" for="music-volume"></output></label>
   </section>
@@ -85,6 +87,7 @@
       <button data-action="cruise" title="定速巡航 (T) · 方向手动" aria-pressed="false">巡航 <b>60</b></button>
       <button data-action="faster" aria-label="巡航加速">+</button>
     </div>
+    <button id="ignition" data-action="ignition" title="启动或熄火 (X)">⏻ 启动 · X</button>
   </section>
   <div class="overlay" id="atlas" role="dialog" aria-modal="true" aria-label="全程地图" tabindex="-1" hidden>
     <section class="atlas-body">
@@ -216,6 +219,7 @@
           <div><dt><kbd>B</kbd></dt><dd>切换车灯</dd></div>
           <div><dt><kbd>V</kbd></dt><dd>切换雨刷</dd></div>
           <div><dt><kbd>N</kbd></dt><dd>地图 / 选段 / 统计</dd></div>
+          <div><dt><kbd>X</kbd></dt><dd>启动 / 停稳熄火</dd></div>
           <div><dt><kbd>T</kbd><kbd>−</kbd><kbd>+</kbd></dt><dd>巡航开关 / 调速</dd></div>
           <div><dt><kbd>G</kbd><kbd>O</kbd></dt><dd>航拍 / 拍照</dd></div>
           <div><dt><kbd>L</kbd></dt><dd>行程设置</dd></div>

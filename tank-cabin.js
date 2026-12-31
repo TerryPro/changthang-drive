@@ -170,6 +170,13 @@ export function detailCabin(cabin,wheel,parts,M){
   });
   dash.add(black,new RoundedBoxGeometry(0.248,0.029,0.013,2,0.005),-0.002,1.026,-0.479,-0.36);
   dash.add(climateKeys(),new T.PlaneGeometry(0.239,0.023),-0.002,1.029,-0.472,-0.36);
+  const ambient = new T.MeshBasicMaterial({color:0x64c4ff,toneMapped:false});
+  ambient.name='ambient';
+  dash.add(ambient,new T.BoxGeometry(0.41,0.0025,0.003),0.39,1.142,-0.50);
+  for(const side of [-1,1]){
+    dash.add(ambient,new T.BoxGeometry(0.003,0.0025,0.535),side*0.697,1.108,-0.19);
+    dash.add(ambient,ring(0.025,0.0008),side*0.066-0.004,0.955,-0.352,-Math.PI/2);
+  }
   // Double topstitch along the rolled edge, plus the inner steering-wheel seam.
   for(const [y,z] of [[1.304,-0.569],[1.293,-0.565]]){
     for(let j=-76;j<=76;j++){

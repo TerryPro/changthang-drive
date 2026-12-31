@@ -1,9 +1,12 @@
+import { instrumentState } from './experience.js';
 import * as THREE from 'three';
 import { route, stages, stageAt, spurAt, spurX, roadX, roadY, LENGTH } from './route.js';
 
-export function gearFor(speed, kmh) {
+export function gearFor(speed, kmh, engine) {
+  if (engine && engine.phase!=='running') return 'P';
   if (speed < -0.3) return 'R';
   if (speed < 0.3) return 'N';
+  if (engine) return 'D'+(1+engine.gear);
   return 'D' + (1 + [23, 45, 67, 88].filter(limit => kmh >= limit).length);
 }
 
@@ -27,7 +30,7 @@ export function digitalDashboard(navInset = 0) {
     ctx.fillStyle = color;
     ctx.fillText(label,x,y,width);
   };
-  function dial(x,value,limit,unit,digits,color) {
+  function dial(x,value,limit,unit,digits,color,ratio) {
     const start = Math.PI*0.75, sweep = Math.PI*1.5;
     ctx.save();
     ctx.translate(x,153);
@@ -40,7 +43,7 @@ export function digitalDashboard(navInset = 0) {
     }
     arc(124,1,2,'#93b5d4');
     arc(114,1,8,'#345770');
-    arc(114,Math.min(1,value/limit),9,color);
+    arc(114,ratio ?? Math.min(1,value/limit),9,color);
     for (let i=0;i<=40;i++) {
       const a = start+sweep*i/40;
       ctx.save();
@@ -95,17 +98,23 @@ export function digitalDashboard(navInset = 0) {
     next = time + 0.1;
     const s = THREE.MathUtils.clamp(drive?.s ?? 0,0,LENGTH);
     const x = drive?.x ?? roadX(s);
-    const kmh = Math.abs(speed)*3.6, gear = gearFor(speed,kmh);
-    const key = [gear,Math.round(kmh),rpm.toFixed(1),Math.round(s),Math.round(x),drive?.branch,night].join('/');
+    const kmh = Math.abs(speed)*3.6, gear = gearFor(speed,kmh,drive?.engine);
+    const {checking,sweep,off}=instrumentState(drive?.engine);
+    const key = [gear,off,sweep,Math.round(kmh),rpm.toFixed(1),Math.round(s),Math.round(x),drive?.branch,night].join('/');
     if (key === last && !force) return;
     last = key;
+    if(off) {
+      ctx.fillStyle='#080a10';ctx.fillRect(0,0,canvas.width,canvas.height);
+      map.needsUpdate=true;
+      return;
+    }
     const bg = ctx.createLinearGradient(0,0,0,300);
     bg.addColorStop(0,'#040911'); bg.addColorStop(0.6,'#142f49'); bg.addColorStop(1,'#030911');
     ctx.fillStyle = bg;
     ctx.fillRect(0,0,1536,300);
-    dial(152,kmh,180,'km/h',0,ice);
-    dial(601,rpm,6,'×1000 rpm',1,amber);
-    text('T A N K',375,59,27,ice);
+    dial(152,kmh,180,'km/h',0,ice,checking?sweep:null);
+    dial(601,rpm,6,'×1000 rpm',1,amber,checking?sweep:null);
+    text(checking?'仪表自检':'T A N K',375,59,27,ice);
     text(gear,375,138,56,gear==='R' ? amber : white);
     text((route.distanceAt(s)/1000).toFixed(2)+' km',375,222,32);
     ctx.fillStyle = '#030508'; ctx.fillRect(752,0,50,300);

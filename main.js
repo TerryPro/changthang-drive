@@ -45,7 +45,7 @@ const ACTION_KEYS = {
   BracketLeft: 'previous', BracketRight: 'next', KeyK: 'play',
   KeyN: 'atlas', KeyG: 'drone', KeyO: 'photo', KeyT: 'cruise',
   Minus: 'slower', Equal: 'faster', NumpadSubtract: 'slower', NumpadAdd: 'faster',
-  KeyB: 'lights', KeyV: 'wipers',
+  KeyX: 'ignition', KeyB: 'lights', KeyV: 'wipers',
   KeyC: 'camera', KeyM: 'sound', KeyR: 'reset', KeyH: 'hud', KeyP: 'pause', Escape: 'pause', KeyF: 'fullscreen', KeyL: 'routes',
 };
 // 过终点后的停车指令：油门与刹车同时给，drive 只制动、不会转为倒车。
@@ -74,7 +74,7 @@ const music = createMusic(assets, ui.toast, testMode);
 let photo;
 const frozen = () => state.paused || state.choosing || state.atlas || state.photo;
 function save() {
-  if (state.ready) journal.save(state, drive.s, drive.branch);
+  if (state.ready) { state.world = drive.elapsed; journal.save(state, drive.s, drive.branch); }
 }
 window.addEventListener('pagehide', save);
 
@@ -336,6 +336,14 @@ function action(name) {
   if (name === 'fullscreen') { toggleFullscreen(); return; }
   if (!state.ready) return;
   switch (name) {
+    case 'ignition':
+      if (frozen() || state.finished) return;
+      if (!drive.ignition()) { ui.toast('停稳后才能熄火'); break; }
+      state.cruise=false;
+      updateEnvironment(0,drive,vehicle);
+      vehicle.update(0,drive.speed,drive.steer,false,state.cockpit,drive.travel);
+      ui.toast(drive.engine.phase==='off'?'已熄火 · 按 X 重新启动':'点火 · 仪表自检');
+      break;
     case 'music':
     case 'previous':
     case 'next':
@@ -379,6 +387,7 @@ function action(name) {
       break;
     case 'cruise':
       if (frozen() || state.finished) return;
+      if (drive.engine.phase==='off') { ui.toast('按 X 重新启动'); break; }
       if (drive.speed < -0.3 || drive.offroad) {
         ui.toast('请在路面上停车或向前行驶');
         break;
@@ -468,7 +477,8 @@ function jump(s) {
   updateUI();
 }
 
-function restart(s, branch = false) {
+function restart(s, branch = false, world = 0) {
+  drive.elapsed=world;
   state.cruise = false;
   state.startMeters = route.distanceAt(clamp(s, 0, LENGTH));
   Object.assign(state, { paused: false, finished: false, started: false, seconds: 0 });
@@ -577,9 +587,12 @@ function updateCamera(dt, exterior = false) {
       camera.fov = fov;
       camera.updateProjectionMatrix();
     }
+    const strength=detail || settings.motion==='off' ? 0 : (1-weight)*(settings.motion==='mild'?0.35:1);
+    const {surge,sway,bounce}=drive.motion;
+    camera.position.add(offset.set(-0.025*sway,0.012*bounce,0.032*surge).multiplyScalar(strength).applyQuaternion(car.quaternion));
     const aim = vehicle.glance?.[left ? 0 : 1];
-    lookEuler.set(THREE.MathUtils.lerp((detail?.pitch ?? vehicle.pitch ?? COCKPIT_PITCH) + view.pitch, aim?.pitch ?? (left ? -0.134 : -0.084), weight),
-      THREE.MathUtils.lerp(view.yaw, aim?.yaw ?? (left ? 0.735 : -1.09), weight), 0);
+    lookEuler.set(THREE.MathUtils.lerp((detail?.pitch ?? vehicle.pitch ?? COCKPIT_PITCH) + view.pitch, aim?.pitch ?? (left ? -0.134 : -0.084), weight)+strength*(0.014*surge+0.006*bounce),
+      THREE.MathUtils.lerp(view.yaw, aim?.yaw ?? (left ? 0.735 : -1.09), weight), 0.018*strength*sway);
     camera.quaternion.copy(car.quaternion).multiply(lookQuat.setFromEuler(lookEuler));
   } else {
     const yaw = view.yaw - view.heading;
@@ -709,7 +722,7 @@ function simulate(dt, controls) {
     }
     drive.step(dt, state.finished ? STOP_INPUT : controls);
     if (!state.finished) {
-      if (!music.started && (controls.gas || controls.throttle > 0.1)) music.drive();
+      if (drive.engine.phase!=='off' && !music.started && (controls.gas || controls.throttle > 0.1)) music.drive();
       if (Math.abs(drive.speed) > 0.2) state.started = true;
       if (state.started) state.seconds += dt;
       if (drive.s >= FINISH_S) {
@@ -718,6 +731,7 @@ function simulate(dt, controls) {
         drive.finished = true;
         syncSound();
       }
+      state.world=drive.elapsed;
       journal.track(state, drive, dt, from);
     }
     updateEnvironment(dt, drive, vehicle);
@@ -743,7 +757,7 @@ function updateUI() {
   ui.update({
     s: drive.s, x: chassis.position.x, startMeters: state.startMeters,
     photo: state.photo, atlas: state.atlas, drone: state.drone, target: state.target, cruise: state.cruise,
-    speed: drive.speed,
+    speed: drive.speed, engine:drive.engine, sky:drive.sky, surface:drive.surface.label,
     offroad: drive.offroad, branch: drive.branch,
     seconds: state.seconds,
     cockpit: state.cockpit,
@@ -826,7 +840,7 @@ async function boot() {
   });
   canvas.addEventListener('webglcontextlost', () => fail(new Error('图形上下文丢失，请重新载入页面')));
 
-  restart(journal.resume.s, journal.resume.branch);
+  restart(journal.resume.s, journal.resume.branch, journal.resume.world);
   state.seconds = journal.resume.seconds;
   state.started = state.seconds > 0;
   state.startMeters = journal.resume.start;

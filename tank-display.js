@@ -1,3 +1,4 @@
+import { instrumentState } from './experience.js';
 import * as T from 'three';
 import { gearFor } from './dashboard.js';
 import { formatTime } from './music.js';
@@ -59,7 +60,7 @@ export function tankDisplay(music) {
     colors.forEach((color,i)=>g.addColorStop(i/(colors.length-1),color));
     return g;
   }
-  function dial(x,value,rpm=false){
+  function dial(x,value,rpm=false,sweep){
     const {ink,line:edge,silver,accent}=theme;
     c.save();c.translate(x,165);
     const max=rpm?8:260,n=rpm?8:13;
@@ -78,7 +79,7 @@ export function tankDisplay(music) {
     }
     label(rpm?value.toFixed(1):Math.round(value),0,-3,rpm?38:50,ink,500,1.2);
     label(rpm?'×1000 rpm':'km/h',0,30,15,ink,500,1.08);
-    c.rotate(angle(Math.min(value,max)));
+    c.rotate(angle(sweep==null?Math.min(value,max):max*sweep));
     c.shadowBlur=7;c.shadowColor='#4c130d88';
     line([[48,0],[73,-3],[124,0],[73,3]],accent,0,true);
     c.shadowBlur=0;
@@ -110,9 +111,9 @@ export function tankDisplay(music) {
   function cluster(d){
     const {ink,soft,silver}=theme;
     rect(0,0,WIDTH,HEIGHT,grad(0,HEIGHT,theme.cluster));
-    dial(157,d.kmh);dial(745,d.rpm,true);
+    dial(157,d.kmh,false,d.sweep);dial(745,d.rpm,true,d.sweep);
     const stage=stages[stageAt(d.s)];
-    label(d.stage,451,49,23,ink,600,1,244);
+    label(d.checking?'仪表自检':d.stage,451,49,23,ink,600,1,244);
     label(d.alt+' m',451,80,19,soft,500,1.1);
     if(d.lamps!=='off'){
       const color=d.lamps==='high'?'#428eff':'#119965';
@@ -120,7 +121,7 @@ export function tankDisplay(music) {
       line([[310,28],[310,48]],color,3);
       for(let i=0;i<3;i++) line([[292,32+i*6+(d.lamps==='high'?0:5)],[305,32+i*6]],color,2);
     }
-    if(d.brake) label('BRAKE',592,38,16,'#ed3728',700);
+    if(d.brake||d.checking) label('BRAKE',592,38,16,'#ed3728',700);
     label('4A',881,197,17,'#12a65b',700);
     miniature(d.brake,d.gear==='R');
     label('行程',85,304,16);label('终点',821,304,16);
@@ -133,7 +134,7 @@ export function tankDisplay(music) {
     label((d.meters/1000).toFixed(2)+' km',260,311,18,ink,500,1.1);
     label(d.clock,364,311,19);
     label(d.gear,451,306,35,d.gear==='R'?theme.accent:'#fff',600,1.1);
-    label(d.branch?'砂石支路':stage.surface,552,311,17,ink,500,1,106);
+    label(d.surface||(d.branch?'砂石支路':stage.surface),552,311,17,ink,500,1,106);
     label('剩余 '+d.remaining,677,311,17);
   }
   function sidebar(clock){
@@ -216,8 +217,8 @@ export function tankDisplay(music) {
     label('本地音乐',362,52,21,ink,600);rect(333,71,62,3,accent,2);
     label('行程导航',496,52,20,soft);label('本地电台',636,52,20,soft);
     label('顺序循环',837,53,16,soft);
-    label(music.song.title,580,118,37,ink,600);
-    label(music.song.style,580,158,17,soft);
+    label(music.song.title,580,118,37,ink,600,1,490);
+    label(music.song.style,580,158,17,soft,500,1,490);
     const ratio=music.duration ? Math.min(1,music.elapsed/music.duration) : 0;
     rect(383,187,394,4,theme.line+'55');
     rect(383,187,394*ratio,4,accent);
@@ -226,10 +227,10 @@ export function tankDisplay(music) {
     label(formatTime(music.duration),821,189,16,soft);
     arc(580,235,25,panel,0);
     for(const dir of [-1,0,1])transport(580+dir*96,235,19,dir,music.playing);
-    music.songs.forEach((song,i)=>{
+    music.songs.slice(music.pageStart,music.pageStart+3).forEach((song,i)=>{
       const x=305+190*i;
       rect(x,279,178,40,panel,7);
-      label(song.title,x+89,299,18,song===music.song?accent:soft,600);
+      label(song.title,x+89,299,18,song===music.song?accent:soft,600,1,162);
     });
   }
   function navigation(d){
@@ -253,28 +254,31 @@ export function tankDisplay(music) {
     label(route.title,210,87,28,ink,600);label(d.stage,210,151,37,ink,600,1,275);
     label('海拔 '+d.alt+' m',210,214,24,soft);label('剩余 '+d.remaining,210,267,24,accent,600);
   }
-  let next=0,last='',dirty=true;
+  let next=0,last='',dirty=true,powerOff=false;
   function refresh(time,drive,speed,rpm,night,force){
     if(!force && !dirty && time<next)return;
     next=time+0.1;
     const s=T.MathUtils.clamp(drive.s??0,0,LENGTH),x=drive.x??roadX(s);
-    const kmh=Math.abs(speed)*3.6,gear=gearFor(speed,kmh);
+    const kmh=Math.abs(speed)*3.6,gear=gearFor(speed,kmh,drive.engine);
+    const {checking,off,sweep}=instrumentState(drive.engine);
+    powerOff=off;
     const {clock,brake,lamps,branch,heading}=drive;
     if(music.started && music.song!==lastSong){
       library=true;
       lastSong=music.song;
       dirty=true;
     }
-    const key=[gear,Math.round(kmh),rpm.toFixed(1),Math.round(s),nav&&Math.round(x),nav&&heading.toFixed(2),branch,night,clock,brake,lamps,
+    const key=[gear,off,sweep,drive.surface,Math.round(kmh),rpm.toFixed(1),Math.round(s),nav&&Math.round(x),nav&&heading.toFixed(2),branch,night,clock,brake,lamps,
       !nav&&library&&Math.floor(music.elapsed),music.playing,music.duration].join('/');
     if(!force && !dirty && key===last)return;
     last=key;dirty=false;
     const meters=route.distanceAt(s),total=route.distanceAt(LENGTH);
-    const d={s,x,kmh,gear,rpm,clock,brake,lamps,branch,heading,meters,total,
+    const d={s,x,checking,sweep:checking?sweep:null,surface:drive.surface,kmh,gear,rpm,clock,brake,lamps,branch,heading,meters,total,
       remaining:((total-meters)/1000).toFixed(2)+' km',alt:Math.round(route.baseAltitude+roadY(s)),
       stage:(branch&&spurAt(s)?.name)||stages[stageAt(s)].name};
     theme=night?dark:light;
     rect(0,0,W,H,grad(0,H,['#171b22','#040509','#101117']));
+    if(off){ map.needsUpdate=true; return; }
     for(const [i,icon] of ['⏻','＋','−','♪'].entries())label(icon,1026,112+i*69,24,'#a2a9b6');
     c.save();c.translate(LEFT,TOP);cluster(d);c.restore();
     c.save();c.translate(RIGHT,TOP);sidebar(clock);
@@ -291,6 +295,7 @@ export function tankDisplay(music) {
   }
   // Coordinates come from a ray hit on the glass, independent of camera zoom.
   function press(uv){
+    if(powerOff)return;
     const x=uv.x*W-RIGHT,y=(1-uv.y)*H-TOP;
     if(x<0||x>WIDTH||y<0||y>HEIGHT)return;
     if(x<52 && y<120){
@@ -301,7 +306,10 @@ export function tankDisplay(music) {
       else library=x<=424;
     }else if(!nav && library){
       if(y>204 && y<268 && x>439 && x<722)music.command(x<532?'previous':x<628?'play':'next');
-      else if(y>275 && y<324 && x>=305 && x<875)music.select(Math.floor((x-305)/190));
+      else if(y>275 && y<324 && x>=305 && x<875){
+        const i=music.pageStart+Math.floor((x-305)/190);
+        if(i<music.songs.length)music.select(i);
+      }
     }else if(!nav){
       let direction=0;
       if(x>220 && x<275 && y<78){

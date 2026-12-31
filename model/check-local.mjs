@@ -11,7 +11,7 @@ try {
   page.on('pageerror',e=>errors.push(e.message));
   page.on('console',m=>{if(m.type()==='error') errors.push(m.text().slice(0,300));});
   await page.route(/^https?:/,route=>{errors.push('Unexpected network request');return route.abort();});
-  const url=pathToFileURL('羌塘无人区-V2.4写实版.html').href;
+  const url=pathToFileURL('羌塘无人区-V2.5写实版.html').href;
   const step=n=>page.evaluate(n=>{for(let i=0;i<n;i++)game.step(1/60);},n);
   const action=key=>page.evaluate(key=>game.action(key),key);
   const shot=async name=>{

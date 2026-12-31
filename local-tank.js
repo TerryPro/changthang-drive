@@ -5,7 +5,6 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { tankDisplay } from './tank-display.js';
 import { detailCabin } from './tank-cabin.js';
-import { settings } from './conditions.js';
 import { createMirrors } from './mirrors.js';
 import { createWindscreen } from './windscreen.js';
 import { mirrorGeometry, decalTexture } from './vehicle.js';
@@ -166,6 +165,7 @@ export function createLocalTank(scene,{parts,maps},music) {
   const wheel=group(column,'steeringWheel');
   const inverse=column.matrix.clone().invert();
   const clock=detailCabin(cabin,wheel,parts,M);
+  const ambient=cabin.getObjectByName('interior:ambient');
   const outside=group(root,'exteriorDetail');
   const panes=[];
   for(const [part,geo] of parts) {
@@ -215,7 +215,12 @@ export function createLocalTank(scene,{parts,maps},music) {
     const hit=ray.intersectObject(screen,false)[0];
     if(hit && !ray.intersectObject(wheel,true).some(item=>item.distance<hit.distance))display.press(hit.uv);
   }
-  function setConditions(lights,mode,wet,night,s,x,branch) {
+  function setConditions(lights,mode,wet,night,s,x,branch,drive) {
+    nav.engine=drive.engine;
+    nav.minutes=drive.sky.minutes;
+    nav.surface=drive.surface.label;
+    ambient.visible=drive.sky.night>0.04 && drive.engine.phase!=='off';
+    ambient.material.color.setHex(0x64c4ff).multiplyScalar(drive.sky.night*0.42);
     lamps=lights; wipers=mode; dark=night; rain=wet;
     Object.assign(nav,{s,x,branch});
     M.head.emissiveIntensity=lights==='high'?7:lights==='off'?0.17:3.6;
@@ -249,14 +254,12 @@ export function createLocalTank(scene,{parts,maps},music) {
     if(cockpit) mirrors.adjustMirrors(dt,speed< -0.3,dark);
     wipe(dt,wipers,rain,dark,speed);
     if(cockpit||!dt) {
-      const kmh=Math.abs(speed)*3.6;
-      const base={dawn:390,day:918,dusk:1130,night:1330,auto:918}[settings.time];
-      nav.clock=clock(base+time/60);
+      nav.clock=clock(nav.minutes??918);
       nav.lamps=lamps;
       nav.brake=brake;
       direction.set(0,0,-1).applyQuaternion(root.parent?.quaternion??root.quaternion);
       nav.heading=Math.atan2(direction.x,-direction.z);
-      display.refresh(time,nav,speed,0.8+Math.min(kmh/40,1)*1.4+(kmh%40)*0.03,dark,!inside||!dt);
+      display.refresh(time,nav,speed,(nav.engine?.rpm??0)/1000,dark,!inside||!dt);
     }
     inside=cockpit;
   }
