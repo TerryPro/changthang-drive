@@ -1,10 +1,24 @@
-# 羌塘无人区 · Changthang Drive 2.3.0
+# 羌塘无人区 · Changthang Drive 2.4.0
 
-本地体验 2.3.0 请打开构建后的 `羌塘无人区.html`。[原版在线试玩](https://tibet.hashneuron.space/) 和 [原版发布页](https://github.com/www222fff/changthang-drive/releases/latest) 的版本可能不同。
+基础版可直接打开构建后的 `羌塘无人区.html`。[原版在线试玩](https://tibet.hashneuron.space/) 和 [原版发布页](https://github.com/www222fff/changthang-drive/releases/latest) 的版本可能不同。
 
 免费基础版 · [ISC 代码许可](LICENSE) · [素材与授权](ASSETS.md) · [商业使用说明](COMMERCIAL.md)
 
 ![从经幡旁出发，沿湖驶向北岸垭口](preview.jpg)
+
+## 2.4.0 本地写实版
+
+本地写实版打开 `羌塘无人区-V2.4写实版.html`，首次进入默认驾驶坦克 300。按 **C** 进入左舵驾驶舱，按住 **Q / E** 分别看左右镜，按 **L** 更换车辆、天气和时间。基础版和写实版各自保存行程。
+
+写实版适配 3D66 编号 24328785 的车身、连屏和三辐方向盘。原车的四组轮胎、轮圈与制动件独立控制，连屏接入游戏仪表及导航。车窗、车漆、灯组与后视镜在 Three.js 中重建材质。原模型和贴图由使用者自行提供，公开仓库、默认离线包及 Web 构建均不包含这些素材。
+
+### 本地构建
+
+1. 用 Blender 导入上述 MAX 场景，将保留原始零件编号和变换的 105 个网格另存为 `.tools/tank-study.blend`。转换脚本专用于这个场景。
+2. 在仓库根目录运行 `blender --background --factory-startup --disable-autoexec .tools/tank-study.blend --python-exit-code 1 --python model/prepare-local.py -- "贴图所在目录"`。脚本以米为单位生成 `.tools/local-tank/vehicle.glb`，并复制所需的五张贴图。原始场景不变。
+3. 已生成上述文件时，运行 `npm run build:local` 即可重新打包。执行 `npm run test:local` 用 Chrome 检查三条路线的车内外视角、车轮、灯光和切车，截图写入 `.tools/`。
+
+写实版只供本地使用。分发前应核对具体素材授权。基础版仍使用下方的自制模型，执行 `npm run build` 或 `node build.mjs --web` 即可构建。
 
 ## 2.3.0 坦克 300 车身与座舱
 

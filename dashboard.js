@@ -8,7 +8,7 @@ export function gearFor(speed, kmh) {
 }
 
 // 两块液晶共用一张纹理。地图直接采样当前路线，包含观景支路。
-export function digitalDashboard() {
+export function digitalDashboard(navInset = 0) {
   const canvas = document.createElement('canvas');
   canvas.width = 1536;
   canvas.height = 432;
@@ -80,7 +80,8 @@ export function digitalDashboard() {
     ctx.moveTo(1327,169); ctx.lineTo(1352,230); ctx.lineTo(1327,221); ctx.lineTo(1302,230); ctx.closePath();
     ctx.strokeStyle = '#007ba9'; ctx.lineWidth = 6; ctx.stroke(); ctx.fill();
     ctx.fillStyle = '#081522ed';
-    ctx.fillRect(804,0,320,300);
+    ctx.fillRect(804,0,320+navInset,300);
+    ctx.translate(navInset,0);
     text(route.title,830,55,34,ice,'left');
     text((branch && spurAt(s)?.name) || stages[stageAt(s)].name,830,122,43,white,'left',264);
     text('海拔  ' + Math.round(route.baseAltitude + roadY(s)) + ' m',830,190,30,white,'left');

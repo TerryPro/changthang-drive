@@ -8,9 +8,11 @@ import { fileURLToPath } from 'node:url';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 const at = (...p) => path.join(root, ...p);
-const OUT = '羌塘无人区.html';
+const localTank = process.argv.includes('--local-tank');
+const OUT = localTank ? '羌塘无人区-V2.4写实版.html' : '羌塘无人区.html';
 // --web：输出 dist/（JS 外置，便于 CDN 缓存），不改写离线版
 const WEB = process.argv.includes('--web');
+if (localTank && WEB) throw new Error('本地车模不参与 Web 发布');
 const allowed = JSON.parse(await readFile(at('free-assets.json'), 'utf8'));
 
 const MIME = {
@@ -40,6 +42,14 @@ const gameAssets = {
           throw new Error(`素材指纹不符：${name}，请先核对授权`);
         }
         dict[name] = `data:${MIME[path.extname(name).toLowerCase()]};base64,${data.toString('base64')}`;
+      }
+      if (localTank) {
+        // Private inputs live outside the audited public asset directory.
+        for (const file of ['vehicle.glb','1.jpg','2.jpg','3.jpg','4.jpg','6.jpg']) {
+          const data = await readFile(at('.tools','local-tank',file));
+          dict['local/'+file] = `data:${MIME[path.extname(file)]};base64,${data.toString('base64')}`;
+        }
+        delete dict['tank-parts.glb'];
       }
       return { contents: `export default ${JSON.stringify(dict)};`, loader: 'js' };
     });
@@ -74,6 +84,7 @@ const common = { absWorkingDir: root, bundle: true, write: false, minify: true, 
 const js = await esbuild.build({
   ...common,
   entryPoints: ['main.js'],
+  define: { __LOCAL_TANK__: JSON.stringify(localTank) },
   format: 'iife',
   platform: 'browser',
   target: 'es2022',
@@ -101,6 +112,7 @@ const parts = {
   STYLE: safeStyle(css.outputFiles[0].text),
 };
 let page = template;
+if (localTank) page = page.replace('<title>羌塘无人区', '<title>羌塘无人区 V2.4 写实版（本地）');
 let jsName;
 if (WEB) {
   const tag = '<script>/*BUNDLE*/</script>';
@@ -115,6 +127,7 @@ let html = page.replace(/\/\*(BUNDLE|STYLE)\*\//g, (_, key) => parts[key]);
 const notice = `<!--
 ${safeComment(await readFile(at('LICENSE'), 'utf8'))}
 Credits
+${localTank ? 'Private build. 3D66 model 24328785 and textures are excluded from the ISC license. Do not distribute.' : ''}
 - sky.webp: "Everestpanoram.jpg" by W. Mason Fuller (public domain), Kloppenheim 06 and Kloofendal 48d Partly Cloudy (Poly Haven, CC0).
 - Ground textures: dry_ground_rocks, rocky_trail, gravelly_sand, cliff_side, brown_mud_rocks_01 (Poly Haven, CC0).
 

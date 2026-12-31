@@ -6,7 +6,7 @@ export const sideMirror = side => ({
   w: 0.201, h: 0.194, radius: 0.031,
 });
 
-export function createMirrors(root, rearview, geometry) {
+export function createMirrors(root, rearview, geometry, layout = sideMirror) {
   function mirror(parent, name, side, width, height, radius, x, y, z, yaw) {
     const target = new THREE.WebGLRenderTarget(side ? 320 : 448, side ? 308 : 136, {
       colorSpace: THREE.SRGBColorSpace, generateMipmaps: false,
@@ -43,7 +43,7 @@ export function createMirrors(root, rearview, geometry) {
   const mirrors = [
     mirror(rearview, 'mirrorInterior', 0, 0.224,0.068,0.02,0,0,0.018,0),
     ...[-1,1].map(side => {
-      const { x,y,z,yaw,w,h,radius } = sideMirror(side);
+      const { x,y,z,yaw,w,h,radius } = layout(side);
       return mirror(root, side < 0 ? 'mirrorLeft' : 'mirrorRight', side,w,h,radius,x,y,z,yaw);
     }),
   ];

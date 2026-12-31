@@ -11,6 +11,7 @@ import { LENGTH, isPass, route } from './route.js';
 import { createTerrain, heightAt } from './terrain.js';
 import { createLandmarks } from './landmarks.js';
 import { createVehicle } from './vehicle.js';
+import { loadLocalTank, createLocalTank } from './local-tank.js';
 import { createDrive } from './drive.js';
 import { createGamepad } from './gamepad.js';
 import { createUI } from './ui.js';
@@ -90,7 +91,10 @@ function applyQuality() {
 
 function attachVehicle() {
   if (vehicle) chassis.remove(vehicle.root);
-  if (!models.has(settings.car)) models.set(settings.car, createVehicle(settings.car === 'tank300', scene, tankParts));
+  if (!models.has(settings.car)) {
+    const tank = settings.car === 'tank300';
+    models.set(settings.car, __LOCAL_TANK__ && tank ? createLocalTank(scene, tankParts) : createVehicle(tank, scene, tankParts));
+  }
   vehicle = models.get(settings.car);
   chassis.add(vehicle.root);
   Object.assign(chassis.userData, vehicle.chassis);
@@ -530,8 +534,9 @@ function updateCamera(dt, exterior = false) {
       camera.fov = fov;
       camera.updateProjectionMatrix();
     }
-    lookEuler.set(THREE.MathUtils.lerp(COCKPIT_PITCH + view.pitch, left ? -0.134 : -0.084, weight),
-      THREE.MathUtils.lerp(view.yaw, left ? 0.735 : -1.09, weight), 0);
+    const aim = vehicle.glance?.[left ? 0 : 1];
+    lookEuler.set(THREE.MathUtils.lerp((vehicle.pitch ?? COCKPIT_PITCH) + view.pitch, aim?.pitch ?? (left ? -0.134 : -0.084), weight),
+      THREE.MathUtils.lerp(view.yaw, aim?.yaw ?? (left ? 0.735 : -1.09), weight), 0);
     camera.quaternion.copy(car.quaternion).multiply(lookQuat.setFromEuler(lookEuler));
   } else {
     const yaw = view.yaw - view.heading;
@@ -750,9 +755,9 @@ async function boot() {
 
   const [panorama, parts] = await Promise.all([
     new THREE.TextureLoader().loadAsync(assets['sky.webp']),
-    new GLTFLoader().loadAsync(assets['tank-parts.glb']),
+    __LOCAL_TANK__ ? loadLocalTank(assets) : new GLTFLoader().loadAsync(assets['tank-parts.glb']),
   ]);
-  tankParts = parts.scene;
+  tankParts = __LOCAL_TANK__ ? parts : parts.scene;
   panorama.colorSpace = THREE.SRGBColorSpace;
   panorama.wrapS = THREE.RepeatWrapping;
   initAtmosphere(panorama.image);

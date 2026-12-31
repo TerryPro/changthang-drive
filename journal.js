@@ -1,7 +1,7 @@
 // 与路线模块解耦，选线和创建车辆之前即可读取偏好。验收页面不接触玩家存档。
 const query = new URLSearchParams(globalThis.location?.search);
 const testing = query.has('test');
-const key = testing ? 'changthang.test' : 'changthang.journey.v1';
+const key = testing ? 'changthang.test' : (typeof __LOCAL_TANK__ !== 'undefined' && __LOCAL_TANK__ ? 'changthang.local.v1' : 'changthang.journey.v1');
 const enabled = !!globalThis.location && (!testing || query.has('save'));
 let saved = {};
 try {

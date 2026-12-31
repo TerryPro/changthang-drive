@@ -12,8 +12,10 @@ export const options = {
   quality: { label: '画质', values: { low: '低', medium: '中', high: '高', ultra: '极致' } },
 };
 export const settings = {};
+const localTank = typeof __LOCAL_TANK__ !== 'undefined' && __LOCAL_TANK__;
+if (localTank) options.car.values.tank300 = '坦克 300 · 写实版';
 for (const [key, { values }] of Object.entries(options)) {
-  settings[key] = preference(key, values, key === 'quality' ? 'high' : Object.keys(values)[0]);
+  settings[key] = preference(key, values, key === 'car' && localTank ? 'tank300' : key === 'quality' ? 'high' : Object.keys(values)[0]);
 }
 
 export const skyUniforms = {
@@ -158,6 +160,7 @@ export function environment(scene, sun, fill, car, land) {
       light.color.setHex(fog ? 0xffc15d : high ? 0xf1f6ff : 0xfff1d6);
       light.intensity = lamps === 'off' ? 0 : output * (high ? 1.52 : fog ? 0.75 : 1);
       light.position.set(side * (fog ? 0.78 : 0.69), (fog ? 0.61 : 0.99) * vehicle.root.scale.y, -2.34);
+      if (vehicle.beams) light.position.copy(vehicle.beams[fog ? 'fog' : 'head'][i]);
       light.target.position.set(side * (high ? 2.1 : fog ? 8 : 3.4), high ? 0.0 : fog ? -3.8 : -1.35, -49);
     }
     reverse.intensity = drive.speed < -0.3 ? (dark ? 10 : 2.8) : 0;

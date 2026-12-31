@@ -1,11 +1,13 @@
 {
   "name": "changthang-drive",
-  "version": "2.3.0",
+  "version": "2.4.0",
   "description": "",
   "private": true,
   "type": "module",
   "scripts": {
     "build": "node build.mjs",
+    "build:local": "node build.mjs --local-tank",
+    "test:local": "node build.mjs --local-tank && node model/check-local.mjs",
     "test": "node build.mjs && node check.mjs"
   },
   "keywords": [],

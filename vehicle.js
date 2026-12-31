@@ -178,7 +178,7 @@ function paintUV(geo) {
   return geo;
 }
 
-function mirrorGeometry(w, h, r, convex) {
+export function mirrorGeometry(w, h, r, convex) {
   const x = w / 2, y = h / 2;
   if (convex) {
     // 凸面外镜向边缘压缩景物。裁圆角后按实际位置计算采样点，避免角落拉伸。
@@ -364,7 +364,7 @@ function tireTexture(tank) {
 }
 
 /** 车牌 + 贴纸 图集（1024×512） */
-function decalTexture() {
+export function decalTexture() {
   const [cv, c] = makeCanvas(1024, 512);
   const cn = '"PingFang SC","Heiti SC","Microsoft YaHei","Noto Sans CJK SC",sans-serif';
   c.textAlign = 'center'; c.textBaseline = 'middle';

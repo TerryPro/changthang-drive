@@ -1,0 +1,245 @@
+// Local 3D66 build only. The regular build excludes both this module and its assets.
+import * as T from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { digitalDashboard } from './dashboard.js';
+import { createMirrors } from './mirrors.js';
+import { createWindscreen } from './windscreen.js';
+import { mirrorGeometry, decalTexture } from './vehicle.js';
+
+export async function loadLocalTank(assets) {
+  const loader = new T.TextureLoader();
+  const maps = {};
+  const [model] = await Promise.all([
+    new GLTFLoader().loadAsync(assets['local/vehicle.glb']),
+    ...[1,2,3,4,6].map(async id => {
+      const map = await loader.loadAsync(assets['local/'+id+'.jpg']);
+      map.flipY = false;
+      map.colorSpace = T.SRGBColorSpace;
+      map.anisotropy = 4;
+      maps[id] = map;
+    }),
+  ]);
+  const parts = new Map();
+  model.scene.updateMatrixWorld(true);
+  model.scene.traverse(obj => {
+    if (!obj.isMesh) return;
+    const name = obj.material.name;
+    const geo = obj.geometry.applyMatrix4(obj.matrixWorld);
+    if (!parts.has(name)) parts.set(name,[]);
+    parts.get(name).push(geo);
+  });
+  for (const [name, list] of parts) {
+    const geo = list.length === 1 ? list[0] : mergeGeometries(list);
+    if (!geo) throw new Error('无法合并车模部件 '+name);
+    parts.set(name, geo);
+  }
+  return {parts, maps};
+}
+
+function materials(maps, envMap) {
+  const surface = (color,roughness,metalness=0,props={}) =>
+    new T.MeshStandardMaterial({color,roughness,metalness,...props});
+  const lit = (color,map,emissive=color) => surface(color,0.25,0.1,{
+    map,emissive,emissiveMap:map,emissiveIntensity:0,side:T.DoubleSide,
+  });
+  const chrome = surface(0xd4d8dd,0.21,0.92,{envMap});
+  const trim = surface(0xffffff,0.56,0.035,{map:maps[2],side:T.DoubleSide,
+    emissiveMap:maps[2],emissive:0xa6bfea,emissiveIntensity:0});
+  const plate = decalTexture();
+  plate.repeat.set(0.5,166/512);
+  plate.offset.y = 1-166/512;
+  return {
+    paint:new T.MeshPhysicalMaterial({color:0xff590b,metalness:0.26,roughness:0.22,
+      clearcoat:1,clearcoatRoughness:0.1,envMap}),
+    rubber:surface(0x25262a,0.52,0.05),
+    glass:surface(0x364854,0.09,0.52,{envMap,transparent:true,opacity:0.59,depthWrite:false,side:T.DoubleSide}),
+    roof:surface(0x13191e,0.1,0.48), liner:surface(0xa69e94,0.83),
+    satin:surface(0x72757a,0.33,0.72,{envMap}), chrome, hub:chrome, badge:chrome,
+    seats:surface(0xffffff,0.67,0,{map:maps[3],side:T.DoubleSide}),
+    trim, steer:trim, cowl:surface(0x181a1c,0.69),
+    door:surface(0xffffff,0.6,0.03,{map:maps[4],side:T.DoubleSide}),
+    spare:surface(0x303034,0.57), staticMirror:surface(0x8095a5,0.12,0.8),
+    lens:surface(0x88a1b5,0.04,0.37,{envMap,transparent:true,opacity:0.22,depthWrite:false}),
+    reflector:surface(0x8c97a3,0.24,0.86,{envMap}),
+    lighting:surface(0xffffff,0.38,0.08,{map:maps[1]}),
+    head:lit(0xffffff,maps[1],0xfff5e8), fog:lit(0xffffff,maps[1],0xffddae),
+    tail:lit(0xffc3af,maps[1],0xff3020), stop:lit(0x720305,null,0xff0b02),
+    plate:surface(0xffffff,0.47,0,{map:plate}),
+    tyre:surface(0xffffff,0.84,0,{map:maps[6],bumpMap:maps[6],bumpScale:0.0018,vertexColors:true}),
+    cap:chrome, rim:surface(0x28292c,0.23,0.8,{envMap}), spoke:surface(0x777b80,0.27,0.85,{envMap}),
+    disc:surface(0x5a5b5c,0.54,0.72), brake:surface(0x6a6b70,0.37,0.46),
+    reverse:lit(0xe6edf5,null),
+  };
+}
+
+function group(parent,name,x=0,y=0,z=0) {
+  const obj = new T.Group();
+  obj.name=name;
+  obj.position.set(x,y,z);
+  parent.add(obj);
+  return obj;
+}
+function mesh(parent,name,geo,mat) {
+  const obj=new T.Mesh(geo,mat);
+  obj.name=name;
+  obj.castShadow=obj.receiveShadow=!mat.transparent && !mat.isMeshBasicMaterial;
+  parent.add(obj);
+  return obj;
+}
+
+// Use the existing curved display surface, including its rounded perimeter.
+// The two upper 300px sections of the live canvas fit the wide, low screen.
+function remapDisplay(geometry) {
+  const {position:p,uv}=geometry.attributes;
+  for(let i=0;i<p.count;i++) {
+    const u=T.MathUtils.clamp((p.getX(i)+0.524)/0.666,0,1);
+    const v=T.MathUtils.clamp((p.getY(i)-1.145)/0.13,0,1);
+    uv.setXY(i,u,1-(1-v)*300/432);
+  }
+}
+
+function remapPlates(geo) {
+  const {position:p,uv}=geo.attributes;
+  for(let i=0;i<p.count;i++) {
+    const front=p.getZ(i)<0;
+    uv.setXY(i,front?(0.22-p.getX(i))/0.443:(p.getX(i)+0.704)/0.438,
+      front?(p.getY(i)-0.562)/0.137:(p.getY(i)-0.502)/0.146);
+  }
+}
+
+function tintTyre(geo) {
+  // The source atlas encodes light tread blocks and dark sidewalls.
+  const {position:p}=geo.attributes;
+  const tint=new T.BufferAttribute(new Float32Array(p.count*3),3);
+  for(let i=0;i<p.count;i++) {
+    const r=Math.hypot(p.getY(i),p.getZ(i));
+    const v=0.045+0.36*(1-T.MathUtils.smoothstep(r,0.327,0.355));
+    tint.setXYZ(i,v,v,v);
+  }
+  geo.setAttribute('color',tint);
+}
+
+const mirrorLayout = side => ({
+  x:side*0.913, y:1.31, z:-0.54, yaw:-side*0.28,
+  w:0.156, h:0.167, radius:0.024,
+});
+
+export function createLocalTank(scene,{parts,maps}) {
+  const root=new T.Group();
+  root.name='tank300';
+  root.userData.localTank=true;
+  const eye=new T.Vector3(-0.344,1.478,0.177);
+  const M=materials(maps,scene.environment);
+  const display=digitalDashboard(96);
+  M.display=display.material;
+  remapDisplay(parts.get('display'));
+  remapPlates(parts.get('plate'));
+  const pivots=[];
+  for (const id of ['FL','FR','RL','RR']) {
+    const tire=parts.get(id+'_tyre');
+    tire.computeBoundingBox();
+    const center=tire.boundingBox.getCenter(new T.Vector3());
+    const pivot=group(root,'wheel'+id,...center.toArray());
+    const spin=group(pivot,'roll'+id);
+    pivots.push({pivot,spin,height:center.y,front:id[0]==='F'});
+    for (const part of ['tyre','rim','spoke','cap','disc','brake']) {
+      const geo=parts.get(id+'_'+part);
+      geo.translate(-center.x,-center.y,-center.z);
+      if(part==='tyre') tintTyre(geo);
+      mesh(part==='brake'?pivot:spin,part+id,geo,M[part]);
+    }
+  }
+  // In aerial and distant photo views omit the detailed dashboard and
+  // inner door panels. Seats stay in place behind the tinted glass.
+  const lod=new T.LOD();
+  root.add(lod);
+  const cabin=new T.Group();
+  cabin.name='cockpitDetail';
+  lod.addLevel(cabin,0);
+  lod.addLevel(new T.Group(),16,0.12);
+  const column=group(cabin,'column',-0.37,1.179,-0.361);
+  column.rotation.x=-0.413;
+  column.updateMatrix();
+  const wheel=group(column,'steeringWheel');
+  const inverse=column.matrix.clone().invert();
+  const outside=group(root,'exteriorDetail');
+  const panes=[];
+  for(const [part,geo] of parts) {
+    if(part.includes('_')||part==='mirrorBack') continue;
+    const rotates=part==='steer'||part==='hub';
+    if(rotates) geo.applyMatrix4(inverse);
+    const interior=rotates||['trim','display','door','mirrorBack','seats','liner'].includes(part);
+    const parent=rotates?wheel:interior && part!=='seats'?cabin:part==='paint'||part==='rubber'?root:outside;
+    const obj=mesh(parent,part==='display'?'interior:digitalDashboard':part,geo,M[part]);
+    if(interior) obj.castShadow=false;
+    if(part==='glass'||part==='staticMirror') panes.push(obj);
+  }
+  const beams={head:[],fog:[]};
+  for(const side of [-1,1]) {
+    beams.head.push(new T.Vector3(side*0.558,0.879,-2.16));
+    beams.fog.push(new T.Vector3(side*0.75,0.57,-2.24));
+    group(root,'headLamp',...beams.head.at(-1).toArray());
+    group(root,'tailLamp',side*0.707,1.016,2.19);
+    const reverse=mesh(root,'reverseLens',new T.BoxGeometry(0.067,0.023,0.008),M.reverse);
+    reverse.position.set(side*0.705,0.904,2.19);
+  }
+  const rear=group(root,'rearviewMirror',0,1.571,-0.423);
+  rear.rotation.set(0.05,-0.24,0,'YXZ');
+  mesh(rear,'rearHousing',new RoundedBoxGeometry(0.247,0.085,0.032,4,0.015),M.rubber);
+  const backing=mesh(rear,'rearBacking',mirrorGeometry(0.224,0.068,0.02,false),M.staticMirror);
+  backing.position.z=0.0165;
+  const mirrors=createMirrors(root,rear,mirrorGeometry,mirrorLayout);
+  const glance=[-1,1].map(side=>{
+    const {x,y,z}=mirrorLayout(side);
+    return {pitch:Math.atan2(y-eye.y,Math.hypot(x-eye.x,z-eye.z)),yaw:Math.atan2(eye.x-x,eye.z-z)};
+  });
+  const wipe=createWindscreen(root);
+  const frame=root.getObjectByName('windscreen');
+  frame.position.set(0,1.201,-0.919);
+  frame.rotation.x=0.74;
+  frame.scale.set(0.892,0.986,1);
+
+  let time=0, steering=0, roll=0, dark=false, rain=false, lamps='off', wipers='off', inside=false;
+  const nav={};
+  function setConditions(lights,mode,wet,night,s,x,branch) {
+    lamps=lights; wipers=mode; dark=night; rain=wet;
+    Object.assign(nav,{s,x,branch});
+    M.head.emissiveIntensity=lights==='high'?7:lights==='off'?0.17:3.6;
+    M.trim.emissiveIntensity=night?0.053:0;
+    M.fog.emissiveIntensity=lights==='fog'?3:0;
+    M.paint.clearcoatRoughness=wet?0.045:0.115;
+    const level=scene.environmentIntensity;
+    M.paint.envMapIntensity=level*(wet?4:2.5);
+    M.glass.envMapIntensity=level*3.8;
+    for (const mat of [M.satin,M.chrome,M.reflector,M.lens,M.rim]) mat.envMapIntensity=level*3.35;
+  }
+  function update(dt=0,speed=0,steer=0,brake=false,cockpit=false,travel=null) {
+    time+=dt;
+    steering=T.MathUtils.damp(steering,steer,14,dt);
+    roll=(roll-speed*dt/0.37013)%(2*Math.PI);
+    for(const [i,{pivot,spin,height,front}] of pivots.entries()) {
+      pivot.position.y=height+(travel?.[i]??0);
+      spin.rotation.x=roll;
+      if(front) pivot.rotation.y=-steering*0.48;
+    }
+    wheel.rotation.z=-steering*2.3;
+    M.tail.emissiveIntensity=brake?2.4:lamps==='off'?0.08:0.68;
+    M.stop.emissiveIntensity=brake?2.5:0;
+    M.reverse.emissiveIntensity=speed< -0.3?3:0;
+    if(cockpit!==inside) {
+      for(const obj of panes) obj.visible=!cockpit;
+      mirrors.invalidateMirrors();
+    }
+    if(cockpit) mirrors.adjustMirrors(dt,speed< -0.3,dark);
+    wipe(dt,wipers,rain,dark,speed);
+    if(cockpit||!dt) {
+      const kmh=Math.abs(speed)*3.6;
+      display.refresh(time,nav,speed,0.8+Math.min(kmh/40,1)*1.4+(kmh%40)*0.03,dark,!inside||!dt);
+    }
+    inside=cockpit;
+  }
+  const chassis={frontAxle:-1.376,wheelbase:2.752,track:1.612,acceleration:8.65,suspension:0.79};
+  return {root,eye,chassis,glance,pitch:-0.186,beams,update,setConditions,...mirrors};
+}
