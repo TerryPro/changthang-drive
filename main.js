@@ -98,7 +98,7 @@ const music = createMusic(assets, ui.toast, testMode);
 const pilot = createAutopilot();
 const guide = createGuide(settings,state,testMode,journal.tour);
 let photo, tour, outposts, walk, cinema, equipment, roadLife, camp, album;
-let phone, resolution=1,frameCost=0,frames=0;
+let routePhotos,phone, resolution=1,frameCost=0,frames=0;
 const performanceReadout = document.getElementById('performance-readout');
 let sampleStart = 0, sampleFrames = 0;
 
@@ -1083,6 +1083,7 @@ function step(dt) {
 
 function updateUI() {
   if (!state.ready) return;
+  routePhotos?.(drive.s,frozen()||state.hidden||state.walking||state.finished);
   ui.update({
     s: drive.s, x: chassis.position.x, lateral:drive.lateral, startMeters: state.startMeters,
     photo: state.photo, atlas: state.atlas, drone: state.drone, target: state.target, cruise: state.cruise,
@@ -1257,6 +1258,12 @@ async function boot({fresh=false,seat='manual'}={}) {
   state.seconds = journal.resume.seconds;
   state.started = state.seconds > 0;
   state.startMeters = journal.resume.start;
+  if(path && route.id==='namco' && assets.routePhotos){
+    try{
+      const {createRoutePhotos}=await import(assets.routePhotos);
+      routePhotos=await createRoutePhotos({route,action,state,jump});
+    }catch(error){console.warn('沿途实拍未载入',error)}
+  }
   state.ready = true;
   const connected=tour.arrival();
   if(!connected&&seat!=='manual'){

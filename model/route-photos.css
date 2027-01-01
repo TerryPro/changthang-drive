@@ -1,0 +1,72 @@
+#field-open {gap:6px;font-size:13px;color:#ffda9f}
+#field-card {
+  position:absolute;z-index:2;right:var(--pad-x);top:calc(var(--pad-top) + 58px);
+  width:clamp(216px,19vw,305px);border-radius:16px;border:1px solid #ffffff59;
+  overflow:hidden;background:#0c1c29e8;color:#ebf1f4;box-shadow:0 6px 24px #03101b33;
+}
+#field-card:not([hidden]) {animation:appear .25s ease-out}
+#field-card .field-peek {display:grid;text-align:left;width:100%;gap:4px;padding:0 0 11px}
+#field-card img {width:100%;height:clamp(90px,16vh,158px);object-fit:cover;margin-bottom:6px}
+#field-card :is(strong,small,span) {padding-inline:13px}
+#field-card strong {font-size:15px}
+#field-card span {font-size:12px;color:#ffd598}
+#field-card small {font-size:10px;color:#c5d5df;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#field-card .field-hide {
+  position:absolute;top:7px;right:8px;width:29px;height:29px;border-radius:50%;
+  font-size:21px;background:#041321b8;color:white;
+}
+#ui:has(#side-map:not([hidden])) #field-card {right:calc(var(--pad-x) + clamp(238px,22vw,354px) + 13px)}
+#ui:has(#music-panel:not([hidden])) #field-card {display:none}
+#field-dialog {
+  color:#f0f5f8;background:#0c1d2a;border-radius:20px;border:1px solid #b9d9fa40;
+  margin:auto;padding:20px;max-height:94dvh;width:min(1080px,94vw);overflow:auto;
+  touch-action:pan-y;pointer-events:auto;
+}
+#field-dialog::backdrop {background:#020b14bd;backdrop-filter:blur(6px)}
+#field-dialog header,#field-dialog .field-text {display:flex;align-items:center;gap:18px}
+#field-dialog header {margin-bottom:15px}
+#field-dialog header small {font-size:11px;color:#ffcd85;letter-spacing:.08em}
+#field-dialog h2 {font:600 24px var(--serif);margin-top:5px}
+#field-dialog label {margin-left:auto;font-size:13px;cursor:pointer;color:#ccdce5}
+#field-dialog input {accent-color:#ffbf77;vertical-align:middle}
+#field-dialog button {padding:9px 14px;border-radius:10px;border:1px solid #ffffff2e;font-size:14px}
+#field-dialog button:hover,#field-dialog nav [aria-pressed=true] {background:#664d3190;color:#ffd59e;border-color:#ffbf75}
+#field-dialog .field-body {display:grid;grid-template-columns:186px minmax(0,1fr);gap:17px}
+#field-dialog nav {display:flex;flex-direction:column;gap:7px;max-height:70dvh;overflow:auto}
+#field-dialog nav button {text-align:left;line-height:1.5;white-space:nowrap}
+#field-dialog nav small {display:block;opacity:.75;font:12px var(--sans);margin-top:3px}
+#field-dialog figure {position:relative;background:#030b12;border-radius:13px;overflow:hidden}
+#field-dialog figure img {display:block;width:100%;object-fit:contain;height:clamp(225px,56dvh,535px)}
+#field-dialog figure button {position:absolute;top:50%;transform:translateY(-50%);left:12px;border-radius:50%;width:40px;height:40px;padding:0;font-size:28px;background:#0d1d2cb8}
+#field-dialog figure button:last-child {left:auto;right:12px}
+#field-dialog .field-text {padding:13px 2px 0;justify-content:space-between}
+#field-dialog h3 {font-size:17px;margin-bottom:4px}
+#field-dialog p,#field-dialog .field-credit {font-size:12px;color:#ccd9e1;line-height:1.7}
+#field-dialog a {color:#ffe1b4}
+#field-dialog .field-go {background:#ffbf75;color:#14202b;font-weight:bold;white-space:nowrap}
+@media (max-height:620px),(max-width:990px) {
+  #field-card,#ui:has(#side-map:not([hidden])) #field-card {width:170px;right:var(--pad-x);top:calc(var(--pad-top) + 49px)}
+  #field-card img {height:78px}
+  #field-card small {font-size:9px}
+  #field-card strong {font-size:13px}
+  #field-card span {font-size:10px}
+  #ui:has(#side-map:not([hidden])) #field-card {display:none}
+  #field-open {padding:0;width:35px;justify-content:center}
+  #field-open span {display:none}
+  #field-dialog {padding:12px}
+  #field-dialog header {margin-bottom:8px}
+  #field-dialog h2 {font-size:18px}
+  #field-dialog h3 {font-size:14px}
+  #field-dialog figure img {height:46dvh;min-height:155px}
+  #field-dialog .field-text {padding-top:6px}
+  #field-dialog .field-body {grid-template-columns:147px minmax(0,1fr);gap:12px}
+}
+@media(max-width:700px) {
+  #field-open {width:30px}
+  #field-dialog .field-body {display:block}
+  #field-dialog nav {flex-direction:row;margin-bottom:10px}
+  #field-dialog .field-text {flex-wrap:wrap}
+  #field-dialog header {gap:9px}
+  #field-dialog header small {display:none}
+  #field-dialog button {font-size:12px}
+}
