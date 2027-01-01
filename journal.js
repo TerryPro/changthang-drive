@@ -66,5 +66,5 @@ export function createJournal(route, settings) {
     if (state.finished || elapsed >= 5) save(state, drive.s, drive.branch);
   }
 
-  return { key, tour:saved.tour, resume, stats, track, save, get stored() { return stored; } };
+  return { key, coverage:visited, tour:saved.tour, resume, stats, track, save, get stored() { return stored; } };
 }

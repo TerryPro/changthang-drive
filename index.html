@@ -108,10 +108,18 @@
       <header><div><small id="journey-label"></small><h2 id="atlas-title"></h2></div>
         <button data-action="atlas" aria-label="关闭地图">返回 ×</button>
       </header>
+      <section class="panorama-block">
+        <nav><b>全景探索地图</b><span>点选路标或路线</span>
+          <button id="map-minus" aria-label="缩小">−</button><button id="map-reset">全图</button>
+          <button id="map-plus" aria-label="放大">＋</button><button id="map-download">保存图片</button>
+        </nav>
+        <div class="map-window"><canvas id="panorama" width="1920" height="1000" aria-label="山地全景、当前位置、探索轨迹和沿途驿站"></canvas></div>
+        <div id="map-selection" hidden><b id="map-place"></b><button id="map-go">从这里出发</button></div>
+        <div class="map-key"><span>当前车辆</span><span>已探索</span><span>未探索</span><span>支路与补给</span></div>
+      </section>
       <div class="map-box">
         <div><span id="here"></span><span id="destination"></span></div>
-        <svg id="profile" viewBox="0 0 800 180" aria-label="路线示意图和海拔曲线"></svg>
-        <div><span id="elevations"></span><span>路线示意 · 横向弯度放大</span></div>
+        <div><span id="elevations"></span></div>
       </div>
       <div class="journal"><div>累计驾驶<b id="odometer"></b></div><div>最高海拔<b id="peak"></b></div>
         <div>驾驶时间<b id="moving-time"></b></div><div>路线探索<b id="discovered"></b></div></div>

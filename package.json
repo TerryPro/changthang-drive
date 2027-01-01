@@ -6,6 +6,11 @@
   "type": "module",
   "scripts": {
     "build": "node build.mjs",
+    "maps": "node model/export-maps.mjs",
+    "test:exe": "node windows/check.mjs",
+    "test:exe:local": "node windows/check.mjs --local-tank",
+    "build:exe": "node windows/package.mjs",
+    "build:exe:local": "node windows/package.mjs --local-tank",
     "build:local": "node build.mjs --local-tank",
     "test:traffic": "node model/check-traffic.mjs",
     "test:highlights": "node model/check-pilot-road.mjs --highlights",

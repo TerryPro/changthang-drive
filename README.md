@@ -6,6 +6,20 @@
 
 ![从经幡旁出发，沿湖驶向北岸垭口](preview.jpg)
 
+## Windows 单文件版
+
+在 Windows x64 上双击 EXE 即可启动。程序将 HTML、高清地形、车模、音频和地图代码作为只读资源嵌入文件，使用系统 WebView2 运行时，运行时无需 Node.js、外置资源或 HTTP 服务。若系统缺少运行时，请安装 [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/)。按 **F** 切换全屏，**F1** 查看组件许可。EXE 不含代码签名。
+
+运行 `npm ci` 后用 `npm run build:exe` 构建基础版，或准备好本机车模并运行 `npm run build:exe:local` 构建本地写实版。构建需要 Visual Studio 2022 C++ x64 桌面工具和 Windows SDK。首次构建从 NuGet 获取指定版本的微软 WebView2 SDK 并校验 SHA-256。可用 `CHANGTHANG_WINDOWS` 指定 SDK 缓存和临时编译目录，`CHANGTHANG_OUT` 指定 EXE 输出目录。写实版会嵌入构建时项目 `music/` 中的 MP3 和私人车模，仅供本地使用。基础版不含这些内容。
+
+EXE 的行程与相册保存在 `%LOCALAPPDATA%\ChangthangDrive` 中，基础版、写实版和浏览器分别存储。可在 **Tab → 相册与存档** 导出和导入 V5 存档。执行 `npm run test:exe` 或 `npm run test:exe:local` 可在隔离目录启动对应的单文件并检查行驶、音频、全景地图及切换线路。
+
+## 全景探索图册
+
+行驶时按 **N** 或点击左上角小地图。全景图标注八个景区、两个营地、补给站和终点。橙色表示未探索，浅绿色表示已经开过，红色箭头标记当前里程。可放大、拖动、保存带进度的图片，或点选景区、主路和海拔剖面后从选定位置出发。选段会重新计时，跳过的里程不计入探索进度。
+
+运行 `npm run maps` 用 Chrome 将七张精华路线、三张经典路线与三张地理改编路线导出为独立的 1920 × 1000 PNG 和离线图册。默认位置为 `.tools/全景探索地图`，也可通过 `CHANGTHANG_OUT` 指定父目录。打开图册中的 `index.html` 即可浏览。地图与实际游戏共用路线里程和海拔数据，山体基于游戏的 Copernicus DEM 网格绘制。横向弯度、植被、水系和支路为观景示意，不用于实地导航。
+
 ## V5.0 · 高原精华 20 km
 
 按 **L** 在行程设置顶部选「精华 20 km」。每条路线单独存档，按三维道路中心线累计 20,000 米。到终点会停车，可自行选下一条。驶入支路、绕行和倒车会改变实际行驶距离。原有经典和地理改编各三条路线仍可用。

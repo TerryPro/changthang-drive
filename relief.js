@@ -5,11 +5,14 @@ import { skyUniforms } from './conditions.js';
 
 const W=401, H=441;
 const index=isGlacier?2:isPass?1:0;
+let currentGrid;
+export function panoramaGrid(){return currentGrid;}
 
 // Preserve actual sight lines and parallax, remap only depth to reserve the
 // first 2.6 km of the camera frustum for the high resolution drivable terrain.
 export async function createRelief(scene, assets, rock) {
   const bytes=new Uint8Array(await (await fetch(assets[route.highlight?'ridge-'+route.id+'.bin':'relief.bin'])).arrayBuffer(),route.highlight?0:index*W*H*4,W*H*4);
+  currentGrid=bytes;
   const xyz=new Float32Array(W*H*3), data=new Float32Array(W*H*3);
   const datum=geoMode ? route.baseAltitude : [4730,5000,3860][index];
   const factor=route.highlight?({g318:.72,g219:.94,namco:1.05,everest:1.04,g109:2.03,wild:1.56,kailash:1.25})[route.id]:[2.12,2.25,.67][index];
