@@ -47,7 +47,23 @@ try{
   assert(Math.abs((await p.evaluate(()=>game.drive.s))-7707)<1);
   assert.equal(await p.locator('#remain').innerText(),'38.44');
   await shot('namco-pass');
+  const side=p.locator('#side-map'),toggle=p.getByRole('switch',{name:'右侧常驻地图'});
+  const mapPixels=()=>side.locator('canvas').evaluate(c=>c.toDataURL());
+  assert(await side.isHidden());
+  await toggle.click();
+  await side.locator('.side-load').waitFor({state:'hidden',timeout:10000});
+  assert.equal(await toggle.getAttribute('aria-checked'),'true');
+  const follow=await mapPixels();
+  await p.locator('#side-mode').click();
+  assert(await p.locator('#side-minus').isDisabled());
+  assert(follow!==await mapPixels());
+  await p.locator('#side-mode').click();
+  assert(follow===await mapPixels());
+  await p.locator('#side-plus').click();
+  assert(await p.locator('#side-plus').isDisabled());
+  await shot('side-map');
   await doAction('atlas');
+  assert(await side.isHidden());
   await p.locator('#panorama[data-ready=true]').waitFor();
   await shot('atlas');
   await p.locator('#map-location').click();
@@ -58,6 +74,7 @@ try{
   await p.locator('#map-go').click({timeout:5000});
   const mapped=()=>p.evaluate(()=>game.route.distanceAt(game.drive.s));
   assert(Math.abs((await mapped())-10000)<150);
+  assert(await side.isVisible());
   await jump(21557);
   await doAction('routes');
   await shot('routes');
@@ -65,11 +82,19 @@ try{
   await ready();
   assert(Math.abs((await mapped())-21557)<3);
   assert.equal(await p.evaluate(()=>game.route.length),60000);
+  await side.locator('.side-load').waitFor({state:'hidden',timeout:10000});
+  assert(await side.isVisible()&&await p.locator('#side-plus').isDisabled());
+  const before=await mapPixels();
   await doAction('driver');await step(7);
+  assert(before!==await mapPixels());
   assert(await p.evaluate(()=>game.drive.speed>3&&game.state.cockpit&&game.state.autopilot));
   await shot('driver');
   await doAction('passenger');await step(1);
   assert(await p.evaluate(()=>game.state.passenger));
+  assert(await side.isVisible());
+  await toggle.click();
+  assert(await side.isHidden());
+  assert(await p.evaluate(()=>game.state.autopilot&&!game.state.paused&&!game.state.atlas));
   await config('weather','rain');await config('time','dusk');await step(1);
   await shot('passenger-rain');
   await p.keyboard.down('w');await step(.1);await p.keyboard.up('w');
@@ -85,5 +110,5 @@ try{
     await doAction('drone');await step(.3);await shot(id+'-air');
   }
   assert.deepEqual(errors,[]);
-  console.log('PASS V6 navigation, seat change, takeover, maps, weather, finish');
+  console.log('PASS V6 navigation, pinned satellite map, seat change, takeover, maps, weather, finish');
 }finally{await browser.close();host?.close()}

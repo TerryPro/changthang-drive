@@ -1,6 +1,6 @@
 import { route, stages, stageAt, LENGTH, roadX, roadY, spurs, spurX } from './route.js';
 
-import {bindPanorama} from './panorama.js';
+import {bindPanorama,createDrivingMap,drivingMapScale,imageName} from './panorama.js';
 import assets from 'game-assets';
 
 const $ = id => document.getElementById(id);
@@ -8,7 +8,71 @@ const km = s => (route.distanceAt(s) / 1000).toFixed(2) + ' km';
 const altitude = s => Math.round(route.altitude?.(s)??route.baseAltitude + roadY(s));
 const pad = n => String(n).padStart(2,'0');
 
+// This is a HUD preference, never a game action: driving, cruise and the
+// autopilot continue while the switch or zoom controls have focus.
+function bindSideMap(journal){
+  const panel=$('side-map'),toggle=$('btn-side-map');
+  const plus=$('side-plus'),minus=$('side-minus'),mode=$('side-mode');
+  const scale=panel.querySelector('.map-scale'),status=panel.querySelector('.side-load');
+  const levels=[1,2.5,5,8];
+  const key=journal.key+'.sideMap';
+  let enabled=false,level=2,follow=2;
+  try{
+    const pref=JSON.parse(localStorage.getItem(key));
+    enabled=pref?.enabled===true;
+    if(Number.isInteger(pref?.level)&&levels[pref.level])level=pref.level;
+  }catch{ /* Storage may be unavailable on file URLs. */ }
+  let draw,loading=false,active=false,station=0,heading=0,last=-Infinity,lastStation=-Infinity;
+  function paint(){
+    if(!enabled||!active||!draw)return;
+    // Transfer the steering angle relative to the local road tangent to
+    // the reference route, including U-turns and the legacy alignments.
+    const tangent=route.path?route.path.heading(station):Math.atan2(roadX(station+2)-roadX(station-2),4);
+    draw(station,heading-tangent,levels[level]);
+    last=performance.now();lastStation=station;
+  }
+  async function load(){
+    if(loading||draw)return;
+    loading=true;status.hidden=false;status.textContent='加载卫星图…';
+    try{
+      draw=await createDrivingMap(assets[imageName],panel.querySelector('canvas'));
+      status.hidden=true;
+      paint();
+    }catch{
+      status.textContent='卫星图加载失败，请重新打开';
+    }finally{loading=false}
+  }
+  function sync(save=true){
+    toggle.setAttribute('aria-checked',String(enabled));
+    panel.hidden=!enabled;
+    if(level)follow=level;
+    mode.textContent=level?'全程':'跟随';
+    mode.title=level?'查看整条路线':'回到车辆位置';
+    minus.disabled=level===0;
+    plus.disabled=level===levels.length-1;
+    const bar=drivingMapScale(levels[level]);
+    scale.textContent=bar.label;
+    scale.style.width=bar.percent+'%';
+    if(enabled){load();paint();}
+    if(save)try{localStorage.setItem(key,JSON.stringify({enabled,level}))}catch{}
+  }
+  toggle.onclick=()=>{enabled=!enabled;sync()};
+  plus.onclick=()=>{level++;sync()};
+  minus.onclick=()=>{level--;sync()};
+  mode.onclick=()=>{level=level?0:follow;sync()};
+  sync(false);
+  return (s,state,overlay)=>{
+    active=!overlay&&!state.hidden;
+    if(!active)return;
+    station=s;heading=state.heading;
+    if(!enabled||!draw)return;
+    if(performance.now()-last<100&&Math.abs(s-lastStation)<20)return;
+    paint();
+  };
+}
+
 export function createNavigation(journal, jump) {
+  const sideMap=bindSideMap(journal);
   const panorama=bindPanorama(journal,jump,assets);
   const g = $('mini').querySelector('canvas').getContext('2d');
   const cruise = document.querySelector('[data-action="cruise"]');
@@ -96,6 +160,7 @@ export function createNavigation(journal, jump) {
     if (overlay === 'atlas' && changed){
       $('atlas').scrollTop=0;showMap(s);panorama(s);
     }
+    sideMap(s,state,overlay);
     if (overlay || state.hidden) return;
     mini(s, state.x, state.heading,state.lateral);
     if(route.path){

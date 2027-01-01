@@ -396,6 +396,7 @@ export function createUI(action, input, settings, options, configure, journal, j
     refreshPadMessages();
     root.classList.toggle('is-hidden', !!state.hidden || state.photo || state.atlas);
     root.classList.toggle('is-cockpit', !!state.cockpit);
+    root.classList.toggle('is-passenger', !!state.passenger);
     el.restore.hidden = !state.hidden || overlay !== null;
 
     const systems = [];

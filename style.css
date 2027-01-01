@@ -1083,3 +1083,115 @@ kbd {
  #line-family div {flex-wrap:wrap}
  #line-family button {flex:1 0 29%; font-size:12px;white-space:nowrap}
 }
+
+/* North-up HUD map. The overlay does not change the camera's aspect ratio. */
+#btn-side-map i {
+  display:flex;align-items:center;width:22px;height:13px;background:#ffffff40;
+  border-radius:9px;padding:2px;transition:background .18s;
+}
+#btn-side-map i::before {
+  content:"";width:9px;height:9px;border-radius:50%;background:var(--white);
+  transition:transform .18s;
+}
+#btn-side-map[aria-checked="true"] {background:#0b3738dd;color:#a5f4d9;border-color:#80dfbfaa}
+#btn-side-map[aria-checked="true"] i {background:#8de6ca}
+#btn-side-map[aria-checked="true"] i::before {transform:translateX(9px);background:#0c3938}
+#side-map {
+  position:absolute;right:var(--pad-x);top:calc(var(--pad-top) + 54px);
+  width:clamp(238px,22vw,354px);isolation:isolate;
+  background:#0b1d26ea;overflow:hidden;border:1px solid #fff5;border-radius:15px;
+  box-shadow:0 6px 24px #03131c42;pointer-events:auto;
+}
+#side-map canvas {display:block;width:100%;height:auto}
+#side-map .map-compass,#side-map .side-load {
+  display:flex;align-items:center;justify-content:center;position:absolute;
+  background:#091f29d9;font-size:12px;font-weight:600;
+}
+.map-compass {top:8px;right:8px;flex-direction:column;gap:1px;border-radius:20px;padding:5px 6px 4px;line-height:1}
+.map-compass svg {width:16px;height:14px;fill:#faad56;stroke:none}
+.map-scale {
+  position:absolute;left:12px;bottom:9px;text-align:center;white-space:nowrap;
+  font:600 11px/1.35 var(--num);color:#d5e6eb;
+}
+.map-scale::after {display:block;content:"";height:3px;border:2px solid currentColor;border-top:0}
+.map-zoom {display:flex;justify-content:flex-end;align-items:center;gap:2px;padding:4px 6px}
+.map-zoom button {width:32px;height:31px;font:500 17px/1 var(--sans);border-radius:8px}
+.map-zoom button:disabled {opacity:.35;cursor:default}
+.map-zoom button:enabled:hover {background:#ffffff21}
+#side-mode {width:53px;font-size:12px;font-weight:600;color:#a5ebd7;background:#7be5cf18}
+#side-map .side-load {inset:0;pointer-events:none}
+#ui:is(.is-finished,.is-overlay) #side-map {display:none}
+/* Driver's rear view is high on the right, passenger's side mirror is lower. */
+@media(min-width:661px) and (min-height:520px) {
+  #ui.is-cockpit:not(.is-passenger) #side-map {
+    top:31vh;max-width:max(150px,calc(85vh - 310px));
+  }
+  #ui.is-cockpit.is-passenger #side-map {max-width:max(150px,calc(55vh - 150px))}
+}
+@media(min-width:1000px) {
+  #side-map:not([hidden]) + #music-panel {right:calc(var(--pad-x) + clamp(238px,22vw,354px) + 15px)}
+}
+@media(max-width:1500px) and (min-width:1041px) {
+  .pad-toast {top:calc(var(--pad-top) + 58px)}
+}
+@media(max-width:1020px) {
+  .tools {gap:6px}
+  .tools .map-tool {padding-inline:10px}
+  #side-map {width:214px}
+}
+@media(max-width:940px) {
+  .tools .map-tool {width:40px;justify-content:center;padding:0}
+  .tools .map-tool>span,#btn-side-map i {display:none}
+}
+@media(max-width:660px) {
+  .tools .map-tool {width:36px}
+  #side-map {top:calc(var(--pad-top) + 59px);width:clamp(144px,43vw,210px)}
+}
+@media(max-width:490px) {
+  .tools {gap:3px}
+  .tools .tool {width:32px;height:32px}
+  .brand .logo {display:none}
+  .brand .altitude {grid-column:1}
+  .name h1 {letter-spacing:.02em;font-size:14px}
+  .name p {letter-spacing:.08em}
+}
+@media(max-width:380px) {
+  .tools .tool {width:28px;height:30px}
+  .tools .tool svg {width:16px}
+  .name h1 {max-width:74px;text-overflow:ellipsis;overflow:hidden}
+}
+@media(max-width:660px),(max-height:600px) {
+  .map-zoom {gap:0;padding:2px}
+  .map-zoom button {width:28px;height:28px}
+  #side-mode {width:39px;font-size:11px}
+  .map-scale {left:8px;bottom:6px;font-size:10px}
+  .map-compass {top:4px;right:4px;padding:3px}
+}
+@media(max-height:600px) {
+  #side-map {top:calc(var(--pad-top) + 49px);width:clamp(144px,30vh,180px)}
+}
+@media(orientation:landscape) {
+  #ui.is-touch:has(#side-map:not([hidden])) .route {top:auto;bottom:calc(max(18px,env(safe-area-inset-bottom)) + 128px)}
+}
+@media(orientation:landscape) and (max-height:710px) {
+  #ui.is-touch:has(#side-map:not([hidden])) .route {
+    right:calc(max(16px,env(safe-area-inset-right)) + 166px);
+    bottom:var(--pad-bottom);width:192px;padding:8px 10px;
+  }
+}
+@media(orientation:landscape) and (max-height:520px) {
+  #ui:has(#side-map:not([hidden])) .route :is(#stage,.track) {display:none}
+  #ui:has(#side-map:not([hidden])) .route .turn {margin:3px 0}
+  #ui.is-cockpit:not(.is-passenger) #side-map {top:max(31vh,calc(var(--pad-top) + 46px))}
+}
+/* On small landscape phones put the zoom strip beside the map, clear of the handbrake. */
+@media(orientation:landscape) and (max-height:450px) {
+  #side-map {display:flex;align-items:center;width:clamp(148px,40vh,180px)}
+  #ui.is-cockpit:not(.is-passenger) #side-map {top:min(31vh,calc(100vh - 234px))}
+  #side-map canvas {width:calc(100% - 40px)}
+  .map-zoom {flex-direction:column-reverse}
+  .map-zoom button {height:26px}
+  #side-mode {width:36px}
+  .map-scale {display:none}
+  .map-compass {right:43px}
+}

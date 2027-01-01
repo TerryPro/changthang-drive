@@ -96,7 +96,7 @@ function furniture(c){
   }
   c.restore();
 }
-function basemap(c,image,roads){
+function basemap(c,image,roads,full=true){
   c.drawImage(image,0,0,W,H);
   const gradient=c.createLinearGradient(0,0,0,H);
   gradient.addColorStop(0,'#05172272');gradient.addColorStop(.14,'#0e233126');gradient.addColorStop(.87,'#0e23311a');gradient.addColorStop(1,'#021b2d77');
@@ -111,7 +111,7 @@ function basemap(c,image,roads){
       stroke(c,p,'#382a22aa',6);stroke(c,p,'#ffe5aaa8',3.45);
     }
   }
-  furniture(c);
+  if(full)furniture(c);
 }
 function badge(c,point,str,col){
   const [x,y]=point;
@@ -194,11 +194,90 @@ function caption(c){
   text(c,'© OpenStreetMap contributors · ODbL     /     ESA WorldCover · Modified Copernicus Sentinel-2 data 2020–2021 · CC BY 4.0',40,H+207,20,'#a8c5c6','left',450);
 }
 
-export async function createPanorama(url){
+async function satellite(url){
   const img=new Image();
   img.src=url;
   await img.decode();
   if(img.naturalWidth!==W||img.naturalHeight!==H)throw Error('底图尺寸不符合地理范围');
+  return img;
+}
+
+// Keep the moving inset independent from atlas selection, zoom and pause.
+// Bake the satellite and road network once. Only copy the visible crop on
+// changes; path coordinates are in the same north-up grid as referencePoint.
+export async function createDrivingMap(url,canvas){
+  const img=await satellite(url);
+  const base=document.createElement('canvas');
+  base.width=W;base.height=H;
+  const layer=base.getContext('2d');
+  basemap(layer,img,true,false);
+  const line=new Path2D();
+  for(const [x,y] of trace)line.lineTo(x,y);
+  const ctx=canvas.getContext('2d',{alpha:false});
+  const w=canvas.width,h=canvas.height;
+  const ends=[[trace[0],'起',mint],[trace.at(-1),'终',gold]];
+  let prior;
+  return (s,heading,zoom)=>{
+    const m=route.distanceAt(s),[x,y]=referencePoint(m);
+    const a=referencePoint(m-18),b=referencePoint(m+18);
+    const yaw=Math.atan2(b[0]-a[0],a[1]-b[1])+heading;
+    const scale=w*zoom/W;
+    if(prior&&prior.zoom===zoom&&Math.hypot(x-prior.x,y-prior.y)*scale<.8&&Math.abs(prior.yaw-yaw)<.025)return;
+    prior={x,y,yaw,zoom};
+    const left=clamp(x-W/(2*zoom),0,W-W/zoom);
+    const top=clamp(y-H/(2*zoom),0,H-H/zoom);
+    ctx.setTransform(1,0,0,1,0,0);
+    ctx.drawImage(base,left,top,W/zoom,H/zoom,0,0,w,h);
+    ctx.setTransform(scale,0,0,scale,-left*scale,-top*scale);
+    ctx.lineJoin=ctx.lineCap='round';
+    for(const [color,weight] of [['#0b222be8',12],['#fff5dc',8],['#eb812e',5]]){
+      ctx.strokeStyle=color;ctx.lineWidth=weight/scale;ctx.stroke(line);
+    }
+    ctx.setTransform(1,0,0,1,0,0);
+    const cx=(x-left)*scale,cy=(y-top)*scale;
+    // Inset labels stay the same size as the crop moves. Skip labels at the
+    // boundary instead of enlarging and cutting off text from the atlas.
+    const taken=[[cx-44,cy-44,cx+44,cy+44],[w-112,0,w,140]];
+    for(const [p,label,color] of ends){
+      const u=(p[0]-left)*scale,v=(p[1]-top)*scale;
+      if(u<24||v<24||u>w-24||v>h-24)continue;
+      circle(ctx,u,v,23,dark);circle(ctx,u,v,20,color);
+      text(ctx,label,u,v,22,dark,'center',700);
+      taken.push([u-26,v-26,u+26,v+26]);
+    }
+    for(const [name,kind,px,py] of sheet.labels){
+      const u=(px-left)*scale,v=(py-top)*scale;
+      if(u<0||u>w||v<0||v>h)continue;
+      const half=name.length*13+5;
+      for(const dx of [half+12,-half-12]){
+        const l=u+dx-half,r=u+dx+half;
+        if(l<6||r>w-6||v<24||v>h-24||taken.some(([x1,y1,x2,y2])=>l<x2&&r>x1&&v-22<y2&&v+22>y1))continue;
+        circle(ctx,u,v,5,ivory);
+        text(ctx,name,u+dx,v,25,kind==='water'?'#ade9ff':ivory,'center',600,true);
+        taken.push([l,v-22,r,v+22]);
+        break;
+      }
+      if(taken.length>=9)break;
+    }
+    ctx.save();
+    ctx.translate(cx,cy);
+    ctx.rotate(yaw);
+    circle(ctx,0,0,34,'#0939655e');
+    ctx.beginPath();ctx.moveTo(0,-28);ctx.lineTo(19,19);ctx.lineTo(0,11);ctx.lineTo(-19,19);ctx.closePath();
+    ctx.lineWidth=12;ctx.strokeStyle='#0b273ad9';ctx.stroke();
+    ctx.lineWidth=7;ctx.strokeStyle='white';ctx.stroke();
+    ctx.fillStyle='#147bff';ctx.fill();ctx.restore();
+  };
+}
+
+export function drivingMapScale(zoom){
+  const span=width/zoom;
+  const metres=[50,100,200,500,1000,2000,5000,10000].filter(m=>m<=span*.21).pop()??50;
+  return {label:metres>=1000?metres/1000+' km':metres+' m',percent:100*metres/span};
+}
+
+export async function createPanorama(url){
+  const img=await satellite(url);
   const base=document.createElement('canvas');
   base.width=W;base.height=H;
   let style;
