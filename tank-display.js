@@ -1,3 +1,4 @@
+import { modes } from './powertrain.js';
 import { instrumentState } from './experience.js';
 import * as T from 'three';
 import { gearFor } from './dashboard.js';
@@ -28,7 +29,7 @@ export function tankDisplay(music) {
   const material=new T.MeshBasicMaterial({map,toneMapped:false});
   material.name='digitalDashboard';
   let theme=light, nav=false, tuned=1007, active=true;
-  let library=false, lastSong=null;
+  let library=false, lastSong=null, terrain=false, changeMode;
   const presets=Array(8).fill(null);
   const rect=(x,y,w,h,color,r=0)=>{
     c.fillStyle=color;
@@ -122,13 +123,15 @@ export function tankDisplay(music) {
       for(let i=0;i<3;i++) line([[292,32+i*6+(d.lamps==='high'?0:5)],[305,32+i*6]],color,2);
     }
     if(d.brake||d.checking) label('BRAKE',592,38,16,'#ed3728',700);
-    label('4A',881,197,17,'#12a65b',700);
+    label(d.power?.mode==='low'?'4L':'4A',881,197,17,'#12a65b',700);
     miniature(d.brake,d.gear==='R');
-    label('行程',85,304,16);label('终点',821,304,16);
+    const fuel=d.power?.tune.fuel??65;
+    label('油量 '+fuel.toFixed(1)+' L',85,304,16);label('剩余里程',821,304,16);
+    label(modes[d.power?.mode]?.name??'标准',451,234,16,ink);
     const progress=d.meters/d.total;
     for(let i=0;i<10;i++){
       const x=31+i*12;
-      rect(x,320,10,4,i<Math.round(progress*10)?silver:soft);
+      rect(x,320,10,4,i<Math.round(fuel/6.5)?(fuel<8?theme.accent:silver):soft);
       rect(x+730,320,10,4,i>=Math.round(progress*10)?silver:soft);
     }
     label((d.meters/1000).toFixed(2)+' km',260,311,18,ink,500,1.1);
@@ -151,6 +154,18 @@ export function tankDisplay(music) {
     label('◁    ◈    ᛒ',772,15,18,soft);
     for(let i=0;i<4;i++)rect(818+i*5,20-4*i,3,3+4*i,soft);
     label('4G',864,15,16,soft,600);
+  }
+  function terrainScreen(d){
+    label('四驱与地形',211,56,30,theme.ink,600);
+    label('坡度 '+Math.round(d.power.grade*100)+' %　/　'+d.power.altitude.toFixed(0)+' m',675,54,19,theme.soft);
+    Object.entries(modes).forEach(([k,m],i)=>{
+      const x=78+i%3*265,y=93+Math.floor(i/3)*89,on=d.power.mode===k;
+      rect(x,y,249,74,on?theme.accent:theme.panel,10);
+      label(m.name,x+124,y+37,26,on?'#182336':theme.ink,600);
+    });
+    label('低速四驱需停车切换',249,302,19,theme.soft);
+    const hdc=d.power.assisting?'缓降中':d.power.descent?'待命':'关';
+    label('陡坡缓降　'+hdc,736,302,22,d.power.descent?theme.accent:theme.ink,600);
   }
   function transport(x,y,size,dir,playing=active){
     const color=theme.ink;
@@ -268,12 +283,13 @@ export function tankDisplay(music) {
       lastSong=music.song;
       dirty=true;
     }
-    const key=[gear,off,sweep,drive.surface,Math.round(kmh),rpm.toFixed(1),Math.round(s),nav&&Math.round(x),nav&&heading.toFixed(2),branch,night,clock,brake,lamps,
+    changeMode=drive.changeMode;
+    const key=[terrain,drive.power?.mode,drive.power?.descent,drive.power?.assisting,gear,off,sweep,drive.surface,Math.round(kmh),rpm.toFixed(1),Math.round(s),nav&&Math.round(x),nav&&heading.toFixed(2),branch,night,clock,brake,lamps,
       !nav&&library&&Math.floor(music.elapsed),music.playing,music.duration].join('/');
     if(!force && !dirty && key===last)return;
     last=key;dirty=false;
     const meters=route.distanceAt(s),total=route.distanceAt(LENGTH);
-    const d={s,x,checking,sweep:checking?sweep:null,surface:drive.surface,kmh,gear,rpm,clock,brake,lamps,branch,heading,meters,total,
+    const d={power:drive.power,s,x,checking,sweep:checking?sweep:null,surface:drive.surface,kmh,gear,rpm,clock,brake,lamps,branch,heading,meters,total,
       remaining:((total-meters)/1000).toFixed(2)+' km',alt:Math.round(route.baseAltitude+roadY(s)),
       stage:(branch&&spurAt(s)?.name)||stages[stageAt(s)].name};
     theme=night?dark:light;
@@ -282,7 +298,8 @@ export function tankDisplay(music) {
     for(const [i,icon] of ['⏻','＋','−','♪'].entries())label(icon,1026,112+i*69,24,'#a2a9b6');
     c.save();c.translate(LEFT,TOP);cluster(d);c.restore();
     c.save();c.translate(RIGHT,TOP);sidebar(clock);
-    if(nav) navigation(d);
+    if(terrain&&d.power)terrainScreen(d);
+    else if(nav) navigation(d);
     else if(library) playlist();
     else radio();
     c.restore();
@@ -290,7 +307,7 @@ export function tankDisplay(music) {
     map.needsUpdate=true;
   }
   function toggle(){
-    dirty=true;nav=!nav;
+    dirty=true;terrain=false;nav=!nav;
     return nav?'行程导航':library?'本地音乐':'模拟电台';
   }
   // Coordinates come from a ray hit on the glass, independent of camera zoom.
@@ -298,7 +315,16 @@ export function tankDisplay(music) {
     if(powerOff)return;
     const x=uv.x*W-RIGHT,y=(1-uv.y)*H-TOP;
     if(x<0||x>WIDTH||y<0||y>HEIGHT)return;
+    if(x<52 && y>=270){terrain=!terrain;dirty=true;return;}
+    if(terrain && x>=52){
+      if(x>=78 && x<873 && y>=93 && y<271){
+        const i=Math.floor((x-78)/265)+Math.floor((y-93)/89)*3;
+        changeMode?.(Object.keys(modes)[i]);
+      }else if(x>535 && y>=271)changeMode?.('hdc');
+      dirty=true;return;
+    }
     if(x<52 && y<120){
+      terrain=false;
       if(y<63 && !nav)library=!library;
       nav=y>=63;
     }else if(!nav && y<78 && x>295 && x<710){

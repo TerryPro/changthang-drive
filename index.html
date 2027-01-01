@@ -34,6 +34,10 @@
   </header>
 
   <nav class="tools hud" aria-label="游戏控制">
+    <button type="button" class="tool map-tool" data-action="tour" aria-label="旅途与驾驶调校" aria-haspopup="dialog">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m16 6-2 8-6 4 2-8Z"/><circle cx="12" cy="12" r="1"/></svg>
+      <span>旅途</span><span class="tip">连驾与调校<kbd>Tab</kbd></span>
+    </button>
     <button type="button" class="tool map-tool" data-action="routes" aria-label="路线、车辆、天气、时间、车灯、雨刷和画质" aria-haspopup="dialog">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m2.5 5 6-2.5 7 2.5 6-2.5V19l-6 2.5-7-2.5-6 2.5ZM8.5 2.5V19m7-14v16.5"/></svg>
       <span>行程</span><span class="tip">车辆与环境<kbd>L</kbd></span>
@@ -281,7 +285,9 @@
         <div><dt>用时</dt><dd id="finish-time">00:00.0</dd></div>
         <div><dt>均速</dt><dd><span id="finish-speed">0</span><small>km/h</small></dd></div>
       </dl>
-      <button type="button" class="primary" data-action="restart">再走一程</button>
+      <button type="button" id="next-road" class="primary">下一程</button>
+      <button class="link" id="cancel-link" hidden>停止连驾</button>
+      <button type="button" class="link" data-action="restart">再走一程</button>
       <button class="link" data-action="atlas">地图与统计</button>
       <button type="button" class="link" data-action="routes">行程设置</button>
       <p class="pad-hint for-pad">手柄按<kbd data-pad="a">A</kbd>再走一程</p>
@@ -290,7 +296,7 @@
 
   <div class="overlay routes" id="routes" role="dialog" aria-modal="true" aria-labelledby="routes-title" tabindex="-1" hidden>
     <div class="sheet">
-      <h2 id="routes-title">行程设置 · V3.0</h2>
+      <h2 id="routes-title">行程设置 · V4.0</h2>
       <div id="route-list"></div>
       <div id="choices"></div>
       <p class="route-note">两种线路分别存档。地理改编仅供游玩。<br>路线 © OpenStreetMap 贡献者 · ODbL　地形 Copernicus DEM　地表 NASA GIBS</p>
@@ -300,6 +306,18 @@
   </div>
 </div>
 
+<div id="walk" hidden>
+  <button id="walk-return">返回车辆　<kbd>E</kbd></button>
+  <span><output></output>　·　拖动环视　WASD 步行</span>
+  <nav aria-label="步行"><button data-walk="left">←</button><button data-walk="gas">↑</button><button data-walk="back">↓</button><button data-walk="right">→</button></nav>
+</div>
+<dialog id="tour" aria-label="高原旅途">
+  <header><div><small>CHANGTHANG　 /　 V4.0</small><h2 id="travel-position"></h2></div>
+    <button id="tour-close" aria-label="关闭旅途">×</button></header>
+  <nav id="travel-tabs" aria-label="旅途选项"></nav>
+  <article></article>
+  <footer><b id="travel-fuel"></b><span role="status" id="tour-message"></span></footer>
+</dialog>
 <div class="loader" id="loader" role="status">
   <svg viewBox="0 0 48 40" aria-hidden="true">
     <path pathLength="1" d="M2 29 14 15.500l4 4L27 5l9.500 14 3-3L46 29"/>

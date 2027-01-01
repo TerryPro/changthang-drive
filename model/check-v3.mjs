@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {pathToFileURL} from 'node:url';
 import {mkdir,writeFile} from 'node:fs/promises';
 const local=process.argv.includes('--local-tank');
-const source=pathToFileURL(local?'羌塘无人区-V3.0写实版.html':'羌塘无人区.html').href;
+const source=pathToFileURL(local?'羌塘无人区-V4.0写实版.html':'羌塘无人区.html').href;
 const browser=await chromium.launch({channel:'chrome',args:['--enable-unsafe-swiftshader']});
 const errors=[];
 try {
@@ -102,5 +102,5 @@ try {
   await page.evaluate(()=>{game.configure('quality','low');game.configure('weather','snow');game.step(.2);});
   await shot('snow-low');
   assert.deepEqual(errors,[]);
-  console.log('PASS V3.0');
+  console.log('PASS V4.0');
 } finally {await browser.close()}

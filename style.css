@@ -1,3 +1,4 @@
+@import './tour.css';
 :root {
   --white: #f8f6f1;
   --soft: rgba(248, 246, 241, .72);

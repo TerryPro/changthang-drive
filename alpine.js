@@ -190,7 +190,7 @@ function signs(group, texture, solid) {
   for(const b of spurs) {
     lookout(group,b,solid);
     for (const stop of [false,true]) {
-      const s = stop ? (b.start+b.end)/2 : b.start-23;
+      const s = stop ? (b.start+b.end)/2+71 : b.start-23;
       const lane = stop ? spurX : roadX;
       const slope = (lane(s+1)-lane(s-1))/2;
       const x = lane(s)+b.side*6.8*Math.hypot(1,slope);

@@ -14,7 +14,7 @@ assert.equal(waterAt(12280,1,0,true),0);
 assert.equal(waterAt(12280,6,0,false),0);
 
 const local=process.argv.includes('--local-tank');
-const url=pathToFileURL(local?'羌塘无人区-V3.0写实版.html':'羌塘无人区.html');
+const url=pathToFileURL(local?'羌塘无人区-V4.0写实版.html':'羌塘无人区.html');
 url.search='?test&save&car=tank300&route=lake&weather=dynamic&time=cycle';
 const browser=await chromium.launch({channel:'chrome',args:['--enable-unsafe-swiftshader']});
 try {

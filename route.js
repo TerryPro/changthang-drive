@@ -296,11 +296,18 @@ export const waterLevel=geoMode && isPass
 // 支路以中心线法向距离描述，地形、着色、碰撞、地图、存档共用。
 export const spurs = [
   { start: 2860, end: 3430, side: -1, name: isGlacier ? '羚羊观景台' : isPass ? '荒原观景台' : '牧谷观景台' },
+  { start: 7180, end: 7790, side: 1, name: isGlacier ? '松林驿站' : isPass ? '山口驿站' : '湖东驿站' },
   { start: 12780, end: 13350, side: 1, name: isGlacier ? '冰峰观景台' : isPass ? '草甸观景台' : '湿地观景台' },
 ];
 export const RAMP = 185, WIDTH = 30;
 export function spurAt(s) {
   return spurs.find(b => s >= b.start && s <= b.end);
+}
+// Exclusion zone for the three timber/concrete decks beyond the fork lanes.
+export function onDeck(s,x,r=0) {
+  const b=spurAt(s);
+  if(!b || Math.abs(s-(b.start+b.end)/2)>11+r)return false;
+  return Math.abs(x-spurX(s)-6*b.side)<5+r;
 }
 export function spurOffset(s) {
   const b = spurAt(s);

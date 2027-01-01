@@ -75,6 +75,25 @@ export function createWindscreen(root) {
   water.frustumCulled = false;
   water.renderOrder = 4;
   frame.add(water);
+  // Bin merge candidates in 1 cm cells, without a quadratic pass over droplets.
+  const grid=new Int32Array(165*72);
+  const trail=new THREE.ShaderMaterial({
+    uniforms:{wipe:{value:rest},wet:{value:0}},
+    depthWrite:false,side:THREE.DoubleSide,transparent:true,
+    vertexShader:`varying vec2 xy;void main(){xy=position.xy;
+      gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+    fragmentShader:`varying vec2 xy;uniform float wipe,wet;
+      float streak(float pivot){
+        vec2 p=xy-vec2(pivot,.024);float r=length(p);
+        float d=abs(atan(p.y,p.x)-wipe);
+        return (.4+.6*pow(abs(sin(r*710.)),12.))*exp(-d*3.)*
+          smoothstep(.09,.12,r)*(1.-smoothstep(.57,.63,r));
+      }
+      void main(){gl_FragColor=vec4(.62,.74,.82,wet*max(streak(-.605),streak(.128)));}
+    `
+  });
+  const smears=new THREE.Mesh(new THREE.PlaneGeometry(1.53,.565).translate(0,.346,.001),trail);
+  smears.renderOrder=3;frame.add(smears);
   let phase = 0, last = rest;
   return (dt, mode, rain, night, speed) => {
     const rate = mode === 'fast' ? 1.43 : mode === 'slow' ? 0.76 : 0;
@@ -83,9 +102,13 @@ export function createWindscreen(root) {
     else if (phase) phase = Math.max(0, Math.min(phase, 1-phase) - dt*1.25);
     const angle = rest + sweep * (0.5 - 0.5*Math.cos(phase*Math.PI*2));
     for (const blade of blades) blade.rotation.z = angle;
+    smears.visible=!!rain && !!phase;
+    trail.uniforms.wet.value=night?.058:.092;
+    trail.uniforms.wipe.value=angle;
     water.visible = rain;
     material.uniforms.light.value = night ? 0.31 : 1;
     if (rain && dt > 0) {
+      grid.fill(-1);
       const lo = Math.min(last, angle)-0.022, hi = Math.max(last, angle)+0.022;
       for (let i=0; i<drops.length; i+=4) {
         drops[i+3] += dt;
@@ -93,6 +116,15 @@ export function createWindscreen(root) {
         const size = drops[i+2];
         drops[i+1] -= dt * Math.max(0, size-0.0038)*18*(1-0.02*Math.abs(speed));
         if (drops[i+1] < 0.056) { reset(i, false); continue; }
+        if(drops[i+3]>.28){
+          const slot=Math.floor((drops[i]+.81)*100)+165*Math.floor(drops[i+1]*100);
+          const j=grid[slot];
+          if(j>=0 && Math.hypot(drops[i]-drops[j],drops[i+1]-drops[j+1])<size+drops[j+2]){
+            drops[j+2]=Math.min(.0105,Math.cbrt(drops[j+2]**3+size**3));
+            reset(i,false);continue;
+          }
+          grid[slot]=i;
+        }
         if (last === angle) continue;
         for (const x of hinges) {
           const dx = drops[i]-x, dy = drops[i+1]-0.024;

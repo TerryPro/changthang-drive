@@ -185,6 +185,13 @@ export const skyGLSL = /* glsl */`
     vec3 cumulus = mix(vec3(0.26,0.36,0.53),vec3(1.02,0.98,0.87),edge);
     cumulus = mix(cumulus, mix(vec3(0.20,0.13,0.24),vec3(1.0,0.52,0.23),edge),sunset);
     cumulus = mix(cumulus,vec3(0.016,0.024,0.047)*(0.7+edge*0.8),night);
+    // A detached cirrus sheet moves across the denser lower cloud deck.
+    vec2 ice=(p+ray*650.+wind*.72)*vec2(.00036,.00128);
+    float filaments=texture2D(cloudField,ice+fringe*.042).r;
+    float highLayer=smoothstep(.52,.76,filaments)*(.25+.45*wisps)*altitude;
+    litSky=mix(litSky,mix(vec3(.9,.94,1.),vec3(1.,.58,.37),sunset),highLayer*(1.-night)*.63);
+    float shadowEdge=smoothstep(.44,.72,vapor(top+solar.xz*128.));
+    cumulus*=1.-shadowEdge*(1.-edge)*.29;
     float silver = smoothstep(.4,.6,density)*(1.-smoothstep(.6,.94,density));
     cumulus += vec3(1.,.83,.57)*silver*exp(-disc*3.5)*(1.-night);
     litSky = mix(litSky,cumulus,density*(0.96-0.22*night));

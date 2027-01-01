@@ -8,7 +8,12 @@ import { createRelief, lakeReflection } from './relief.js';
 import { initAtmosphere, skyGLSL, atmosphere } from './atmosphere.js';
 import { createPhotography } from './photography.js';
 import { createJournal } from './journal.js';
-import { LENGTH, isPass, route } from './route.js';
+import { createOutposts } from './outposts.js';
+import { createTour } from './tour.js';
+import { createWalk } from './walk.js';
+import { createRig } from './controls.js';
+import { modes } from './powertrain.js';
+import { LENGTH, isPass, route, roadX, stages, stageAt } from './route.js';
 import { createJourney } from './journey.js';
 import { createNature, createTracks } from './nature.js';
 import { createTerrain, heightAt } from './terrain.js';
@@ -79,8 +84,9 @@ const ui = createUI(action, input, settings, options, configure, journal, jump);
 const music = createMusic(assets, ui.toast, testMode);
 const pilot = createAutopilot();
 const guide = createGuide(settings,state,testMode);
-let photo;
-const frozen = () => state.paused || state.choosing || state.atlas || state.photo;
+let photo, tour, outposts, walk;
+const rig=createRig();
+const frozen = () => state.touring || state.paused || state.choosing || state.atlas || state.photo;
 function save() {
   if (state.ready) { state.world = drive.elapsed; journal.save(state, drive.s, drive.branch); }
 }
@@ -181,6 +187,19 @@ window.addEventListener('pointerup', unlockAudio, true);
 
 window.addEventListener('keydown', (e) => {
   if (e.metaKey || e.ctrlKey || e.altKey) return;
+  if(state.touring)return;
+  if(state.walking){
+    if(['Escape','KeyE','Tab'].includes(e.code)){e.preventDefault();if(!e.repeat)action('walk');return;}
+    if(!KEYS[e.code])return;
+  }
+  if(state.ready && !frozen() && !state.finished){
+    if(e.code==='Tab'){e.preventDefault();if(!e.repeat)action('tour');return;}
+    if(/^Digit[0-6]$/.test(e.code)){
+      const slot=Number(e.code.slice(-1));
+      if(!e.repeat)tour.mode(slot?Object.keys(modes)[slot-1]:'hdc');
+      return;
+    }
+  }
   if (!e.repeat) unlockAudio();
   if (e.code === 'Escape' && music.open) {
     e.preventDefault();
@@ -251,6 +270,7 @@ window.addEventListener('keyup', (e) => {
 window.addEventListener('blur', clearInput);
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden) return;
+  if(state.walking)action('walk');
   save();
   clearInput();
   if (state.ready && !state.finished) state.paused = true;
@@ -260,6 +280,7 @@ document.addEventListener('visibilitychange', () => {
 
 // 环视增量：yaw 减小为向右看，pitch 增大为向上看；鼠标拖动与右摇杆共用夹角限制。
 function lookBy(yaw, pitch) {
+  if(state.walking)return walk.look(yaw,pitch);
   if (state.photo) return photo.rotate(yaw, pitch);
   view.yaw = wrapAngle(view.yaw + yaw);
   view.pitch += pitch;
@@ -310,13 +331,30 @@ canvas.addEventListener('wheel', (e) => {
 // ---------------------------------------------------------------- 手柄
 // 每个渲染帧调用一次；返回与键盘 / 触屏合成后的驾驶量，不改写 input。
 function readGamepad(dt) {
+  const wheel=rig.poll(tour.cfg,frozen()||state.finished);
+  if(state.touring)return input;
   pad = gamepad.poll();
-  if (pad.lost && !state.finished) {
-    state.paused = true;
-    syncSound();
+  if((wheel?.lost || pad.lost) && !state.finished){
+    clearInput();
+    if(state.walking)action('walk');
+    stopAutopilot();state.cruise=false;
+    drive.releaseControls();
+    state.paused=true;
+    syncSound();ui.toast(wheel?.lost?'方向盘已断开':'手柄已断开');
+    return input;
+  }
+  if(wheel && !frozen()&&!state.finished){
+    if(wheel.waiting||state.walking)return input;
+    if(Math.abs(wheel.steer)+wheel.gas+wheel.brake>.01){if(!audioUnlocked)unlockAudio();}
+    return {...input,steer:wheel.steer,throttle:wheel.gas,brake:wheel.brake,pedalBrake:true};
   }
   if (Object.values(input).some(Boolean) && !(pad.gas || pad.brake || pad.steer || pad.hand)) gamepad.disengage();
 
+  if(state.walking){
+    if(pad.pressed.has(1))action('walk');
+    else if(pad.lookX||pad.lookY)walk.look(-pad.lookX*dt*PAD_LOOK_YAW,-pad.lookY*dt*PAD_LOOK_PITCH);
+    return {...input,steer:pad.steer,throttle:pad.gas,brake:pad.brake};
+  }
   const hit = pad.pressed; // standard 映射的按键序号
   if (hit.size) unlockAudio();
   if (state.photo || state.atlas) {
@@ -358,9 +396,10 @@ function stopAutopilot() {
   held.delete('KeyE');
 }
 
-function selectSeat(passenger) {
+function selectSeat(passenger,site=null) {
   if (!state.autopilot) {
-    const reason = pilot.begin(drive,carHeading());
+    if(drive.power.locked){ui.toast("请先应急补给");return;}
+    const reason = pilot.begin(drive,carHeading(),site);
     if (reason) { ui.toast(reason); return; }
     state.cruise = false;
     state.autopilot = true;
@@ -383,7 +422,30 @@ canvas.addEventListener('dblclick',()=>{
 function action(name) {
   if (name === 'fullscreen') { toggleFullscreen(); return; }
   if (!state.ready) return;
+  if(state.touring && name!=='tour')return;
+  if(state.walking && name!=='walk')return;
   switch (name) {
+    case 'walk':
+      clearInput();
+      if(state.walking){
+        state.walking=false;walk.end();state.cockpit=state.beforeWalk;
+        document.getElementById('ui').hidden=false;
+      }else{
+        if(frozen()||state.finished||Math.abs(drive.speed)>.08)return;
+        if(!walk.start(carHeading())){ui.toast('车旁空间不足，请重新停车');return;}
+        state.beforeWalk=state.cockpit;
+        stopAutopilot();state.cruise=false;state.cockpit=false;state.drone=0;
+        if(drive.engine.phase==='running')drive.ignition();
+        state.walking=true;music.close();document.getElementById('ui').hidden=true;
+      }
+      applyLens();settle();save();
+      break;
+    case 'tour':
+      if(state.photo||state.atlas||state.choosing||state.finished)return;
+      clearInput();state.touring=!state.touring;
+      if(state.touring){save();tour.open();}else{tour.close();save();}
+      syncSound(true);
+      break;
     case 'windows':
       if(frozen())return;
       configure('windows',settings.windows==='open'?'closed':'open');
@@ -549,6 +611,7 @@ function jump(s) {
 
 function restart(s, branch = false, world = 0) {
   stopAutopilot();
+  tour?.reset();
   drive.elapsed=world;
   state.cruise = false;
   state.startMeters = route.distanceAt(clamp(s, 0, LENGTH));
@@ -566,6 +629,7 @@ function settle() {
   view.detail=0;
   view.glance = view.yaw = view.pitch = view.lag = 0;
   view.idle = 10;
+  view.lead=view.speedLens=0;
   view.heading = carHeading();
   updateEnvironment(0, drive, vehicle);
   view.pivotY = chassis.position.y + PIVOT_HEIGHT;
@@ -608,13 +672,16 @@ function computeFraming(aspect) {
 
 function applyLens() {
   if (state.photo) return photo.lens();
-  camera.fov = state.cockpit ? COCKPIT_FOV : framing.fov;
-  camera.near = state.cockpit ? COCKPIT_NEAR : CHASE_NEAR;
+  camera.fov = state.walking?69:state.cockpit ? COCKPIT_FOV : framing.fov;
+  camera.near = state.cockpit||state.walking ? COCKPIT_NEAR : CHASE_NEAR;
   camera.updateProjectionMatrix();
 }
 
 function updateCamera(dt, exterior = false) {
   const car = chassis;
+  if(state.walking){
+    walk.camera(camera,settings.motion);camera.updateMatrixWorld();sky.position.copy(camera.position);return;
+  }
   if (state.photo && !exterior) {
     photo.update(dt);
     camera.updateMatrixWorld();
@@ -659,18 +726,30 @@ function updateCamera(dt, exterior = false) {
     if (Math.abs(view.glance) < 0.001) view.glance = 0;
     const weight = Math.abs(view.glance), left = view.glance > 0;
     const nearMirror = left !== state.passenger;
-    const fov = detail ? THREE.MathUtils.radToDeg(2*Math.atan(Math.tan(THREE.MathUtils.degToRad(detail.fov/2))*Math.max(1,1.56/camera.aspect))) : COCKPIT_FOV - weight*(nearMirror ? 33 : 42);
+    const assist=detail||settings.motion==='off'?0:(1-weight)*(settings.motion==='mild'?.35:1);
+    const speed=Math.abs(drive.speed);
+    const focusS=drive.s+Math.min(38,7+speed);
+    const bend=wrapAngle(Math.atan((roadX(focusS+2)-roadX(focusS-2))/4)-carHeading());
+    let lead=drive.branch||drive.offroad||state.passenger?0:-clamp(bend*.38,-.13,.13)*Math.min(1,speed/7);
+    if(state.passenger && tour?.cfg.style==='tour'){
+      const i=stageAt(drive.s),d=drive.s-stages[i].s-(i?390:315);
+      lead=[1,-1,1,-1,-1,1,-1,1][i]*.84*Math.exp(-((d/75)**2));
+    }
+    if(Math.abs(view.yaw)>.05||drag.id!==null)lead=0;
+    view.lead=approach(view.lead||0,lead,2.1,dt);
+    view.speedLens=approach(view.speedLens||0,clamp((speed-8)*.18,0,4),2.8,dt);
+    const fov = detail ? THREE.MathUtils.radToDeg(2*Math.atan(Math.tan(THREE.MathUtils.degToRad(detail.fov/2))*Math.max(1,1.56/camera.aspect))) : COCKPIT_FOV + assist*view.speedLens - weight*(nearMirror ? 33 : 42);
     if (camera.fov !== fov) {
       camera.fov = fov;
       camera.updateProjectionMatrix();
     }
-    const strength=detail || settings.motion==='off' ? 0 : (1-weight)*(settings.motion==='mild'?0.35:1);
+    const strength=assist;
     const {surge,sway,bounce}=drive.motion;
     camera.position.add(offset.set(-0.025*sway,0.012*bounce,0.032*surge).multiplyScalar(strength).applyQuaternion(car.quaternion));
     const aim = vehicle.glance?.[nearMirror ? 0 : 1];
     const mirrorYaw = (left ? 1 : -1)*Math.abs(aim?.yaw ?? (nearMirror ? 0.735 : 1.09));
     lookEuler.set(THREE.MathUtils.lerp((detail?.pitch ?? (state.passenger ? -0.125 : vehicle.pitch ?? COCKPIT_PITCH)) + view.pitch, aim?.pitch ?? (nearMirror ? -0.134 : -0.084), weight)+strength*(0.014*surge+0.006*bounce),
-      THREE.MathUtils.lerp(view.yaw, mirrorYaw, weight), 0.018*strength*sway);
+      THREE.MathUtils.lerp(view.yaw+strength*view.lead, mirrorYaw, weight), 0.018*strength*sway);
     camera.quaternion.copy(car.quaternion).multiply(lookQuat.setFromEuler(lookEuler));
   } else {
     const yaw = view.yaw - view.heading;
@@ -789,16 +868,23 @@ let cruiseTrim = 0.12;
 function simulate(dt, controls) {
   const running = !frozen();
   if (running) {
+    if(state.walking){
+      walk.step(dt,controls);
+      drive.step(dt,{hand:true});
+      updateEnvironment(dt,drive,vehicle);vehicle.update(dt,0,0,false,false,drive.travel);
+      props.update(dt,drive.s,chassis.position.x);
+      return;
+    }
     const from = drive.s;
     if (state.autopilot) {
       const manual = controls.left || controls.right || controls.gas || controls.back || controls.hand ||
         Math.abs(controls.steer || 0)>0.04 || controls.throttle>0.04 || controls.brake>0.04;
-      if (manual || drive.offroad || drive.speed < -0.3) {
+      if (manual || drive.offroad || drive.power.locked || drive.speed < -0.3) {
         stopAutopilot();
         ui.toast(manual ? '已接管 · 手动驾驶' : '已退出自动驾驶 · 按 R 回正');
       } else {
         const wasStopped=pilot.dwell>0;
-        controls=pilot.controls(dt,drive,chassis.position.x,carHeading(),vehicle.chassis.wheelbase,state.target,settings.stops);
+        controls=pilot.controls(dt,drive,chassis.position.x,carHeading(),vehicle.chassis.wheelbase,state.target,pilot.destination?'off':settings.stops,tour.cfg.style);
         if(!wasStopped && pilot.dwell)ui.toast('观景停留 12 秒 · 按 O 拍照 · 轻踩油门接管');
       }
     }
@@ -811,15 +897,22 @@ function simulate(dt, controls) {
       const error = state.target / 3.6 - drive.speed;
       if (Math.abs(error) < 1) cruiseTrim = clamp(cruiseTrim + error * dt * 0.6, 0, 0.94);
       const demand = cruiseTrim + error * 0.55;
-      controls = { ...controls, throttle: clamp(demand, 0, 1), brake: clamp(-demand * 0.45, 0, 0.45) };
+      controls = { ...controls, automatic:true, throttle: clamp(demand, 0, 1), brake: clamp(-demand * 0.45, 0, 0.45) };
     }
     drive.step(dt, state.finished ? STOP_INPUT : controls);
+    if(!state.finished)tour.tick(dt);
+    if(state.autopilot && pilot.parked && Math.abs(drive.speed)<.05){
+      stopAutopilot();
+      if(drive.engine.phase==='running')drive.ignition();
+      ui.toast('已停靠 '+pilot.destination.name+' · 打开旅途使用服务');
+    }
     tracks.update(drive);
     if (!state.finished) {
       if (drive.engine.phase!=='off' && !music.started && (controls.gas || controls.throttle > 0.1)) music.drive();
       if (Math.abs(drive.speed) > 0.2) state.started = true;
       if (state.started) state.seconds += dt;
       if (drive.s >= FINISH_S) {
+        tour.finish();
         stopAutopilot();
         state.cruise = false;
         state.finished = true;
@@ -841,6 +934,8 @@ function step(dt) {
   const controls = readGamepad(dt);
   const count = Math.max(1, Math.ceil(dt / SIM_DT - 1e-6));
   for (let i = 0; i < count; i++) simulate(dt / count, controls);
+  tour.update(dt,frozen());
+  rig.haptics(tour.cfg,drive,!frozen()&&!state.finished);
   // 相机与可见性只需按显示帧更新一次。
   guide.update(dt,drive.s,frozen());
   updateCamera(dt);
@@ -865,14 +960,19 @@ function updateUI() {
     hidden: state.hidden,
     heading: carHeading(),
     lights: drive.lights, wipers: drive.wipers,
+    tripInfo: [drive.power.mode!=='road'?modes[drive.power.mode].name:'',
+      drive.power.descent?(drive.power.assisting?'缓降中':'缓降待命'):'',
+      drive.blockedTerrain?'地形限制 · R 回正':drive.explore?'自由探索':'',tour.cfg.fuel<8?'余油 '+tour.cfg.fuel.toFixed(1)+' L':'',
+      state.autopilot&&pilot.destination?'前往 '+pilot.destination.name:''].filter(Boolean).join(' · '),
     gamepad: pad.connected,
     padType: pad.type,
   });
 }
 
 function render() {
+  outposts.update(drive);
   journey.update(drive,QUALITY[settings.quality].detail);
-  nature(-camera.position.z,QUALITY[settings.quality].detail);
+  nature(-camera.position.z,QUALITY[settings.quality].detail,drive,state.walking?camera.position.x:chassis.position.x);
   if (state.photo) return photo.render();
   vehicle.weathering(0,drive,state.cockpit);
   reflectLake(renderer,camera,QUALITY[settings.quality].detail);
@@ -937,8 +1037,37 @@ async function boot() {
   attachVehicle();
   scene.add(chassis);
   updateEnvironment = environment(scene, sun, fill, chassis, land);
-  drive = createDrive(scene, chassis, [...(land.obstacles ?? []), ...(props.obstacles ?? []), ...journey.obstacles]);
+  outposts=createOutposts(scene);
+  const obstacles=[...outposts.obstacles,...(land.obstacles ?? []), ...(props.obstacles ?? []), ...journey.obstacles];
+  drive=createDrive(scene,chassis,obstacles);
+  walk=createWalk(chassis,obstacles,()=>action('walk'));
 
+  tour=createTour({drive,car:chassis,state,journal,settings,save,walk:()=>action('walk'),
+    toast:ui.toast,close:()=>action('tour'),refresh:()=>{stopAutopilot();drive.reset(drive.s,drive.branch);settle();},
+    rest(){
+      stopAutopilot();state.cruise=false;
+      if(drive.engine.phase==='running')drive.ignition();
+      if(settings.time==='cycle')drive.elapsed+=720-drive.elapsed%720+15;
+      else {drive.elapsed+=240;configure('time','dawn');}
+      settle();
+    },
+    navigate(site){
+      const passenger=state.passenger;
+      stopAutopilot();
+      if((drive.branch && (drive.s<site.spur.start || drive.s>site.s-18)) ||
+         (!drive.branch && drive.s>site.spur.start-12) || drive.offroad || drive.speed<-.05){
+        restart(site.spur.start-95,false,drive.elapsed);
+      }
+      if(drive.engine.phase==='off')drive.ignition();
+      selectSeat(passenger,site);
+    },
+    depart(world,seat,cockpit){
+      restart(0,false,world);
+      if(seat==='driver'||seat==='passenger')selectSeat(seat==='passenger');
+      else if(cockpit)action('camera');
+    }
+  });
+  drive.changeMode=tour.mode;
   photo = createPhotography(renderer, scene, camera, chassis);
   applyQuality();
   window.addEventListener('resize', () => {
@@ -953,8 +1082,10 @@ async function boot() {
   state.started = state.seconds > 0;
   state.startMeters = journal.resume.start;
   state.ready = true;
+  const connected=tour.arrival();
   save();
-  if (journal.resume.s > 1) ui.toast('已恢复行程 · 按 N 查看地图与选段');
+  if(connected)ui.toast('已进入 '+route.title+' · 点击画面恢复声音');
+  if (!connected && journal.resume.s > 1) ui.toast('已恢复行程 · 按 N 查看地图与选段');
   updateUI();
   render();
   vehicle.prewarmMirrors(renderer, scene);
@@ -962,7 +1093,7 @@ async function boot() {
 
   if (testMode) {
     window.game = {
-      drive, car: chassis, camera, scene, renderer, input, action, step, render, configure, settings, state, route, pilot,
+      drive, car: chassis, camera, scene, renderer, input, action, step, render, configure, settings, state, route, pilot, tour,
       reset(s = 0) {
         restart(s);
         updateUI();

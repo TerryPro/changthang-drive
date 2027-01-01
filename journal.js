@@ -17,6 +17,7 @@ export function preference(name, values, fallback) {
 const valid = (value, max = 1e10) => Number.isFinite(value) && value >= 0 && value <= max ? value : 0;
 
 export function createJournal(route, settings) {
+  if(!saved.tour || typeof saved.tour!=='object' || Array.isArray(saved.tour))saved.tour={};
   const slot = route.geo ? route.id + '-geo' : route.id;
   const previous = saved[slot];
   const distance = s => route.distanceAt(Math.min(route.length, Math.max(0, s)));
@@ -65,5 +66,5 @@ export function createJournal(route, settings) {
     if (state.finished || elapsed >= 5) save(state, drive.s, drive.branch);
   }
 
-  return { resume, stats, track, save, get stored() { return stored; } };
+  return { key, tour:saved.tour, resume, stats, track, save, get stored() { return stored; } };
 }

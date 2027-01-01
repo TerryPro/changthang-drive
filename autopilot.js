@@ -7,7 +7,7 @@ const grade = s => (roadX(s + 1) - roadX(s - 1)) / 2;
 // The dirt track uses its centre. The two paved routes use the right lane.
 // If engaged on a spur, follow it to the merge without entering later spurs.
 function lane(s, branch) {
-  const offset = branch && s <= branch.end ? spurOffset(s) : 0;
+  const offset = branch && s >= branch.start && s <= branch.end ? spurOffset(s) : 0;
   const right = isPass ? 1.74 * Math.max(0, 1 - Math.abs(offset)/4) : 0;
   return roadX(s) + (offset + right) * Math.hypot(1, grade(s));
 }
@@ -37,23 +37,29 @@ function plan(branch) {
 }
 
 export function createAutopilot() {
-  let branch, limits, mainLimits;
+  let branch, limits, mainLimits, destination=null, parked=false, lastThrottle=0;
   let trim=0.1, stopIndex=0, dwell=0;
   const stops=stages.map((stage,i)=>stage.s+(i===0?315:390));
-  function begin(drive, heading) {
+  function begin(drive, heading, site=null) {
     const {s,speed,offroad}=drive;
     if (drive.engine.phase==='off') return '按 X 重新启动';
     if (offroad || speed < -0.05 || Math.abs(heading-Math.atan(grade(s)))>0.65)
       return '请先回到路面并朝向终点 · 按 R 回正';
-    branch=drive.branch ? spurAt(s) : null;
+    if (site && !drive.branch && s>site.spur.start-12) return '已过入口，请选择下一站或从入口前出发';
+    if (site && drive.branch && (site.spur!==spurAt(s)||s>site.s-18))return '请先驶回主路或手动停车';
+    destination=site; parked=false; lastThrottle=0;
+    branch=site?.spur ?? (drive.branch ? spurAt(s) : null);
     limits=branch ? plan(branch) : (mainLimits ??= plan(null));
     stopIndex=0; dwell=0;
     while(stops[stopIndex]<s+4)stopIndex++;
     trim=0.1;
   }
 
-  function controls(dt, drive, x, heading, axle, target, mode='off') {
+  function controls(dt, drive, x, heading, axle, target, mode='off', style='comfort') {
     const {s,sky,speed}=drive;
+    if(parked)return {hand:true};
+    if(style==='explore')target=Math.min(target,drive.branch?22:drive.surface.water>.05?16:drive.surface.rough>.19?28:46);
+    if(style==='tour'){target=Math.min(target,48);if(mode==='off')mode='slow';}
     const v=Math.max(0,speed);
     // Pure pursuit on the lane ahead. Use the vehicle's actual steering
     // range, including speed-dependent grip and the current road surface.
@@ -88,11 +94,18 @@ export function createAutopilot() {
     }else{
       while(stops[stopIndex]<s)stopIndex++;
     }
-    const goal=Math.min(target/3.6,visibility/3.6,ceiling,finish,scenic);
+    let arrival=Infinity;
+    if(destination){
+      const distance=destination.s-s;
+      if(distance<1.45 && v<1.7){parked=true;return {hand:true};}
+      arrival=Math.sqrt(.5+2.5*Math.max(0,distance-1.5));
+    }
+    const goal=Math.min(target/3.6,visibility/3.6,ceiling,finish,scenic,arrival);
     const error=goal-v;
     if(Math.abs(error)<1.5) trim=clamp(trim+error*dt*0.39,0,0.75);
-    const demand=trim+error*0.48;
-    return {steer, throttle:clamp(demand,0,0.75), brake:clamp(-demand*0.75,0,0.7)};
+    const demand=Math.min(trim+error*.48,.09+error*.79);
+    lastThrottle=clamp(demand,0,Math.min(.75,lastThrottle+dt*(style==='tour'?.65:1.45)));
+    return {steer, automatic:true, throttle:lastThrottle, brake:clamp(-demand*.82,0,.7)};
   }
-  return {begin,controls,get dwell(){ return dwell; }};
+  return {begin,controls,get parked(){return parked;},get destination(){return destination;},get dwell(){ return dwell; }};
 }

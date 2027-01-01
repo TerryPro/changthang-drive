@@ -4,6 +4,8 @@
 //   s = -z, +X is right. heading h = 0 looks down -Z; h > 0 is turned right.
 //   forward = (sin h, 0, -cos h), right = (cos h, 0, sin h), Object3D yaw = -h.
 //   steer > 0 turns right. Positive pitch = nose up, positive roll = right side up.
+import { createPowertrain, modes } from './powertrain.js';
+import { route, waterLevel } from './route.js';
 import { createAmbience } from './ambience.js';
 import { createEngine, waterAt } from './experience.js';
 import * as THREE from 'three';
@@ -51,20 +53,25 @@ export function createDrive(scene, car, obstacles = []) {
   const shadow = createContactShadow(scene);
   const audio = createAudio();
   const engine = createEngine();
+  const power=createPowertrain();
   const motion = {surge:0, sway:0, bounce:0};
   const surface = {water:0, mud:0, gravel:0, snow:0, rough:0, label:''};
   const water = new Float32Array(4);
-  function sampleWater(s, b) {
+  function sampleWheels(s,b,mud,snow,loose) {
     const {wheelbase=WHEELBASE,track=TRACK,frontAxle=-wheelbase/2}=car.userData;
     const rain=drive.sky?.rain ?? 0;
-    water.fill(0);
-    if(!rain && (isPass || s<11945 || s>13845))return 0;
     let total=0;
     for(let i=0;i<4;i++){
       const f=i<2 ? -frontAxle : -frontAxle-wheelbase, r=(i%2?1:-1)*track/2;
       const at=s-b.fz*f-b.rz*r;
       const lat=(x+b.fx*f+b.rx*r-roadX(at))/Math.hypot(1,roadSlope(at));
-      water[i]=waterAt(at,lat,rain,isPass);
+      const w=power.wheels[i];
+      const d=Math.min(Math.abs(lat),Math.abs(lat-spurOffset(at)));
+      const shoulder=smooth(3.15,4.15,d);
+      w.water=water[i]=waterAt(at,lat,rain,isPass);
+      w.snow=Math.max(snow,drive.sky?.snow??0);
+      w.mud=Math.max(mud*(1-w.water),shoulder*rain*.65);
+      w.gravel=Math.max(shoulder,Math.abs(lat)>4?.65:isPass?0:.24+.65*loose)*(1-w.mud)*(1-w.snow);
       total+=water[i];
     }
     return total/4;
@@ -150,7 +157,7 @@ export function createDrive(scene, car, obstacles = []) {
     else if (s > S_MAX) { z = -S_MAX; removeVelocity(0, -1, 0); }
     const center = roadX(-z), off = x - center;
     const fork = spurOffset(-z) ? spurX(-z)-center : 0;
-    const bound = BOUND_LAT + (off*fork>0 ? Math.abs(fork) : 0);
+    const bound = (drive.explore ? 92 : BOUND_LAT) + (off*fork>0 ? Math.abs(fork) : 0);
     if (Math.abs(off) > bound) {
       const side = Math.sign(off), m = roadSlope(-z), len = Math.hypot(1, m);
       x = center + side * bound;
@@ -158,7 +165,7 @@ export function createDrive(scene, car, obstacles = []) {
       removeVelocity(side / len, side * m / len, 0);
       // soft guard: ease the nose back toward the road direction
       const err = wrap(roadHeading(-z) - h);
-      if (err * side < 0 && Math.abs(err) < 1.8) h += clamp(err, -dt, dt) * 0.9;
+      if (!drive.explore && err * side < 0 && Math.abs(err) < 1.8) h += clamp(err, -dt, dt) * 0.9;
     }
   }
 
@@ -173,7 +180,7 @@ export function createDrive(scene, car, obstacles = []) {
 
     // steering: quick turn-in, quicker self-centre and counter-steer
     const easing = want === 0 || (want * drive.steer > 0 && Math.abs(want) < Math.abs(drive.steer));
-    const rate = easing ? 8 : (want * drive.steer < 0 ? 10 : 4.8 - 1.6 * smooth(8, 28, Math.abs(v)));
+    const rate = easing ? 8 : power.tune.steering*(want * drive.steer < 0 ? 10 : 4.8 - 1.6 * smooth(8, 28, Math.abs(v)));
     drive.steer = damp(drive.steer, want, rate, dt);
     if (want === 0 && Math.abs(drive.steer) < 0.004) drive.steer = 0;
 
@@ -182,8 +189,7 @@ export function createDrive(scene, car, obstacles = []) {
     const loose = w ? w[2] + w[6] : 0;
     const mud = w ? w[5] : 0, snow = w ? w[7] : 0;
     const b = basis(h);
-    const pool = sampleWater(s,b);
-    const traction = drive.grip * (1 - 0.08 * loose - 0.19 * mud - 0.15 * snow - 0.17*pool);
+    const pool = sampleWheels(s,b,mud,snow,loose);
     const branch = onSpur(s,x);
     const lane = branch ? spurX : roadX;
     // 分合流时两幅路面相交，按两个可驶区域的并集判定，导航仍跟随当前车道。
@@ -204,22 +210,35 @@ export function createDrive(scene, car, obstacles = []) {
     if (gas && back) braking = Math.abs(v) > 0.05;
     else if (gas) { if (v < -0.4) braking = true; else target = gas; }
     else if (back) { if (v > 0.4) braking = true; else target = -back; }
+    if(gas||back)drive.disconnectBrake=false;
+    if(drive.disconnectBrake)braking=true;
+    // A separate brake pedal must hold at zero. Keyboard S retains reverse.
+    if(((input.pedalBrake&&!input.back)||input.automatic) && back){target=0;braking=true;}
+    if(hand || power.locked || engine.phase!=='running'){target=0;power.creep=false;}
+    if(target>0)power.creep=!input.automatic;
+    if((braking&&v<.8)||target<0)power.creep=false;
+    if(!gas&&!back&&!hand&&power.creep&&!input.automatic&&v>=0&&v<1.42)
+      target=.11*(1-v/1.42);
     drive.brake = braking || hand;
+    drive.blockedTerrain=false;
     throttle = damp(throttle, target, target === 0 ? 18 : 11, dt);
 
-    let a = 0, resist = 0.6 + 0.0011 * v * v;
-    if (throttle > 0.001 && !braking) a += throttle * (car.userData.acceleration ?? 8.0) * Math.max(0, 1 - Math.pow(Math.max(0, v) / V_MAX, 2.6));
-    if (throttle < -0.001 && !braking) a += throttle * 4.6 * Math.max(0, 1 - Math.pow(Math.max(0, -v) / V_REV, 2));
-    if (Math.abs(throttle) > 0.2 && !braking) resist *= 0.3;
-    if (braking) resist += 11.5 * (back || gas) * traction; // 倒车中踩油门同样是刹车
-    resist += (mud * 0.095 + loose * 0.042 + snow * 0.034) * Math.abs(v);
-    if (hand) { resist += 6.5; a *= 0.3; }
-    resist += offAmt * (0.9 + Math.max(0, Math.abs(v) - V_OFF) * 0.55);
-
-    resist+=pool*(0.18*Math.abs(v)+0.003*v*v);
-    const grade = (ground(x + b.fx * 1.4, z + b.fz * 1.4) - ground(x - b.fx * 1.4, z - b.fz * 1.4)) / 2.8;
-    const moving = target !== 0 || Math.abs(v) > 0.35;
-    if (moving) a -= clamp(grade, -0.3, 0.3) * 3.2;
+    const grade=clamp((ground(x+b.fx*1.4,z+b.fz*1.4)-ground(x-b.fx*1.4,z-b.fz*1.4))/2.8,-.42,.42);
+    const traction=power.resolve(dt,v,braking||hand?0:throttle,braking,grade,route.baseAltitude+roadY(s),
+      engine,car.userData.acceleration??8,drive.grip,hand);
+    const cap=throttle<0?V_REV:Math.min(V_MAX,modes[power.mode].limit);
+    let a=power.transmitted*(1-smooth(cap*.93,cap,Math.abs(v)));
+    let resist=.19+.00093*v*v+power.coast;
+    if(braking)resist+=drive.disconnectBrake?4.5:10.2*(back||gas)*traction*power.tune.brakes;
+    if(hand)resist+=7.5;
+    if(power.assisting){resist+=clamp((v-2.22)*4-9.81*grade,0,6.5);drive.brake=true;}
+    resist+=offAmt*(.62+Math.max(0,Math.abs(v)-V_OFF)*.55);
+    if(v>cap && throttle>=0)resist+=Math.min(4,(v-cap)*1.5);
+    const moving=target!==0||Math.abs(v)>.35;
+    // Automatic hold prevents rolling backwards during launch or after braking.
+    power.holding=Math.abs(v)<.35 && grade>.015 && a<9.81*grade && target>=0;
+    if(moving && !power.holding)a-=grade*9.81;
+    if(power.holding)resist+=Math.max(0,a);
 
     const prev = v;
     v += a * dt;
@@ -249,6 +268,7 @@ export function createDrive(scene, car, obstacles = []) {
         yawTarget += clamp(err * 1.1, -0.15, 0.15) * smooth(0.08, 0.5, freeTime) * smooth(3, 10, v) * (1 - offAmt * 0.7);
       }
     }
+    yawTarget+=power.yaw*smooth(.8,6,av);
     yawRate = damp(yawRate, yawTarget, hand ? 5 : 12, dt);
     h = wrap(h + yawRate * dt);
 
@@ -265,8 +285,16 @@ export function createDrive(scene, car, obstacles = []) {
     let hit = false;
     for (let i = 0; i < n; i++) {
       const bb = basis(h);
+      const oldX=x,oldZ=z;
       x += (bb.fx * drive.speed + bb.rx * vLat) * dt / n;
       z += (bb.fz * drive.speed + bb.rz * vLat) * dt / n;
+      // Keep exploration on solid ground, out of the lake bed and steep cliffs.
+      if(drive.explore && Math.abs(x-roadX(-z))>5 && Math.abs(x-spurX(-z))>5){
+        const floor=ground(x,z),prior=ground(oldX,oldZ);
+        if((floor<waterLevel-.16 && floor<prior) || Math.abs(floor-prior)>.78*travel/n+.00001){
+          x=oldX;z=oldZ;drive.speed=vLat=0;drive.blockedTerrain=true;break;
+        }
+      }
       const before = impact;
       collide();
       bounds(dt / n);
@@ -276,6 +304,9 @@ export function createDrive(scene, car, obstacles = []) {
 
     // body springs
     const accel = clamp((drive.speed - prev) / dt, -14, 9);
+    power.ax=damp(power.ax,accel,7,dt);
+    power.ay=damp(power.ay,yawRate*v,8,dt);
+    power.shock=Math.max(impact,power.shock*Math.exp(-10*dt));
     const rough = (car.userData.suspension ?? 1) * smooth(0.5, 14, Math.abs(drive.speed)) *
       ((isPass ? 0.025 : 0.12 + loose * 0.31 - w[4] * 0.09 + mud*0.17) + offAmt + pool*0.26 + (branch?0.24:0));
     surface.rough=rough;
@@ -319,7 +350,7 @@ export function createDrive(scene, car, obstacles = []) {
       } else {
         // 半隐式阻尼项，保留长坡共同上升速度，滤掉搓板路的高频冲击。
         const roadSpeed = clamp((y - corner.ground) / dt, -3, 3);
-        const damping = 1.46 * omega;
+        const damping = 1.46 * omega * power.tune.damping;
         corner.velocity += dt * (omega*omega*(y - corner.y) + damping * (0.65*roadSpeed - corner.velocity));
         corner.y = y + clamp(corner.y + dt*corner.velocity - y, -0.105, 0.14);
       }
@@ -359,11 +390,12 @@ export function createDrive(scene, car, obstacles = []) {
     drive.wheelSpin = (drive.wheelSpin + drive.speed * dt / 0.42) % (Math.PI * 2);
     const slip = Math.max(Math.abs(vLat), input.hand && Math.abs(drive.speed) > 2 ? 3 : 0);
     const launch = (input.gas || input.throttle > 0) && drive.speed >= 0 && drive.speed < 7 ? Math.max(0, throttle) * (1 - drive.speed / 7) : 0;
-    engine.spin(dt,drive.speed,Math.abs(throttle),launch);
+    engine.spin(dt,Math.abs(throttle),power);
+    for(const c of corners)power.shock=Math.max(power.shock,clamp(Math.abs(c.velocity)*.24,0,1));
     dust.emit(dt, {water,surface,sky:drive.sky,car:car.userData,branch: drive.branch, precipitation: drive.precipitation, x, z, b: basis(h), speed: drive.speed, vLat, slip, off: offAmt, launch });
     dust.update(dt);
     shadow.update(x, z, basis(h));
-    audio.update(dt, {engine,surface,openWindow:drive.openWindow || 0,sky:drive.sky,s:drive.s,night:drive.night,speed:drive.speed,off:offAmt,slip});
+    audio.update(dt, {power,engine,surface,openWindow:drive.openWindow || 0,sky:drive.sky,s:drive.s,night:drive.night,speed:drive.speed,off:offAmt,slip});
     updateDebug();
   }
 
@@ -374,6 +406,8 @@ export function createDrive(scene, car, obstacles = []) {
     x = branch ? spurX(s) : roadX(s) + (isPass ? 1.74 / Math.cos(h) : 0);
     z = -s;
     vLat = yawRate = throttle = freeTime = offAmt = impact = 0;
+    drive.disconnectBrake=false;
+    power.reset();
     motion.surge=motion.sway=motion.bounce=0;
     surface.label='';
     surface.water=surface.rough=0;
@@ -438,7 +472,12 @@ export function createDrive(scene, car, obstacles = []) {
   }
 
   const drive = {
-    engine, surface, motion, elapsed:0,
+    power, engine, surface, motion, elapsed:0, explore:false, blockedTerrain:false,
+    releaseControls(){
+      throttle=0;
+      power.creep=false;
+      drive.disconnectBrake=true;
+    },
     ignition() {
       if (!engine.toggle(drive.speed)) return false;
       drive.speed=throttle=vLat=yawRate=0;
@@ -802,6 +841,7 @@ function createAudio() {
       mud: loop(brown, 'bandpass', 155, 1.2),
       road: loop(white, 'bandpass', 650, 0.6),
       stones: loop(stones, 'highpass', 900, 0.5),
+      chassis: loop(brown,'bandpass',113,1.9),
       wind: loop(brown, 'bandpass', 380, 0.55),
       hiss: loop(white, 'bandpass', 1500, 1.8),
     };
@@ -859,7 +899,9 @@ function createAudio() {
       const gust = 0.75 + 0.18 * Math.sin(clock * 0.43) + 0.07 * Math.sin(clock * 1.31 + 2);
       to(n.wind.g.gain, (0.09 + smooth(5, 30, av) * 0.2) * gust * (1+1.45*s.openWindow), 0.25);
       to(n.wind.f.frequency, 300 + av * 16 + gust * 90+s.openWindow*(580+av*33), 0.3);
-      to(n.hiss.g.gain, smooth(1.2, 5, s.slip) * smooth(2, 8, av) * 0.13);
+      to(n.chassis.g.gain,(s.power.shock*.25+s.surface.rough*.14)*kick+running*s.engine.shift*.16,.035);
+      to(n.chassis.f.frequency,85+av*2.1+s.power.shock*80,.045);
+      to(n.hiss.g.gain, smooth(1.2, 5, s.slip+s.power.slip*4) * smooth(2, 8, av) * 0.13);
     },
     thud(strength) {
       if (!on || !ctx || strength < 0.06) return;

@@ -232,6 +232,12 @@ export function createLocalTank(scene,{parts,maps},music) {
   frame.rotation.x=0.74;
   frame.scale.set(0.892,0.986,1);
 
+  // Reuse the live twin-display texture for a dim night-time reflection.
+  const ghost=new T.Mesh(new T.PlaneGeometry(.75,.139),new T.MeshBasicMaterial({
+    map:display.material.map,transparent:true,depthWrite:false,side:T.DoubleSide,
+    blending:T.AdditiveBlending,opacity:0,toneMapped:false}));
+  ghost.name='Instrument reflection';ghost.scale.y=-1;ghost.renderOrder=2;
+  ghost.position.set(-.18,.17,.005);frame.add(ghost);
   let time=0, steering=0, roll=0, dark=false, rain=false, lamps='off', wipers='off', inside=false;
   const nav={},direction=new T.Vector3();
   const screen=cabin.getObjectByName('interior:digitalDashboard');
@@ -245,7 +251,10 @@ export function createLocalTank(scene,{parts,maps},music) {
     if(hit && !ray.intersectObject(wheel,true).some(item=>item.distance<hit.distance))display.press(hit.uv);
   }
   function setConditions(lights,mode,wet,night,s,x,branch,drive) {
+    ghost.material.opacity=drive.engine.phase==='off'?0:drive.sky.night*.066;
     nav.engine=drive.engine;
+    nav.power=drive.power;
+    nav.changeMode=drive.changeMode;
     nav.minutes=drive.sky.minutes;
     nav.surface=drive.surface.label;
     ambient.visible=drive.sky.night>0.04 && drive.engine.phase!=='off';
@@ -257,6 +266,7 @@ export function createLocalTank(scene,{parts,maps},music) {
     M.door.emissiveIntensity=night?0.24:0;
     M.seats.emissiveIntensity=night?0.48:0;
     M.fog.emissiveIntensity=lights==='fog'?3:0;
+    nav.surfaceMix=drive.surface;
     M.paint.clearcoatRoughness=wet?0.045:0.115;
     const level=scene.environmentIntensity;
     M.paint.envMapIntensity=level*(wet?4:2.5);
@@ -268,16 +278,24 @@ export function createLocalTank(scene,{parts,maps},music) {
   function update(dt=0,speed=0,steer=0,brake=false,cockpit=false,travel=null) {
     time+=dt;
     steering=T.MathUtils.damp(steering,steer,14,dt);
+    if(nav.surfaceMix){
+      const {water,mud,gravel}=nav.surfaceMix;
+      const dirt=(nav.tyreDirt??0)+dt*(Math.abs(speed)*.018*(mud+gravel*.07)-water*.42-(rain?.025:0));
+      nav.tyreDirt=T.MathUtils.clamp(dirt,0,1);
+      M.tyre.color.setRGB(1+1.15*nav.tyreDirt,1+.48*nav.tyreDirt,1-.1*nav.tyreDirt);
+    }
     roll=(roll-speed*dt/0.37013)%(2*Math.PI);
     for(const [i,{pivot,spin,height,front}] of pivots.entries()) {
       pivot.position.y=height+(travel?.[i]??0);
-      spin.rotation.x=roll;
+      spin.userData.slip=((spin.userData.slip||0)-(nav.power?.wheels[i].slip??0)*dt*9)%(2*Math.PI);
+      spin.rotation.x=roll+spin.userData.slip;
       if(front) pivot.rotation.y=-steering*0.48;
     }
     wheel.rotation.z=-steering*2.3;
     M.tail.emissiveIntensity=brake?2.4:lamps==='off'?0.08:0.68;
     M.stop.emissiveIntensity=brake?2.5:0;
     M.reverse.emissiveIntensity=speed< -0.3?3:0;
+    ghost.visible=cockpit&&ghost.material.opacity>.002;
     if(cockpit!==inside) {
       for(const obj of panes) obj.visible=!cockpit;
       mirrors.invalidateMirrors();

@@ -919,7 +919,7 @@ try {
       await action('routes');
       assert(await page.evaluate(() => !!game.car.getObjectByName('expeditionVehicle')), '不能恢复探险车');
     });
-    await check('羌塘两条观景支路', () => testSpurs(lake));
+    await check('羌塘三条观景与补给支路', () => testSpurs(lake));
     await check('北岸垭口全程（从 s=0，不瞬移）', async () => {
         const summary = await runRoute(lake, 420);
         assert(await page.locator('#finish-title').textContent() === lake.goal, '终点名称异常');
@@ -981,7 +981,8 @@ try {
         const distance = await page.evaluate(() => {
           const { car, input, drive, step } = window.game;
           input.gas = true;
-          for (let i = 0; i < 240 && drive.speed < 60 / 3.6; i++) step(1/60);
+          // The 8-speed drivetrain needs a longer run-up, especially on snow.
+          for (let i = 0; i < 480 && drive.speed < 60 / 3.6; i++) step(1/60);
           input.gas = false;
           if (drive.speed < 60 / 3.6) return -1;
           const start = car.position.clone();
@@ -999,7 +1000,7 @@ try {
       assert(dry > 0 && dry < rain && rain < snow, '制动距离异常 ' + distances);
       return distances.map(d => d.toFixed(1) + ' m').join(' / ');
     });
-    await check('青藏线两条观景支路', () => testSpurs(pass));
+    await check('青藏线三条观景与补给支路', () => testSpurs(pass));
     await check('唐古拉山口全程（右侧车道，从 s=0，不瞬移）', async () => {
       const summary = await runRoute(pass, 1860, '.tools/tanggula-');
       assert(await page.locator('#finish-title').textContent() === pass.goal, '终点名称异常');
@@ -1027,7 +1028,7 @@ try {
       }
       return measure(glacier);
     });
-    await check('冰川公路两条观景支路', () => testSpurs(glacier));
+    await check('冰川公路三条观景与补给支路', () => testSpurs(glacier));
     await check('雪冠垭口全程，不瞬移', async () => {
       const result = await runRoute(glacier,7850,'.tools/glacier-');
       assert(await page.locator('#finish-title').textContent()===glacier.goal, '终点名称异常');

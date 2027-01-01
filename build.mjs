@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 const root = path.dirname(fileURLToPath(import.meta.url));
 const at = (...p) => path.join(root, ...p);
 const localTank = process.argv.includes('--local-tank');
-const OUT = localTank ? '羌塘无人区-V3.0写实版.html' : '羌塘无人区.html';
+const OUT = localTank ? '羌塘无人区-V4.0写实版.html' : '羌塘无人区.html';
 // --web：输出 dist/（JS 外置，便于 CDN 缓存），不改写离线版
 const WEB = process.argv.includes('--web');
 if (localTank && WEB) throw new Error('本地车模不参与 Web 发布');
@@ -119,7 +119,7 @@ const parts = {
   STYLE: safeStyle(css.outputFiles[0].text),
 };
 let page = template;
-if (localTank) page = page.replace('<title>羌塘无人区', '<title>羌塘无人区 V3.0 写实版（本地）');
+if (localTank) page = page.replace('<title>羌塘无人区', '<title>羌塘无人区 V4.0 写实版（本地）');
 let jsName;
 if (WEB) {
   const tag = '<script>/*BUNDLE*/</script>';

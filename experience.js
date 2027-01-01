@@ -33,7 +33,6 @@ export function climate(seconds, weather, time, sunset) {
 // Audio and instruments consume the same engine simulation, even when muted.
 export function createEngine() {
   const engine = {phase:'ready', rpm:0, check:0, shift:0, gear:0, load:0};
-  const tops = [6.5,12.5,18.5,24.5,33];
   let timer = 0, duration = 0;
   function start(quick) {
     engine.phase = 'starting';
@@ -60,18 +59,10 @@ export function createEngine() {
     }
     return engine.phase==='running';
   }
-  function spin(dt,speed,load,launch) {
+  function spin(dt,load,power) {
     if(engine.phase!=='running') return;
-    const av=Math.abs(speed);
     engine.shift=Math.max(0,engine.shift-dt);
-    if(speed<0.3) engine.gear=0;
-    else if (!engine.shift) {
-      if(engine.gear<tops.length-1 && av>tops[engine.gear]) {engine.gear++; engine.shift=0.22;}
-      else if(engine.gear && av<tops[engine.gear-1]-1.8) {engine.gear--; engine.shift=0.16;}
-    }
-    const low=engine.gear ? tops[engine.gear-1]*0.55 : 0;
-    const revs=850+clamp((av-low)/(tops[engine.gear]-low),0,1.05)*3000;
-    const target=Math.max(revs,850+load*(engine.gear?500:1100),850+launch*1500);
+    const target=power.coupled + power.slip*480;
     engine.rpm += (target-engine.rpm)*(1-Math.exp(-dt*(engine.shift?14:9)));
     engine.load = engine.shift ? load*0.25 : load;
   }

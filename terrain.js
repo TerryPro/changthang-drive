@@ -13,7 +13,7 @@ import { crossings } from './experience.js';
 import * as THREE from 'three';
 import { atmosphere, cloudGLSL, skyGLSL } from './atmosphere.js';
 import { skyUniforms } from './conditions.js';
-import { roadX, roadY, waterLevel, LENGTH, isPass, isGlacier, landscape, stages, spurs, RAMP, WIDTH, spurOffset } from './route.js';
+import { roadX, roadY, waterLevel, LENGTH, isPass, isGlacier, landscape, stages, spurs, RAMP, WIDTH, spurOffset, onDeck } from './route.js';
 
 /* ------------------------------------------------------------------ 噪声 */
 
@@ -375,7 +375,10 @@ function buildGrids() {
       const slope = (roadX(s + 1) - roadX(s - 1)) / 2;
       const cosT = 1 / Math.sqrt(1 + slope * slope);
       const spur = spurOffset(s);
-      const platform = spur ? spurs.reduce((w,b)=>Math.max(w,1-smooth(9,22,Math.abs(s-(b.start+b.end)/2-41))),0) : 0;
+      const platform = spur ? spurs.reduce((weight,b)=>{
+        const d=s-(b.start+b.end)/2;
+        return Math.max(weight,1-smooth(15,29,Math.abs(d)),1-smooth(9,22,Math.abs(d-41)));
+      },0) : 0;
       for (let j = 0; j < st.nc; j++) {
         const k = i * st.nc + j;
         st.x[k] = rx + st.cols[j];
@@ -796,6 +799,18 @@ const TERRAIN_ALBEDO = /* glsl */`
     coat *= mix(0.24,1.0,smoothstep(0.15,0.41,abs(lane-1.74)));
   #endif
   col = mix(col, vec3(0.69,0.78,0.92), coat);
+  // Wind-sorted mineral grains, with damp crevices and drier exposed peaks.
+  if(dist<37.0){
+    vec2 grain=texture2D(tNoise,(rot(uv)*21.+n3*.6)/256.).rg-.5;
+    float grit=lum(texture2D(tGravel,rot(uv)*1.58).rgb/M_GRAVEL)-1.;
+    float mask=(1.-smoothstep(11.,37.,dist))*(1.-coat);
+    #ifdef TANGGULA
+      mask*=mix(.36,1.,smoothstep(3.15,4.8,abs(lat)));
+    #endif
+    col*=1.+mask*clamp(.18*grit+.085*grain.x-.08*wet,-.26,.29);
+    bump+=grain*.125*mask*(1.-wet*.8);
+    gRough=clamp(gRough+mask*grain.y*.12,.08,1.);
+  }
   diffuseColor.rgb = col;
   gNw = normalize(ng + vec3(bump.x, 0.0, -bump.y) * 0.85 + rockOff);
 }
@@ -1165,7 +1180,7 @@ function scatter(chunk = null) {
   const rock = (s, p, size, kind, darkBias, sink = 0.22, flat = 1) => {
     if (Math.abs(p-spurOffset(s)) < 4.6+size && spurOffset(s)) return null;
     const q = at(s, p);
-    if (q.y < -0.25) return null;
+    if (q.y < -0.25 || onDeck(s,q.x,size)) return null;
     const sx = size * (0.75 + r() * 0.6), sy = size * (0.6 + r() * 0.55) * flat, sz = size * (0.75 + r() * 0.6);
     out.add(chunkOf(s), kind, q.x, q.y + sy * (0.5 - sink), q.z, sx, sy, sz, r() * 6.283, (r() - 0.5) * 0.45, (r() - 0.5) * 0.45, rockColor(r, darkBias));
     return q;
@@ -1262,6 +1277,7 @@ function scatter(chunk = null) {
       const sj = s + g();
       if (Math.abs(p-spurOffset(sj))<4.1) continue;
       const q = at(sj, p);
+      if(onDeck(sj,q.x))continue;
       const repairMask = noise(q.x / 13, q.z / 13) * 0.6 + noise(q.x / 4.2, q.z / 4.2) * 0.45;
       if (repairMask < -0.14 + g() * 0.5 && !(Math.abs(p) < 6.5 && g() < 0.1)) continue;
       if (q.y < 0.28) continue;
@@ -1300,7 +1316,7 @@ void main() {
 }`,
     fragmentShader: /* glsl */`
 uniform sampler2D tWave, tNoise, tPano;
-uniform float uTime, uHasPano, daylight;
+uniform float uTime, uHasPano, daylight, rainfall;
 ${skyGLSL}
 uniform vec3 uSun;
 uniform sampler2D reflected;
@@ -1340,6 +1356,15 @@ void main() {
          + wave(p, 31.0, vec2(0.9, 0.5)) * 0.35
          + wave(p, 1.15, vec2(0.14, -0.09)) * 0.22 * (1.0 - smoothstep(25.0, 90.0, dist));
   g *= 0.13 * wind * mix(1.0, 0.45, smoothstep(120.0, 700.0, dist));
+  // Expanding capillary waves where rain strikes the nearby lake.
+  if(rainfall>.01 && dist<76.){
+    vec2 cell=p*3.8;
+    vec2 drift=texture2D(tNoise,(floor(cell)+.5)/256.).rg;
+    float age=fract(uTime*1.82+drift.r);
+    vec2 delta=fract(cell)-.5-(drift-.5)*.32;
+    float ring=length(delta)-.36*age;
+    g+=delta*(sin(ring*65.)*exp(-ring*ring*156.)*(1.-age)*rainfall*.9*(1.-smoothstep(12.,76.,dist)));
+  }
   vec3 n = normalize(vec3(-g.x, 1.0, -g.y));
 
   float ndv = max(dot(n, V), 0.02);
@@ -1354,6 +1379,8 @@ void main() {
   vec3 body = mix(vec3(0.07, 0.40, 0.31), vec3(0.004, 0.19, 0.215), smoothstep(0.15, 2.2, depth));
   body = mix(body, vec3(0.002, 0.082, 0.16), smoothstep(2.0, 6.0, depth + (shimmer - 0.5) * 2.0));
   ${isGlacier ? 'body = mix(body,vec3(0.075,0.51,0.59),0.61);' : ''}
+  float sandbar = texture2D(tNoise,p/42.+g*.08).g;
+  body=mix(body,vec3(.30,.44,.31)*(.54+sandbar*.68),.48*(1.-smoothstep(.13,1.32,depth)));
   body *= (0.9 + 0.22 * gust) * cloudShade(vW);
 
   vec3 refl = sky(R) * vec3(0.72, 0.87, 0.98);
@@ -1541,7 +1568,7 @@ export async function createTerrain(scene, assets, panorama) {
   {
     const pano = panorama || null;
     const water = buildWater(makeWaterMaterial({
-      ...skyUniforms, daylight: weather.daylight, tWave: { value: makeWaveTex() }, tNoise: { value: noiseTex }, tPano: { value: pano },
+      ...skyUniforms, rainfall:weather.wet, daylight: weather.daylight, tWave: { value: makeWaveTex() }, tNoise: { value: noiseTex }, tPano: { value: pano },
       uHasPano: { value: pano ? 1 : 0 }, uTime, uSun: atmosphere.solar,
       reflected: {value:null}, reflectPV:{value:new THREE.Matrix4()}, reflectAmount:{value:0},
     }));
