@@ -958,14 +958,14 @@ kbd {
 #choices [aria-label="天气"]{flex-wrap:wrap}
 #choices [aria-label="天气"] button{flex:1 0 14%}
 #routes .sheet{overflow-y:auto;max-height:96dvh}
-#route-list:has([data-route="wild"]){grid-template-columns:repeat(4,minmax(0,1fr))}
-#route-list:has([data-route="wild"]) button{min-width:0;padding:12px}
-#route-list:has([data-route="wild"]) strong{font-size:19px;letter-spacing:.04em}
-#route-list:has([data-route="wild"]) .route-meta{font-size:11px;letter-spacing:0}
-@media(max-width:920px){#route-list:has([data-route="wild"]){grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media(max-width:550px){#route-list:has([data-route="wild"]){grid-template-columns:minmax(0,1fr)}}
+#route-list:has(>button:nth-child(4)){grid-template-columns:repeat(4,minmax(0,1fr))}
+#route-list:has(>button:nth-child(4)) button{min-width:0;padding:12px}
+#route-list:has(>button:nth-child(4)) strong{font-size:19px;letter-spacing:.04em}
+#route-list:has(>button:nth-child(4)) .route-meta{font-size:11px;letter-spacing:0}
+@media(max-width:920px){#route-list:has(>button:nth-child(4)){grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:550px){#route-list:has(>button:nth-child(4)){grid-template-columns:minmax(0,1fr)}}
 
-#routes .sheet h2{position:sticky;top:0;z-index:2;background:#11212aee;padding:14px 0;margin-top:0}
+#routes .sheet h2{position:sticky;top:0;z-index:2;width:100%;background:linear-gradient(#101e2af5,#142331e8);border-bottom:1px solid var(--edge);border-radius:14px 14px 0 0;padding:14px 0;margin-top:0}
 #routes .sheet h2:after{display:none}
 #routes .sheet{position:relative;scrollbar-color:#709090 transparent;scrollbar-width:thin}
 #route-list button{scroll-margin-top:72px}
@@ -977,7 +977,17 @@ kbd {
  #routes .sheet #choices>div{flex-wrap:wrap}
 }
 
-#line-family{width:100%;max-width:580px;margin:10px auto 0}
+#trip-collections,#line-family{width:100%;margin:10px auto 0}
+#trip-collections{padding:0 4px}
+#trip-collections button:focus-visible {outline:2px solid #ffbd68;outline-offset:2px}
+@media(max-width:520px){
+  #trip-collections {gap:10px;padding:0;flex-wrap:wrap}
+  #trip-collections button {font-size:12px;letter-spacing:0}
+  #trip-collections .library-toggle {gap:4px;padding:6px 8px}
+}
+@media(max-width:380px){
+  #trip-collections.in-library .library-toggle svg {display:none}
+}
 #line-family div{display:flex;align-items:center;gap:5px;background:#0c1b24ad;border-radius:12px;padding:5px;border:1px solid #ffffff26}
 #line-family span{display:none}
 #line-family button{flex:1;font-size:13px;letter-spacing:.06em;padding:8px 3px;border-radius:8px;color:#e3eeee}
@@ -1070,7 +1080,6 @@ kbd {
 #ui[data-expedition] #stage span{font-size:11px}
 #mode-description{font-size:13px;color:#b6d7cc;line-height:1.6;margin:10px auto}
 #mode-description:empty{display:none}
-#line-family{max-width:740px}
 @media(max-width:700px),(max-height:540px){
  #ui[data-expedition] .route{width:213px;padding:9px 10px 13px}
  #journey-strip{font-size:10px;margin-bottom:5px}

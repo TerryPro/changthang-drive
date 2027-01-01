@@ -1,4 +1,6 @@
-import { roadX, roadY, LENGTH, route, routes, stages, stageAt, spurs, spurAt, spurX } from './route.js';
+import { roadX, roadY, LENGTH, route, routesFor, stages, stageAt, spurs, spurAt, spurX } from './route.js';
+import {bookRoutes,createRoutePicker} from './route-picker.js';
+import {departureQuery} from './preferences.js';
 import { gearFor } from './dashboard.js';
 import { createNavigation } from './navigation.js';
 
@@ -80,7 +82,7 @@ function formatTime(seconds) {
 }
 
 // 每条路线的高度剖面按自身高差缩放，横轴按游戏里程采样。
-function routeCard(r) {
+function routeCard({route:r,alignment}) {
   const length = r.distanceAt(r.length);
   const samples = Array.from({ length: 161 }, (_, i) => r.length * i / 160);
   const heights = samples.map(r.altitude??r.roadY);
@@ -91,6 +93,7 @@ function routeCard(r) {
   const card = document.createElement('button');
   card.type = 'button';
   card.dataset.route = r.id;
+  card.dataset.family = alignment;
   card.setAttribute('aria-current', String(r === route));
   card.innerHTML = `
     <span class="route-meta">${r.title}<b>${r === route ? '当前路线' : '出发 →'}</b></span>
@@ -128,12 +131,38 @@ export function createUI(action, input, settings, options, configure, journal, j
   });
   const hudParts = [...root.querySelectorAll('.hud, .touch, .restore')];
   const sweep = buildDial(el.dial);
-  const cards = routes.map(routeCard);
-  $('route-list').append(...cards);
-  const current = cards[routes.indexOf(route)];
-  const rows = [cards];
+  const bar=$('trip-collections'),modes=$('line-family');
+  const modeButtons=[...modes.querySelectorAll('[data-alignment]')];
+  let mode=route.original?'original':'scenic';
+  let cards,current;
+  function preview(book,history){
+    $('routes-title').textContent=history?'行程设置 · 历史路线库':'行程设置';
+    modes.hidden=book!=='survey';
+    for(const b of modeButtons)b.setAttribute('aria-pressed',String(b.dataset.alignment===mode));
+    $('mode-description').textContent=book==='survey'
+      ?mode==='original'?'原长驾驶按实地参考里程行驶。':'精华驾驶保留主要弯道，实际驾驶 20 km，导航显示实地里程。'
+      :book==='free'?'精选 7 条风景路线，每条 20 km。':'';
+    cards=bookRoutes(book,mode,routesFor).map(routeCard);
+    current=cards.find(b=>b.getAttribute('aria-current')==='true');
+    $('route-list').replaceChildren(...cards);
+  }
+  const picker=createRoutePicker(bar,settings.alignment,route.id,departureQuery().get('library')==='1',preview);
+  for(const b of modeButtons){
+    b.onclick=()=>{
+      const next=b.dataset.alignment;
+      if(route.path){
+        if(next!==mode)configure('alignment',next);
+      }else{
+        mode=next;
+        preview('survey',false);
+      }
+      b.focus({preventScroll:true});
+    };
+  }
+  const choices=[];
   const selected = {};
   for (const [key, { label, values }] of Object.entries(options)) {
+    if(key==='alignment')continue;
     const row = document.createElement('div');
     row.setAttribute('role', 'group');
     row.setAttribute('aria-label', label);
@@ -157,11 +186,16 @@ export function createUI(action, input, settings, options, configure, journal, j
       return button;
     });
     selected[key] = buttons;
-    rows.push(buttons);
-    $(key==='alignment'?'line-family':'choices').append(row);
+    choices.push(buttons);
+    $('choices').append(row);
   }
-  rows.push([el.routes.querySelector('.primary')]);
+  choices.push([el.routes.querySelector('.primary')]);
+  function controlRows(){
+    const tabs=[...bar.querySelectorAll('button')];
+    return modes.hidden?[tabs,cards,...choices]:[tabs,modeButtons,cards,...choices];
+  }
   function moveRoute(delta, vertical) {
+    const rows=controlRows();
     const index = Math.max(0, rows.findIndex(row => row.includes(document.activeElement)));
     const row = rows[index];
     if (vertical) {
@@ -172,7 +206,8 @@ export function createUI(action, input, settings, options, configure, journal, j
     }
   }
   function confirmRoute() {
-    (rows.some(row => row.includes(document.activeElement)) ? document.activeElement : current).click();
+    const focused=document.activeElement;
+    (controlRows().some(row=>row.includes(focused))?focused:current??cards[0]).click();
   }
 
   const setText = (node, value) => {
@@ -189,7 +224,6 @@ export function createUI(action, input, settings, options, configure, journal, j
     $('journey-strip').hidden=false;
     $('line-mode').textContent=(route.original?'原长驾驶':'精华驾驶')+' · '+route.total/1000+' km';
     $('arrival-time').title='按剩余模拟路程与目标速度估算，不含停留';
-    $('mode-description').textContent=route.original?'原长驾驶　按实地参考里程行驶。切换精华驾驶可在相同地点继续。':'精华驾驶　导航显示实地里程，实际驾驶 20 km。保留重要弯道，缩短重复路段。';
   }
   document.title = 'V6.0 · ' + route.title + ' · ' + route.goal;
 
@@ -256,6 +290,9 @@ export function createUI(action, input, settings, options, configure, journal, j
       const target = new URL(location.href);
       target.searchParams.set('route', button.dataset.route);
       for (const [key, value] of Object.entries(settings)) target.searchParams.set(key, value);
+      target.searchParams.set('alignment',button.dataset.family);
+      if(picker.inLibrary)target.searchParams.set('library','1');
+      else target.searchParams.delete('library');
       target.searchParams.set('drive','1');
       location.assign(target.href);
       return;
@@ -366,6 +403,7 @@ export function createUI(action, input, settings, options, configure, journal, j
     autoHelp();
     // 焦点落在对话框本身，按住中的驾驶键不会误触按钮
     if (next === 'routes') {
+      picker.reset();
       for (const [key, buttons] of Object.entries(selected)) {
         for (const b of buttons) b.setAttribute('aria-pressed', String(b.dataset[key] === settings[key]));
       }

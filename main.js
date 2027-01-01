@@ -1086,7 +1086,7 @@ function updateUI() {
     tripInfo: [drive.traffic?.notice||'',drive.power.absActive?'ABS':'',drive.power.espActive?'ESP':'',drive.power.diffActive?'差速锁':'',
       drive.power.mode!=='road'?modes[drive.power.mode].name:'',
       drive.power.descent?(drive.power.assisting?'缓降中':'缓降待命'):'',
-      drive.blockedTerrain?'地形限制 · R 回正':drive.explore?'自由探索':'',tour.cfg.fuel<8?'余油 '+tour.cfg.fuel.toFixed(1)+' L':'',
+      drive.blockedTerrain?'地形限制 · R 回正':drive.explore?'离路探索':'',tour.cfg.fuel<8?'余油 '+tour.cfg.fuel.toFixed(1)+' L':'',
       state.autopilot&&pilot.destination?'前往 '+pilot.destination.name:''].filter(Boolean).join(' · '),
     gamepad: pad.connected,
     padType: pad.type,

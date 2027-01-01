@@ -2,6 +2,7 @@
 // Only the selected settings are committed, before importing the simulation.
 import {setDeparture,options,defaultOption,journalKey,journalSlot,readJournal} from './preferences.js';
 import {highlights} from './highlights.js';
+import {bookRoutes,createRoutePicker} from './route-picker.js';
 import {createGamepad} from './gamepad.js';
 
 const $=id=>document.getElementById(id);
@@ -12,7 +13,8 @@ const poster=(id,car)=>{
   const file='cover-'+id+'-'+car+'.webp';
   return posters[file]||'media/'+file;
 };
-const survey=[
+const trips=rows=>rows.map(([id,title,en,km,desc])=>({id,title,en,km,desc}));
+const survey=trips([
   ['namco','纳木错东岸','NAM CO',60,'翻越那根拉山口，沿高山草场驶向湖岸。'],
   ['wild','羌塘荒原','CHANGTHANG',40,'穿过双湖以北的砾石荒原，远望高原冰川。'],
   ['g109','G109 青藏线','HOH XIL',60,'循青藏铁路南行，穿越五道梁的辽阔草地。'],
@@ -20,21 +22,22 @@ const survey=[
   ['g219','G219 新藏线','RUTOG',44,'穿过日土的红褐山谷，抵达班公错东湾。'],
   ['everest','珠峰景观路','EVEREST',40,'沿发卡弯翻越加吾拉山口，回望层叠山路。'],
   ['kailash','冈仁波齐','KAILASH',48,'从巴嘎出发，遥望神山与玛旁雍错。'],
-];
+]);
 const collections={
-  survey,
-  highlights:highlights.map(([id,title,en,goal,desc])=>[id,title,en,20,desc]),
-  classic:[
+  scenic:survey,original:survey,
+  highlights:highlights.map(([id,title,en,,desc])=>({id,title,en,km:20,desc})),
+  classic:trips([
     ['lake','羌塘无人区','CHANGTHANG',20,'从湖岸砂石路启程，经牧场和盐滩驶向北岸垭口。'],
     ['tanggula','青藏公路','TANGGULA',20,'沿高原公路爬升，从河谷驶向唐古拉山口。'],
     ['glacier','冰川公路','GLACIER',20,'经过针叶林与蓝冰壁，穿越雪冠垭口。'],
-  ],
-  geo:[
+  ]),
+  geo:trips([
     ['lake','纳木错南岸','NAM CO',20,'沿纳木错南岸穿过湖滨草原。'],
     ['tanggula','唐古拉山口','TANGGULA',20,'沿青藏公路穿越高海拔分水岭。'],
     ['glacier','然乌湖谷','RANWU',20,'沿然乌湖谷向西，在林海和湖岸间穿行。'],
-  ],
+  ]),
 };
+const catalogue=alignment=>collections[alignment];
 let started=false;
 $('reload').onclick=()=>{
   const back=new URL(location.href);
@@ -80,11 +83,12 @@ function choose(){
     return typeof v==='string'&&Object.hasOwn(options[k].values,v)?v:fallback;
   };
   let id=params.get('route')??saved.route;
-  const legacy=collections.classic.some(r=>r[0]===id);
+  const legacy=collections.classic.some(r=>r.id===id);
   let alignment=setting('alignment',legacy?'classic':'scenic');
   if(params.has('route')&&!params.has('alignment')&&legacy!==['classic','geo'].includes(alignment))
     alignment=legacy?'classic':'scenic';
-  let book=['scenic','original'].includes(alignment)?'survey':alignment;
+  let book,list;
+  const lastTrip=new Map();
   let mode=alignment==='original'?'original':'scenic',seat='manual';
   const prefs={},dialog=$('preflight'),gallery=$('destinations');
   const signal=new AbortController();
@@ -116,13 +120,12 @@ function choose(){
     };
     select.onchange();
   }
-  const current=()=>collections[book].find(r=>r[0]===id);
+  const current=()=>list.find(item=>item.route.id===id);
   function details(){
-    const list=collections[book];
-    if(!current())id=list[0][0];
-    const row=current(),[,title,en,km,desc]=row;
-    const number=String(list.indexOf(row)+1).padStart(2,'0');
-    alignment=book==='survey'?mode:book;
+    const item=current();
+    const {title,en,km,desc}=item.route;
+    const number=String(list.indexOf(item)+1).padStart(2,'0');
+    alignment=item.alignment;
     const length=alignment==='original'?km:20;
     const record=saved[journalSlot(id,alignment)];
     const resume=Number.isFinite(record?.s)&&record.s>1&&record.s<=length*1000;
@@ -130,7 +133,7 @@ function choose(){
     $('launch-region').textContent=en;
     $('launch-name').textContent=title;
     $('launch-description').textContent=desc;
-    $('launch-length').textContent=(book==='survey'?'实地 ':'路线 ')+km+' km';
+    $('launch-length').textContent=(book==='survey'?'实地 ':book==='free'?'精选 ':'路线 ')+km+' km';
     $('launch-drive-length').textContent='驾驶 '+length+' km';
     $('launch-drive-length').parentElement.hidden=book!=='survey';
     $('launch-duration').textContent='约 '+Math.round(length*60/50)+' 分钟';
@@ -143,7 +146,6 @@ function choose(){
     }
     $('depart').querySelector('span').textContent=resume?'继续行程':'开始驾驶';
     $('journey-art').style.backgroundImage='url("'+poster(id,prefs.car)+'")';
-    selected('[data-book]','book',book);
     selected('[data-mode]','mode',mode);
     selected('[data-seat]','seat',seat);
     selected('[data-vehicle]','vehicle',prefs.car);
@@ -154,9 +156,17 @@ function choose(){
     const el=gallery.querySelector('[aria-pressed=true]');
     gallery.scrollLeft+=el.getBoundingClientRect().left-gallery.getBoundingClientRect().left+(el.offsetWidth-gallery.clientWidth)/2;
   }
-  function populate(){
+  function populate(next,history){
+    if(book){
+      lastTrip.set(book,id);
+      id=lastTrip.get(next);
+    }
+    book=next;
+    list=bookRoutes(book,mode,catalogue);
+    if(!current())id=list[0].route.id;
+    $('gallery-label').textContent=history?'历史路线库':'选择路线';
     gallery.replaceChildren();
-    for(const [key,name] of collections[book]){
+    for(const {route:{id:key,title:name}} of list){
       const button=document.createElement('button');
       button.dataset.trip=key;
       const img=new Image();img.alt='';img.decoding='async';
@@ -175,6 +185,8 @@ function choose(){
   function depart(fresh){
     if(started)return;
     for(const [key,v] of Object.entries({...prefs,route:id,alignment}))params.set(key,v);
+    if(picker.inLibrary)params.set('library','1');
+    else params.delete('library');
     // A file URL may disallow replacing the current query, so also pass
     // the choices directly to journal.js before it reads its preferences.
     setDeparture(params);
@@ -192,9 +204,11 @@ function choose(){
     const button=e.target.closest('button');
     if(!button)return;
     const d=button.dataset;
-    if(d.book){book=d.book;populate();return}
     if(d.trip){changeRoute(d.trip);return}
-    if(d.mode)mode=d.mode;
+    if(d.mode){
+      mode=d.mode;
+      list=bookRoutes(book,mode,catalogue);
+    }
     if(d.vehicle)prefs.car=d.vehicle;
     if(d.seat)seat=d.seat;
     if(d.mode||d.vehicle||d.seat)details();
@@ -211,17 +225,21 @@ function choose(){
       else await document.documentElement.requestFullscreen();
     }catch{ $('launch-full').hidden=true }
   };
-  populate();
+  const picker=createRoutePicker($('collections'),alignment,id,params.get('library')==='1',populate);
 
+  function backToBooks(){
+    picker.back();
+    $('collections').querySelector('[aria-pressed=true]').focus();
+  }
   // Native buttons and selects handle tab/enter/touch. The directional pad
   // uses the same controls and does not activate a held button on arrival.
   document.addEventListener('keydown',e=>{
     if(dialog.open||e.target.matches('select')||e.altKey||e.ctrlKey||e.metaKey)return;
+    if(e.key==='Escape'&&picker.inLibrary)return backToBooks();
     if(e.key==='Enter'&&e.target===document.body){e.preventDefault();if(!e.repeat)depart(false)}
     if(e.key==='ArrowLeft'||e.key==='ArrowRight'){
-      const list=collections[book];
       e.preventDefault();
-      changeRoute(list[(list.indexOf(current())+(e.key==='ArrowRight'?1:-1)+list.length)%list.length][0]);
+      changeRoute(list[(list.indexOf(current())+(e.key==='ArrowRight'?1:-1)+list.length)%list.length].route.id);
     }
   },{signal:signal.signal});
   const pad=createGamepad(signal.signal);
@@ -233,6 +251,7 @@ function choose(){
       const el=controls.includes(document.activeElement)?document.activeElement:dialog.open?controls[0]:$('depart');
       const dx=Number(hit.has(15))-Number(hit.has(14)),dy=Number(hit.has(13))-Number(hit.has(12));
       if(hit.has(1)&&dialog.open)dialog.close();
+      else if(hit.has(1)&&picker.inLibrary)backToBooks();
       else if(el.tagName==='SELECT'&&dx){
         el.selectedIndex=(el.selectedIndex+dx+el.length)%el.length;el.onchange();
       }else if(dx||dy)controls[(controls.indexOf(el)+(dy||dx)+controls.length)%controls.length].focus();

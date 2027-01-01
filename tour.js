@@ -89,7 +89,7 @@ export function createTour({drive,state,car,journal,settings,save,close,toast,na
     if(n===0){
       content.innerHTML=`<div class="v4row belt"><b>${cfg.legs?'跨图连驾 · 后续 '+cfg.legs+' 站':'单程 · '+km(LENGTH)+' km'}</b>
         <button id="link-roads" ${route.highlight?'hidden':''} aria-pressed="${!!cfg.legs}">${cfg.legs?'取消连驾':'连驾三条路线'}</button>
-        <button id="roam" aria-pressed="${cfg.roam}">自由探索 ${cfg.roam?'开':'关'}</button></div>
+        <button id="roam" aria-pressed="${cfg.roam}">离路探索 ${cfg.roam?'开':'关'}</button></div>
         <p>${route.highlight?route.description+'　·　'+(route.path?(route.original?'原长驾驶':'精华驾驶'):'20 公里终点停车'): [0,1,2].slice(0,cfg.legs?1+cfg.legs:3).map(i=>routes[(i+order)%routes.length].title).join('　→　')+'　·　分段加载'}</p>
         ${terrainProfile(s)}
         <div class="stations">${sites.map(a=>{
@@ -103,7 +103,7 @@ export function createTour({drive,state,car,journal,settings,save,close,toast,na
           <button id="stamp" ${stopped?'':'disabled'}>停车打卡</button>
           <button id="rest" ${stopped&&site&&!station?'':'disabled'}>露营至清晨</button>
           <button id="refuel" ${stopped&&(station||p.locked)?'':'disabled'}>${p.locked&&!station?'应急补给 5 L':'加满油'}</button>
-        </div><p>${site?'停稳后可打卡、'+(station?'加油':'露营')+'。':'选择驿站后自动驶入停车。错过入口可从入口前重新出发。'} 自由探索放宽道路边界，按 R 回正。</p>`;
+        </div><p>${site?'停稳后可打卡、'+(station?'加油':'露营')+'。':'选择驿站后自动驶入停车。错过入口可从入口前重新出发。'} 离路探索放宽道路边界，按 R 回正。</p>`;
       $('#link-roads').onclick=()=>{cfg.legs=cfg.legs?0:2;log(cfg.legs?'开始跨图连驾':'结束跨图连驾');show(0);};
       $('#roam').onclick=()=>{
         cfg.roam=drive.explore=!cfg.roam;

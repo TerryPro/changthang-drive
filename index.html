@@ -65,10 +65,7 @@
     </section>
     <section class="launch-gallery" aria-labelledby="gallery-label">
       <div class="gallery-bar"><h2 id="gallery-label">选择路线</h2>
-        <div id="collections" role="group" aria-label="线路组">
-          <button data-book="survey">实景路线</button><button data-book="highlights">V5 风景线</button>
-          <button data-book="classic">经典原创</button><button data-book="geo">地理改编</button>
-        </div>
+        <div id="collections" class="book-picker" role="group" aria-label="探索分类"></div>
         <span id="selection-count"></span>
       </div>
       <div id="destinations" role="group" aria-label="选择路线"></div>
@@ -407,8 +404,13 @@
 
   <div class="overlay routes" id="routes" role="dialog" aria-modal="true" aria-labelledby="routes-title" tabindex="-1" hidden>
     <div class="sheet">
-      <h2 id="routes-title">行程设置 · V6.0</h2>
-      <div id="line-family"></div>
+      <h2 id="routes-title">行程设置</h2>
+      <div id="trip-collections" class="book-picker" role="group" aria-label="探索分类"></div>
+      <div id="line-family" hidden>
+        <div role="group" aria-label="路线模式">
+          <button data-alignment="scenic">精华驾驶</button><button data-alignment="original">原长驾驶</button>
+        </div>
+      </div>
       <p id="mode-description"></p>
       <div id="route-list"></div>
       <div id="choices"></div>

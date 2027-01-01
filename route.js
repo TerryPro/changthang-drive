@@ -238,14 +238,9 @@ export const survey=lineup==='scenic'||lineup==='original';
 export const highlighted=lineup==='highlights'||survey;
 const spot=highlighted?Math.max(0,featureNames.indexOf(initialRoute??(survey?'namco':'wild'))):-1;
 export const sector=highlighted?featureNames[spot]:initialRoute;
-const journeys=survey?featureNames.map(id=>expedition(id,lineup==='original')):null;
 export const isGlacier = sector==='glacier'||sector==='g318';
 export const isPass = isGlacier || ['tanggula','g109','g219','everest','namco','kailash'].includes(sector);
 const baseStages=isGlacier?glacierStages:isPass?passStages:lakeStages;
-export const stages=survey?journeys[spot].stages:highlighted?highlights[spot][5].split('|').map((name,i)=>({
-  s:baseStages[i].s,name,surface:isPass?(sector==='everest'?'盘山连弯':sector==='g318'?'林谷公路':sector==='namco'?'湖畔公路':'高原柏油路'):lakeStages[i].surface
-})):baseStages;
-
 export function stageAt(s) {
   let i = stages.length - 1;
   while (i > 0 && s < stages[i].s) i--;
@@ -263,7 +258,7 @@ export function landscape(s) {
   return weights;
 }
 
-export const routes = [
+const classics = [
   {
     id: 'lake', title: '羌塘无人区', subtitle: 'CHANGTHANG · TIBET', goal: '北岸垭口',
     description: '八段风光 · 湖岸至雪岭', baseAltitude: 4718, ...twentyKm(xAhead, yAhead),
@@ -288,26 +283,35 @@ const sections = [
   ['唐古拉山口','G109 · TANGGULA','山口分水岭'],
   ['然乌湖谷','RANWU · LAKE VALLEY','湖谷西段'],
 ];
-if(survey){
-  const titles={namco:'纳木错东岸',wild:'羌塘荒原'};
-  routes.splice(0,routes.length,...journeys.map((r,i)=>Object.assign(r,{title:titles[r.id]??highlights[i][1],subtitle:highlights[i][2]})));
-}else if(highlighted) {
-  routes.length=0;
-  for(const [i,{id,base,knots}] of scenic.entries()){
-    const [,title,subtitle,goal,description]=highlights[i];
+// Settings can preview another collection without changing the active world.
+// Keep each profile stable so a route id shared by two alignments is unambiguous.
+const catalogues={classic:classics};
+export function routesFor(alignment){
+  if(catalogues[alignment])return catalogues[alignment];
+  if(alignment==='scenic'||alignment==='original'){
+    const titles={namco:'纳木错东岸',wild:'羌塘荒原'};
+    return catalogues[alignment]=featureNames.map((id,i)=>{
+      const r=expedition(id,alignment==='original');
+      return Object.assign(r,{title:titles[id]??highlights[i][1],subtitle:highlights[i][2]});
+    });
+  }
+  const data=alignment==='geo'?roads:scenic;
+  return catalogues[alignment]=data.map(({id,base,knots,track},i)=>{
     const axis=k=>makeSpline(knots.map(p=>[p[0],p[k]]),0,0);
     const roadX=axis(1),roadY=axis(2);
-    routes.push({id,title,subtitle,goal,description,highlight:true,baseAltitude:base,
-      roadX,roadY,...twentyKm(roadX,roadY)});
-  }
-}else if (geoMode) routes.forEach((r,i) => {
-  const {base,knots,track} = roads[i];
-  const axis = k => makeSpline(knots.map(p => [p[0], p[k]]), 0, 0);
-  const roadX = axis(1), roadY = axis(2);
-  const [title, subtitle, goal] = sections[i];
-  Object.assign(r, {title, subtitle, goal, geo:true, description:'地理改编 · 20 公里', track,
-    baseAltitude:base, roadX, roadY, ...twentyKm(roadX,roadY)});
-});
+    const profile={baseAltitude:base,roadX,roadY,...twentyKm(roadX,roadY)};
+    if(alignment==='geo'){
+      const [title,subtitle,goal]=sections[i];
+      return {id:classics[i].id,title,subtitle,goal,geo:true,description:'地理改编 · 20 公里',track,...profile};
+    }
+    const [,title,subtitle,goal,description]=highlights[i];
+    return {id,title,subtitle,goal,description,highlight:true,...profile};
+  });
+}
+export const routes=routesFor(lineup);
+export const stages=survey?routes[spot].stages:highlighted?highlights[spot][5].split('|').map((name,i)=>({
+  s:baseStages[i].s,name,surface:isPass?(sector==='everest'?'盘山连弯':sector==='g318'?'林谷公路':sector==='namco'?'湖畔公路':'高原柏油路'):lakeStages[i].surface
+})):baseStages;
 
 // 每次载入仅构建一个世界，离线 HTML 和网页版都可用查询参数直接选线。
 export const route = routes.find(r => r.id === initialRoute) ?? routes[survey?spot:0];

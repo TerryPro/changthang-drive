@@ -67,7 +67,9 @@ try {
     game.action('routes');
   });
   await page.screenshot({animations:'disabled',path:'.tools/v3/options.png'});
-  await page.locator('[data-alignment=geo]').click({timeout:30000});
+  await page.locator('#trip-collections .library-toggle').click();
+  await page.locator('#trip-collections [data-book=geo]').click();
+  await page.locator('#route-list [data-route=lake]').click({timeout:30000});
   await page.waitForURL(/alignment=geo/,{timeout:120000});
   await ready();
   assert(await page.evaluate(()=>{
