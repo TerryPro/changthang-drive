@@ -1,6 +1,6 @@
 import { roadX, roadY, LENGTH, route, routesFor, stages, stageAt, spurs, spurAt, spurX } from './route.js';
 import {bookRoutes,createRoutePicker} from './route-picker.js';
-import {departureQuery} from './preferences.js';
+import {departureQuery,mobile} from './preferences.js';
 import { gearFor } from './dashboard.js';
 import { createNavigation } from './navigation.js';
 
@@ -192,6 +192,7 @@ export function createUI(action, input, settings, options, configure, journal, j
   choices.push([el.routes.querySelector('.primary')]);
   function controlRows(){
     const tabs=[...bar.querySelectorAll('button')];
+    if(mobile)tabs.unshift(...$('phone-tabs').querySelectorAll('button'));
     return modes.hidden?[tabs,cards,...choices]:[tabs,modeButtons,cards,...choices];
   }
   function moveRoute(delta, vertical) {
@@ -407,7 +408,10 @@ export function createUI(action, input, settings, options, configure, journal, j
       for (const [key, buttons] of Object.entries(selected)) {
         for (const b of buttons) b.setAttribute('aria-pressed', String(b.dataset[key] === settings[key]));
       }
-      current.focus();
+      if(mobile){
+        el.routes.querySelector('.sheet').scrollTop=0;
+        $('phone-tabs').firstElementChild.focus({preventScroll:true});
+      }else current.focus();
     }
     else if (next) el[next].focus({ preventScroll: true });
     else document.activeElement?.blur?.();
@@ -444,7 +448,8 @@ export function createUI(action, input, settings, options, configure, journal, j
     if(state.tripInfo)systems.push(state.tripInfo);
     const ignition=$('ignition');
     ignition.dataset.phase=phase;
-    setText(ignition,'⏻  '+(phase==='running'?Math.round(rpm/10)*10+' RPM':phase==='starting'?'自检中':phase==='off'?'重新启动 · X':'启动 · X'));
+    const engineLabel=phase==='running'?Math.round(rpm/10)*10+' RPM':phase==='starting'?'自检中':phase==='off'?'重新启动':'启动';
+    setText(ignition,(mobile?'':'⏻  ')+engineLabel+(!mobile&&phase!=='running'&&phase!=='starting'?' · X':''));
     ignition.setAttribute('aria-label',phase==='running'?'停稳熄火':'启动发动机');
     if(settings.time==='cycle'||settings.weather==='dynamic') systems.push(state.sky.clock+'  '+options.weather.values[state.sky.weather]);
     const fork = spurs.find(b => s >= b.start - 145 && s < b.start + 65);

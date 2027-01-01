@@ -2,15 +2,28 @@
 import * as esbuild from 'esbuild';
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { mkdir, readdir, readFile, rename, writeFile } from 'node:fs/promises';
+import { mkdir, readdir, readFile, realpath, rename, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
-const outputRoot=path.resolve(process.env.CHANGTHANG_OUT||root);
+const at = (...p) => path.join(root, ...p);
+const MOBILE=process.argv.includes('--mobile');
+const outputRoot=MOBILE?at('.tools','android-web'):path.resolve(process.env.CHANGTHANG_OUT||root);
+if(MOBILE){
+  if(process.argv.includes('--web')||process.argv.includes('--full'))throw Error('移动版需单独构建');
+  // Never reuse a private model, or stale script chunks, in a subsequent public build.
+  if(existsSync(outputRoot)){
+    if(await realpath(outputRoot)!==outputRoot||!existsSync(path.join(outputRoot,'.generated')))
+      throw Error('请选择空的移动构建目录 '+outputRoot);
+    await rm(outputRoot,{recursive:true});
+  }
+  await mkdir(path.join(outputRoot,'media'),{recursive:true});
+  await writeFile(path.join(outputRoot,'.generated'),'Changthang Android assets');
+}
 await mkdir(outputRoot,{recursive:true});
 const out=(...p)=>path.join(outputRoot,...p);
-const at = (...p) => path.join(root, ...p);
+
 const localTank = process.argv.includes('--local-tank');
 const OUT = localTank ? '羌塘无人区-V6.0写实版.html' : '羌塘无人区.html';
 // --web：输出 dist/（JS 外置，便于 CDN 缓存），不改写离线版
@@ -44,7 +57,7 @@ if (localTank && WEB) throw new Error('本地车模不参与 Web 发布');
 const allowed = JSON.parse(await readFile(at('free-assets.json'), 'utf8'));
 
 // Only index filenames for offline builds. Private audio never enters the bundle or dist.
-const localMusic = !WEB && (!FULL||localTank) && existsSync(at('music')) ?
+const localMusic = !MOBILE && !WEB && (!FULL||localTank) && existsSync(at('music')) ?
   (await readdir(at('music'), {withFileTypes:true}))
     .filter(entry=>entry.isFile() && /\.mp3$/i.test(entry.name))
     .map(entry=>entry.name).sort((a,b)=>a.localeCompare(b,'zh',{numeric:true})) : [];
@@ -60,7 +73,7 @@ const MIME = {
 // Standalone HTML embeds them. The CDN build emits only the requested files.
 const covers={};
 for(const [name,digest] of Object.entries(allowed)){
-  if(!name.startsWith('cover-')||FULL)continue;
+  if(!name.startsWith('cover-')||FULL||MOBILE)continue;
   const data=await readFile(at('assets',name));
   if(createHash('sha256').update(data).digest('hex')!==digest)throw Error('场景预览指纹不符 '+name);
   if(WEB){
@@ -85,6 +98,13 @@ const gameAssets = {
         if (!e.isFile() || !names.includes(e.name)) throw new Error(`未审核的素材：${e.name}`);
       }
       const dict = {};
+      async function include(key,data) {
+        if(MOBILE){
+          const name=key.replace('local/','private-');
+          await writeFile(out('media',name),data);
+          dict[key]='media/'+name;
+        }else dict[key]=`data:${MIME[path.extname(key).toLowerCase()]};base64,${data.toString('base64')}`;
+      }
       for (const name of names) {
         if(Object.hasOwn(covers,name))continue;
         if (!entries.some(e => e.isFile() && e.name === name)) throw new Error(`缺少基础版素材：${name}`);
@@ -92,13 +112,13 @@ const gameAssets = {
         if (createHash('sha256').update(data).digest('hex') !== allowed[name]) {
           throw new Error(`素材指纹不符：${name}，请先核对授权`);
         }
-        dict[name] = `data:${MIME[path.extname(name).toLowerCase()]};base64,${data.toString('base64')}`;
+        if(!(MOBILE&&localTank&&name==='tank-parts.glb'))await include(name,data);
       }
       if (localTank) {
         // Private inputs live outside the audited public asset directory.
         for (const file of ['vehicle.glb','1.jpg','2.jpg','3.jpg','4.jpg','6.jpg']) {
           const data = await readFile(at('.tools','local-tank',file));
-          dict['local/'+file] = `data:${MIME[path.extname(file)]};base64,${data.toString('base64')}`;
+          await include('local/'+file,data);
         }
         delete dict['tank-parts.glb'];
       }
@@ -142,24 +162,25 @@ async function licenses(inputs) {
 
 const common = { absWorkingDir: root, bundle: true, write: false, minify: true, charset: 'utf8', logLevel: 'warning' };
 
+const split=WEB||MOBILE;
 const js = await esbuild.build({
   ...common,
   entryPoints: ['launch.js'],
-  define: { __COVERS__:JSON.stringify(covers), __FULL__:JSON.stringify(FULL), __LOCAL_MP3__: JSON.stringify(localMusic), __LOCAL_TANK__: JSON.stringify(localTank) },
-  format: WEB?'esm':'iife',
-  splitting: WEB,
+  define: { __MOBILE__:JSON.stringify(MOBILE), __COVERS__:JSON.stringify(covers), __FULL__:JSON.stringify(FULL), __LOCAL_MP3__: JSON.stringify(localMusic), __LOCAL_TANK__: JSON.stringify(localTank) },
+  format: split?'esm':'iife',
+  splitting: split,
   platform: 'browser',
-  target: 'es2022',
+  target: MOBILE?'chrome100':'es2022',
   legalComments: 'inline',
   metafile: true,
-  ...(WEB ? {outdir:'web-assets',chunkNames:'drive-[hash]'} : {outfile:'bundle.js'}),
+  ...(split ? {outdir:'web-assets',chunkNames:'drive-[hash]'} : {outfile:'bundle.js'}),
   plugins: [gameAssets],
 });
 
 // 不允许 CSS 通过 url() 从任意路径绕过素材清单。
 const css = await esbuild.build({
   ...common,
-  entryPoints: ['style.css'],
+  entryPoints: [MOBILE?'mobile/style.css':'style.css'],
   outfile: 'bundle.css',
 });
 
@@ -169,7 +190,7 @@ for (const mark of ['/*BUNDLE*/', '/*STYLE*/']) {
   if (count !== 1) throw new Error(`index.html 中 ${mark} 应恰好出现 1 次，实际 ${count} 次`);
 }
 
-const entry=WEB?js.outputFiles.find(f=>path.basename(f.path)==='launch.js'):js.outputFiles[0];
+const entry=split?js.outputFiles.find(f=>path.basename(f.path)==='launch.js'):js.outputFiles[0];
 const parts = {
   BUNDLE: safeScript(entry.text),
   STYLE: safeStyle(css.outputFiles[0].text),
@@ -177,7 +198,7 @@ const parts = {
 let page = template;
 if (localTank) page = page.replace('<title>羌塘无人区', '<title>羌塘无人区 V6.0 写实版（本地）');
 let jsName;
-if (WEB) {
+if (split) {
   const tag = '<script>/*BUNDLE*/</script>';
   if (!page.includes(tag)) throw new Error(`index.html 中找不到 ${tag}`);
   jsName = `game-${createHash('sha256').update(parts.BUNDLE).digest('hex').slice(0, 16)}.js`;
@@ -220,7 +241,11 @@ async function emit(file, content) {
   console.log(`已生成 ${file}（${(Buffer.byteLength(content) / 1048576).toFixed(2)} MB）`);
 }
 
-if (WEB) {
+if(MOBILE){
+  await mkdir(out('assets'),{recursive:true});
+  for(const chunk of js.outputFiles)await emit('assets/'+(chunk===entry?jsName:path.basename(chunk.path)),chunk.contents);
+  await emit('index.html',html);
+}else if (WEB) {
   await mkdir(out('dist', 'assets'), { recursive: true });
   // 文件名带内容哈希：旧版本保留，同名文件不改写。先写 JS，再切换 index.html
   for(const chunk of js.outputFiles){

@@ -5,11 +5,14 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "android": "node mobile/package.mjs",
+    "android:local": "node mobile/package.mjs --local-tank",
     "dev": "node model/dev.mjs",
     "dev:local": "node model/dev.mjs --local-tank",
     "bench": "node model/bench.mjs",
     "bench:live": "node model/live-bench.mjs",
     "test:v5:source": "node model/check-v5.mjs --source --local-tank",
+    "test:android:web": "node mobile/check.mjs",
     "test:launch": "node model/check-launch.mjs",
     "test:launch:local": "node model/check-launch.mjs --local-tank",
     "test:handling": "node model/check-handling.mjs",
@@ -50,9 +53,12 @@
   "author": "",
   "license": "ISC",
   "dependencies": {
+    "@capacitor/android": "7.6.11",
+    "@capacitor/core": "7.6.11",
     "three": "^0.180.0"
   },
   "devDependencies": {
+    "@capacitor/cli": "7.6.11",
     "esbuild": "^0.28.2",
     "playwright": "^1.66.1"
   }

@@ -32,6 +32,7 @@ import { createAutopilot } from './autopilot.js';
 import { createGamepad } from './gamepad.js';
 import { createUI } from './ui.js';
 import { createMusic } from './music.js';
+import { mobile } from './preferences.js';
 
 const SIM_DT = 1 / 60;
 const FINISH_S = LENGTH - 2;
@@ -43,6 +44,12 @@ const QUALITY = {
   high:   { pixels: 1.75, shadow: 2048, detail: 1 },
   ultra:  { pixels: 2, shadow: 4096, detail: 1.3 },
 };
+if(mobile){
+  // CSS pixels are much larger than physical pixels on a phone.
+  Object.assign(QUALITY.medium,{pixels:1.12,shadow:768});
+  Object.assign(QUALITY.high,{pixels:1.5,shadow:1024,detail:.86});
+  Object.assign(QUALITY.ultra,{pixels:2,shadow:2048});
+}
 const chassis = new THREE.Group(), models = new Map();
 
 const CAR_HEIGHT = 2.5, CAR_HALF_LENGTH = 2.35, PIVOT_HEIGHT = CAR_HEIGHT / 2;
@@ -91,7 +98,7 @@ const music = createMusic(assets, ui.toast, testMode);
 const pilot = createAutopilot();
 const guide = createGuide(settings,state,testMode,journal.tour);
 let photo, tour, outposts, walk, cinema, equipment, roadLife, camp, album;
-let resolution=1,frameCost=0,frames=0;
+let phone, resolution=1,frameCost=0,frames=0;
 const performanceReadout = document.getElementById('performance-readout');
 let sampleStart = 0, sampleFrames = 0;
 
@@ -170,6 +177,8 @@ function configure(key, value) {
     });
   }
   settings[key] = value;
+  if (key==='showFPS') {performanceReadout.hidden=value!=='on';sampleStart=0}
+  if (key==='limit') {frameCost=frames=0;resolution=1;resize()}
   // Preserve independent, instant weather presets on the older routes.
   if(key==='weather'&&!route.highlight){drive.snowpack=0;drive.dampness=0;}
   save();
@@ -213,6 +222,7 @@ function refreshKey(field) {
 function clearInput() {
   held.clear();
   if(drive)drive.horn=false;
+  phone?.reset();
   photo?.held.clear();
   for (const field of Object.keys(input)) input[field] = false;
   drag.id = null;
@@ -521,7 +531,7 @@ function selectSeat(passenger,site=null) {
   vehicle.invalidateMirrors();
   updateCamera(0);
   land.update(0,camera);
-  ui.toast((passenger?'副驾':'主驾')+' · 自动驾驶中 · 操作方向或踏板接管');
+  ui.toast(mobile&&passenger?'副驾观景中 · 点「退出自动驾驶」接管':(passenger?'副驾':'主驾')+' · 自动驾驶中 · 操作方向或踏板接管');
 }
 
 canvas.addEventListener('dblclick',()=>{
@@ -586,7 +596,7 @@ function action(name) {
       state.cruise=false;
       updateEnvironment(0,drive,vehicle);
       vehicle.update(0,drive.speed,drive.steer,false,state.cockpit,drive.travel);
-      ui.toast(drive.engine.phase==='off'?'已熄火 · 按 X 重新启动':'点火 · 仪表自检');
+      ui.toast(drive.engine.phase==='off'?(mobile?'已熄火 · 点击重新启动':'已熄火 · 按 X 重新启动'):'点火 · 仪表自检');
       break;
     case 'music':
     case 'previous':
@@ -631,7 +641,7 @@ function action(name) {
       break;
     case 'cruise':
       if (frozen() || state.finished) return;
-      if (drive.engine.phase==='off') { ui.toast('按 X 重新启动'); break; }
+      if (drive.engine.phase==='off') { ui.toast(mobile?'点击重新启动':'按 X 重新启动'); break; }
       if (drive.speed < -0.3 || drive.offroad) {
         ui.toast('请在路面上停车或向前行驶');
         break;
@@ -1001,11 +1011,11 @@ function simulate(dt, controls) {
         Math.abs(controls.steer || 0)>0.04 || controls.throttle>0.04 || controls.brake>0.04;
       if (manual || drive.offroad || drive.power.locked || drive.speed < -0.3) {
         stopAutopilot();
-        ui.toast(manual ? '已接管 · 手动驾驶' : '已退出自动驾驶 · 按 R 回正');
+        ui.toast(manual ? '已接管 · 手动驾驶' : (mobile?'已退出自动驾驶 · 点击回正':'已退出自动驾驶 · 按 R 回正'));
       } else {
         const wasStopped=pilot.dwell>0;
         controls=pilot.controls(dt,drive,chassis.position.x,carHeading(),vehicle.chassis.wheelbase,state.target,pilot.destination?'off':settings.stops,state.film?'tour':tour.cfg.style);
-        if(!wasStopped && pilot.dwell)ui.toast('观景停留 12 秒 · 按 O 拍照 · 轻踩油门接管');
+        if(!wasStopped && pilot.dwell)ui.toast(mobile?'观景停留 12 秒 · 轻踩油门接管':'观景停留 12 秒 · 按 O 拍照 · 轻踩油门接管');
       }
     }
     // 巡航仅接管纵向输入，沿用原车的制动、坡度、牵引力和悬架模型。
@@ -1053,7 +1063,11 @@ function simulate(dt, controls) {
 
 function step(dt) {
   if (!state.ready || !(dt > 0)) return;
-  const controls = readGamepad(dt);
+  let controls = readGamepad(dt);
+  if(phone){
+    const steer=phone.sample(!frozen()&&!state.finished&&!state.walking,drive);
+    if(steer&&!controls.steer&&!controls.left&&!controls.right)controls={...controls,steer};
+  }
   const count = Math.max(1, Math.ceil(dt / SIM_DT - 1e-6));
   for (let i = 0; i < count; i++) simulate(dt / count, controls);
   tour.update(dt,frozen());
@@ -1137,7 +1151,13 @@ async function boot({fresh=false,seat='manual'}={}) {
     document.getElementById('loader-progress').value=percent;
   };
   progress('正在准备车辆与天空',15);
-  renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+  if(typeof __MOBILE__!=='undefined'&&__MOBILE__){
+    const {installMobile}=await import('./mobile/controls.js');
+    performanceReadout.hidden=settings.showFPS!=='on';
+    phone=installMobile({action,state,settings,canvas,view,drag,toast:ui.toast});
+    if(!window.WebGL2RenderingContext)throw Error('此系统浏览组件不支持 WebGL 2，请更新系统浏览组件后重试。');
+  }
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: !mobile||settings.quality==='ultra', powerPreference: 'high-performance' });
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.NoToneMapping;
   renderer.shadowMap.enabled = true;
@@ -1245,7 +1265,7 @@ async function boot({fresh=false,seat='manual'}={}) {
   }
   progress('正在准备首帧画面',94);
   if(connected)ui.toast('已进入 '+route.title+' · 点击画面恢复声音');
-  if (!connected && journal.resume.s > 1) ui.toast('已恢复行程 · 按 N 查看地图与选段');
+  if (!connected && journal.resume.s > 1) ui.toast(mobile?'已恢复行程 · 轻触小地图查看全程':'已恢复行程 · 按 N 查看地图与选段');
   updateUI();
   render();
   vehicle.prewarmMirrors(renderer, scene);
@@ -1264,17 +1284,25 @@ async function boot({fresh=false,seat='manual'}={}) {
     return;
   }
 
-  let last = performance.now();
+  let last = performance.now(), due=last;
   const frame = (now) => {
     if (failed) return;
+    const target=mobile&&settings.limit==='balanced'?30:60;
+    if(mobile){
+      const interval=1000/(frozen()?15:target);
+      if(now+1<due){requestAnimationFrame(frame);return}
+      due=now-due>interval?now+interval:due+interval;
+    }
     if (!performanceReadout.hidden) reportFrame(now);
     const dt = clamp((now - last) / 1000, 0, 0.1);
     last = now;
     try {
       if(!frozen()&&settings.resolution==='auto'&&dt>0){
         frameCost+=dt;
-        if(++frames===100){
-          const scale=clamp(resolution+(frameCost>2.3?-.09:frameCost<1.82?.035:0),.63,1);
+        if(++frames===(mobile?target*2:100)){
+          const scale=mobile
+            ?clamp(resolution+(frameCost>2.28?-.09:frameCost<2.06?.03:0),.7,1)
+            :clamp(resolution+(frameCost>2.3?-.09:frameCost<1.82?.035:0),.63,1);
           if(scale!==resolution){resolution=scale;resize();}
           frameCost=frames=0;
         }

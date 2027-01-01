@@ -1,6 +1,6 @@
 // The entry module must stay independent of route.js, Three and game-assets.
 // Only the selected settings are committed, before importing the simulation.
-import {setDeparture,options,defaultOption,journalKey,journalSlot,readJournal} from './preferences.js';
+import {mobile,setDeparture,options,defaultOption,journalKey,journalSlot,readJournal} from './preferences.js';
 import {highlights} from './highlights.js';
 import {bookRoutes,createRoutePicker} from './route-picker.js';
 import {createGamepad} from './gamepad.js';
@@ -218,7 +218,7 @@ function choose(){
   $('launch-help').onclick=()=>show(true);
   $('launch-settings').onclick=()=>show(false);
   $('preflight-close').onclick=$('preflight-done').onclick=()=>dialog.close();
-  $('launch-full').hidden=!document.fullscreenEnabled;
+  $('launch-full').hidden=mobile||!document.fullscreenEnabled;
   $('launch-full').onclick=async()=>{
     try{
       if(document.fullscreenElement)await document.exitFullscreen();
@@ -227,6 +227,21 @@ function choose(){
   };
   const picker=createRoutePicker($('collections'),alignment,id,params.get('library')==='1',populate);
 
+  if(mobile){
+    launcher.querySelector('.launch-brand b').textContent='移动版';
+    $('other-options').prepend(...['steering','haptics','limit','quality','resolution','showFPS']
+      .map(key=>$('launch-'+key).parentElement));
+    $('driving-guide').innerHTML=`
+      <dt>转向</dt><dd>拖动左下方向盘，松手回正。可在设置中切换按键或重力感应。</dd>
+      <dt>重力感应</dt><dd>横握手机，向左或向右倾斜转向。轻触左下的水平仪重新校准。</dd>
+      <dt>加减速</dt><dd>按住右侧油门或刹车，停稳后再按刹车倒车。</dd>
+      <dt>看风景</dt><dd>在车外拖动环视，双指缩放。开启自动驾驶可以切换主副驾。</dd>
+      <dt>返回</dt><dd>用系统返回手势关闭面板或暂停，再选「保存并返回选程」。</dd>`;
+    window.addEventListener('driveback',e=>{
+      if(dialog.open){dialog.close();e.preventDefault()}
+      else if(picker.inLibrary){backToBooks();e.preventDefault()}
+    },{signal:signal.signal});
+  }
   function backToBooks(){
     picker.back();
     $('collections').querySelector('[aria-pressed=true]').focus();

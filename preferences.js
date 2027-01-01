@@ -16,12 +16,20 @@ export const options = {
   motion: { label: '体感', values: { normal:'标准', mild:'轻微', off:'关闭' } },
 };
 
+export const mobile=typeof __MOBILE__!=='undefined' && __MOBILE__;
+if(mobile)Object.assign(options,{
+  steering:{label:'转向方式',values:{wheel:'虚拟方向盘',tilt:'重力感应',buttons:'方向按键'}},
+  haptics:{label:'路感振动',values:{on:'开启',off:'关闭'}},
+  limit:{label:'目标帧率',values:{balanced:'30 FPS',fast:'60 FPS'}},
+  showFPS:{label:'性能显示',values:{off:'关闭',on:'帧率与分辨率'}},
+});
 export const localTank=typeof __LOCAL_TANK__!=='undefined' && __LOCAL_TANK__;
 if(localTank)options.car.values.tank300='坦克 300 · 写实版';
 
 export function defaultOption(key,lineup){
   if(key==='life'&&['classic','geo'].includes(lineup))return 'ambient';
   if(key==='car'&&localTank)return 'tank300';
+  if(mobile&&key==='optics')return 'native';
   if(key==='quality')return 'high';
   return Object.keys(options[key].values)[0];
 }

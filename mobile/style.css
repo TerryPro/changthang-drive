@@ -1,0 +1,89 @@
+@import '../style.css';
+
+/* Keep room for a hole-punch, system gestures and both thumbs. */
+:root {
+  --pad-x:max(22px,env(safe-area-inset-left),env(safe-area-inset-right));
+  --pad-top:max(12px,env(safe-area-inset-top));
+  --pad-bottom:max(14px,env(safe-area-inset-bottom));
+  --wheel:clamp(94px,29vh,140px);
+}
+body {overscroll-behavior:none}
+#launch {padding-inline:max(var(--pad),var(--pad-x))}
+#launch #other-options {grid-template-columns:repeat(3,minmax(0,1fr))}
+#launch #driving-guide {grid-template-columns:86px 1fr}
+#launch #driving-guide dd {line-height:1.6}
+.fs {display:none}
+#thumb-wheel,#tilt-zero {
+  position:absolute;left:var(--pad-x);bottom:var(--pad-bottom);touch-action:none;
+  background:#0b1c28a3;border:1px solid #e0f1ff66;pointer-events:auto;
+}
+#thumb-wheel {width:var(--wheel);height:var(--wheel);padding:2px;box-shadow:0 2px 14px #0212263b}
+#thumb-wheel svg {width:100%;height:100%;color:#d4e2ec;transition:transform .14s ease-out}
+#thumb-wheel.turning svg {transition:none}
+#thumb-wheel.turning,#tilt-zero:active {border-color:#ffbd68;background:#11222ede}
+#tilt-zero {height:61px;min-width:104px;gap:10px;font-size:12px;border-radius:17px}
+#tilt-zero span {height:2px;width:70px;background:#fff7}
+#tilt-zero i {display:block;height:12px;width:12px;margin:-5px auto 0;border-radius:50%;background:#ffc476}
+#ui .pedals {right:var(--pad-x);bottom:var(--pad-bottom);gap:13px}
+#ui .pedals button {background:#0b1c28a6;font-size:12px}
+#ui .pedals button.held {background:#794c1ae0;border-color:#ffc076}
+#ui .pedals .gas {width:78px;height:86px;border-radius:26px;border-color:#ffce86a8}
+#ui .pedals .back {width:68px;height:66px;border-radius:23px}
+#ui .pedals .hand {left:4px;bottom:74px;border-radius:16px;width:60px;height:40px}
+#ui.is-touch .gauge {
+  left:calc(var(--pad-x) + max(var(--wheel),145px) + 8px);bottom:calc(var(--pad-bottom) + 5px);
+  display:flex;align-items:center;width:auto;height:auto;gap:9px;background:#081825b8;
+  padding:8px 10px 8px 15px;border-radius:14px;border:1px solid #e0f1ff40;
+}
+#ui .gauge svg,#ui .gauge::before {display:none}
+#ui .readout {position:static;flex-direction:row;align-items:baseline;gap:5px}
+#ui.is-touch .readout b {margin:0;font-size:26px}
+#ui .readout small {letter-spacing:.04em}
+#ui.is-touch .gear {position:static;transform:none;border-left:1px solid #fff6;font-size:15px}
+#ui.is-touch .route {background:#0a1b28c7;border-radius:14px;padding:10px}
+#ui .navigator,#ui.is-touch .route {top:calc(var(--pad-top) + 51px)}
+#ui.is-touch:has(#side-map:not([hidden])) .route {top:auto;right:calc(var(--pad-x) + 170px);bottom:var(--pad-bottom)}
+#ui .tools .tool {width:38px;height:38px}
+#ui .tools .map-tool span,#ui .tools .map-tool i {display:none}
+#ui .tools .map-tool {padding:0;justify-content:center}
+#ui #autopilot button {min-height:30px}
+#performance-readout {top:auto;bottom:var(--pad-bottom);font-size:11px}
+@media(max-height:510px) {
+  #ui .navigator {width:100px}
+  #mini canvas {height:63px}
+  #ui .cruise-bar,#ui #ignition {position:absolute;top:0;left:106px;width:118px;margin:0}
+  #ui #ignition {top:34px}
+  #ui #autopilot {position:absolute;top:71px;left:0;width:224px;display:flex;align-items:center;padding:3px;margin:0}
+  #autopilot [data-action=autopilot] {width:100px}
+  #autopilot .seats {flex:1}
+  #ui .route #stage {display:none}
+  #ui .route .turn {margin:4px 0}
+  #ui #side-map {top:calc(var(--pad-top) + 50px)}
+  #ui .brand .logo {display:none}
+  #ui .brand .altitude {font-size:16px}
+}
+@media(max-width:800px),(max-height:360px) {
+  #ui .tools {gap:4px}
+  #ui .tools .tool {width:33px;height:33px}
+  #ui .brand .altitude {display:none}
+  #ui.is-touch:has(#side-map:not([hidden])) .route {display:none}
+  #launch #other-options {grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+
+#routes .sheet #routes-title {position:static;padding:6px 8px;border:0;background:none;font-size:17px}
+#phone-tabs {
+  position:sticky;top:0;z-index:3;flex:none;display:flex;align-items:center;gap:6px;width:100%;
+  background:#102331;border:1px solid #ffffff30;padding:5px;border-radius:13px;
+}
+#phone-tabs button {padding:8px 16px;font-size:14px;color:#dbe7ef;border-radius:8px}
+#phone-tabs button:active {background:#ffffff25}
+#phone-tabs button:last-child {margin-left:auto;color:#1c2228;background:#ffc477;font-weight:650;padding-inline:26px}
+#routes .sheet>#choices>div {scroll-margin-top:54px}
+#routes #choices span {flex:0 0 60px;font-size:12px;letter-spacing:.03em;white-space:nowrap}
+#routes #choices [aria-label="转向方式"] {grid-column:1/-1}
+#routes #choices [aria-label="车漆"] button {font-size:12px}
+#ui.is-passenger .touch {display:none}
+#ui.is-passenger .gauge {left:var(--pad-x);bottom:var(--pad-bottom)}
+#ui.is-passenger:has(#side-map:not([hidden])) .route {right:var(--pad-x)}
+#ui.is-passenger #side-map {width:clamp(166px,23vw,218px);max-width:unset}
+#ui.is-passenger .route {padding:8px 12px}

@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">羌塘驾驶</string>
+    <string name="title_activity_main">羌塘驾驶</string>
+    <string name="package_name">com.terrypro.changthangdrive</string>
+    <string name="custom_url_scheme">com.terrypro.changthangdrive</string>
+</resources>

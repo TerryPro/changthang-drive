@@ -1,0 +1,12 @@
+{
+  "appId": "com.terrypro.changthangdrive",
+  "appName": "羌塘驾驶",
+  "webDir": ".tools/android-web",
+  "backgroundColor": "#08141e",
+  "android": {
+    "allowMixedContent": false,
+    "webContentsDebuggingEnabled": false,
+    "loggingBehavior": "debug",
+    "adjustMarginsForEdgeToEdge": "disable"
+  }
+}
