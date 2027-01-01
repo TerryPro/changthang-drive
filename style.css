@@ -952,3 +952,32 @@ kbd {
 @media (max-width:365px) {
   .routes #route-list .route-meta:last-child b { display:none; }
 }
+
+#choices [aria-label="天气"]{flex-wrap:wrap}
+#choices [aria-label="天气"] button{flex:1 0 14%}
+#routes .sheet{overflow-y:auto;max-height:96dvh}
+#route-list:has([data-route="wild"]){grid-template-columns:repeat(4,minmax(0,1fr))}
+#route-list:has([data-route="wild"]) button{min-width:0;padding:12px}
+#route-list:has([data-route="wild"]) strong{font-size:19px;letter-spacing:.04em}
+#route-list:has([data-route="wild"]) .route-meta{font-size:11px;letter-spacing:0}
+@media(max-width:920px){#route-list:has([data-route="wild"]){grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:550px){#route-list:has([data-route="wild"]){grid-template-columns:minmax(0,1fr)}}
+
+#routes .sheet h2{position:sticky;top:0;z-index:2;background:#11212aee;padding:14px 0;margin-top:0}
+#routes .sheet h2:after{display:none}
+#routes .sheet{position:relative;scrollbar-color:#709090 transparent;scrollbar-width:thin}
+#route-list button{scroll-margin-top:72px}
+#choices [aria-label="线路"]{grid-column:1/-1}
+#choices button{white-space:nowrap}
+@media(max-width:620px){
+ #choices [aria-label="天气"] button{flex-basis:18%}
+ #routes .sheet h2{font-size:17px;padding:8px 0}
+ #routes .sheet #choices>div{flex-wrap:wrap}
+}
+
+#line-family{width:100%;max-width:580px;margin:10px auto 0}
+#line-family div{display:flex;align-items:center;gap:5px;background:#0c1b24ad;border-radius:12px;padding:5px;border:1px solid #ffffff26}
+#line-family span{display:none}
+#line-family button{flex:1;font-size:13px;letter-spacing:.06em;padding:8px 3px;border-radius:8px;color:#e3eeee}
+#line-family button[aria-pressed=true]{background:#f1bd78;color:#221e18;font-weight:600}
+#routes button{scroll-margin-top:75px}

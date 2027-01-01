@@ -49,7 +49,7 @@ export function createWalk(car,obstacles,returnToCar){
       x=u;z=v;phase+=stride*length*5;
     }
   }
-  return {start,step,
+  return {start,step,position:()=>({x,z}),sight:(h,p)=>{yaw=h;pitch=p;},
     end(){panel.hidden=true;reset();},
     look(dx,dy){yaw-=dx;pitch=Math.min(1.35,Math.max(-1.35,pitch+dy));},
     camera(camera,motion){

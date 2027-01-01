@@ -9,10 +9,10 @@ const index=isGlacier?2:isPass?1:0;
 // Preserve actual sight lines and parallax, remap only depth to reserve the
 // first 2.6 km of the camera frustum for the high resolution drivable terrain.
 export async function createRelief(scene, assets, rock) {
-  const bytes=new Uint8Array(await (await fetch(assets['relief.bin'])).arrayBuffer(),index*W*H*4,W*H*4);
+  const bytes=new Uint8Array(await (await fetch(assets[route.highlight?'ridge-'+route.id+'.bin':'relief.bin'])).arrayBuffer(),route.highlight?0:index*W*H*4,W*H*4);
   const xyz=new Float32Array(W*H*3), data=new Float32Array(W*H*3);
   const datum=geoMode ? route.baseAltitude : [4730,5000,3860][index];
-  const factor=[2.12,2.25,.67][index];
+  const factor=route.highlight?({g318:.72,g219:.94,namco:1.05,everest:1.04,g109:2.03,wild:1.56,kailash:1.25})[route.id]:[2.12,2.25,.67][index];
   for(let i=0;i<W*H;i++) {
     const h=bytes[4*i]+256*bytes[4*i+1];
     xyz[i*3]=(i%W-200)*100;
@@ -49,7 +49,7 @@ export async function createRelief(scene, assets, rock) {
   geometry.setIndex(levels[0]);
   geometry.computeVertexNormals();
   const material=new T.ShaderMaterial({
-    uniforms:{...skyUniforms, strata:{value:rock}, snowline:{value:[5320,5420,4780][index]}},
+    uniforms:{...skyUniforms, strata:{value:rock}, snowline:{value:route.highlight?({g318:4820,g219:5490,namco:5360,everest:5510,g109:5050,wild:5530,kailash:5480})[route.id]:[5320,5420,4780][index]}},
     vertexShader: /* glsl */`
       attribute vec3 biome;
       varying vec3 world, info, n;

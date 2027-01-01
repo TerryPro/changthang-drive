@@ -1,6 +1,8 @@
+import {highlights} from './highlights.js';
 import {route, stages, stageAt} from './route.js';
 
 const notes={
+  ...Object.fromEntries(highlights.map(row=>[row[0],row[6].split("|")])),
   lake:[
     '向右望去，浅色的湖滩慢慢过渡到深蓝的湖心。近岸是最适合看倒影的一段。',
     '草甸铺开了。留意远离路面的牦牛和藏野驴，缓缓通过这片牧场。',
@@ -33,7 +35,7 @@ const notes={
   ],
 };
 
-export function createGuide(settings,state,test) {
+export function createGuide(settings,state,test,tuning) {
   const caption=document.createElement('div');
   caption.id='caption';
   caption.setAttribute('role','status');
@@ -62,7 +64,7 @@ export function createGuide(settings,state,test) {
         if(voice){
           cancel();
           utterance=new SpeechSynthesisUtterance(text);
-          utterance.lang=voice.lang; utterance.voice=voice; utterance.rate=.96;
+          utterance.volume=tuning.voice??1;utterance.lang=voice.lang; utterance.voice=voice; utterance.rate=.96;
           speech.speak(utterance);
         }
       }

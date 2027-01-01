@@ -1,7 +1,7 @@
 // 雪峰在世界坐标系中固定。近处有真实遮挡和视差，远端过渡到全景天空。
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
-import { isGlacier, geoMode, LENGTH, roadX, roadY, spurs, spurX } from './route.js';
+import { sector,isGlacier, geoMode, LENGTH, roadX, roadY, spurs, spurX } from './route.js';
 import { heightAt, noise, ridged } from './terrain.js';
 
 const { smoothstep } = THREE.MathUtils;
@@ -99,9 +99,65 @@ function surface(material, rock, ice) {
   };
 }
 
+// Lulang firs use individual boughs. The serrated silhouette is shared by
+// all instances, their azimuth and branch heights vary independently.
+function firTree(){
+  const p=[],c=[],uv=[];
+  const vertex=(v,t,col)=>{
+    p.push(...v);uv.push(...t);c.push(col.r,col.g,col.b);
+  };
+  const up=new THREE.Color(0x557748),low=new THREE.Color(0x163829);
+  for(let j=0;j<134;j++){
+    const t=j/134,theta=j*2.39996,dx=Math.cos(theta),dz=Math.sin(theta);
+    const y=1.9+t*9.2,span=(2.44-2.17*t)*(.82+.23*Math.sin(17.72*j));
+    const at=(a,w,drop)=>[dx*span*a+dz*span*w,y+span*drop,dz*span*a-dx*span*w];
+    const tint=low.clone().lerp(up,.17+t*.53+.11*Math.sin(j*2));
+    for(const side of [-1,1]){
+      vertex(at(0,0,0),[0,.5],tint.clone().multiplyScalar(.47));
+      vertex(at(1,0,-.36),[1,.5],tint);
+      vertex(at(.53,side*.29,-.57),[.57,side<0?0:1],tint.clone().multiplyScalar(.79));
+      vertex(at(.46,0,-.08),[.46,.5],tint);
+      vertex(at(1.09,side*.06,-.5),[1,.54],tint);
+      vertex(at(.8,side*.23,-.69),[.8,side<0?0:1],tint.clone().multiplyScalar(.65));
+    }
+  }
+  const g=new THREE.BufferGeometry();
+  for(const [k,a,n] of [['position',p,3],['color',c,3],['uv',uv,2]])g.setAttribute(k,new THREE.Float32BufferAttribute(a,n));
+  g.computeVertexNormals();
+  const trunk=new THREE.CylinderGeometry(.038,.21,10.8,7).translate(0,4.94,0).toNonIndexed();
+  const rgb=new Float32Array(trunk.attributes.position.count*3),brown=new THREE.Color(0x58402f);
+  for(let j=0;j<rgb.length;j+=3)brown.toArray(rgb,j);
+  for(let k=0;k<trunk.attributes.uv.count;k++)trunk.attributes.uv.setXY(k,.48,.5);
+  trunk.setAttribute('color',new THREE.BufferAttribute(rgb,3));
+  return mergeGeometries([trunk,g]);
+}
+
 function glacierValley(group, random, sites, rock) {
-  const tree = createCedar();
+  const tree = sector==='g318'?firTree():createCedar();
   const bark = new THREE.MeshStandardMaterial({vertexColors:true, side:THREE.DoubleSide});
+  if(sector==='g318'){
+    // Instanced branchlets share a needle mask instead of solid triangular edges.
+    const c=document.createElement('canvas');c.width=c.height=256;
+    const g=c.getContext('2d');
+    let seed=427;
+    const rnd=()=>((seed=(1664525*seed+1013904223)>>>0)/4294967296);
+    function stroke(x,y,u,v,w,l){
+      g.lineWidth=w;g.strokeStyle='rgb('+l+','+l+','+l+')';
+      g.beginPath();g.moveTo(x,y);g.lineTo(u,v);g.stroke();
+    }
+    stroke(0,128,256,128,12,204);
+    for(const side of [-1,1])for(let i=0;i<82;i++){
+      const x=3*i,y=128+(rnd()-.5)*10;
+      const u=Math.min(255,x+14+rnd()*46),v=y+side*(.5+rnd()*.5)*(116-76*x/256);
+      stroke(x,y,u,v,3.3,172);
+      for(let j=1;j<12;j++){
+        const px=x+(u-x)*j/12,py=y+(v-y)*j/12;
+        stroke(px,py,px+19*rnd(),py+side*(5+rnd()*18),1.6,154+Math.floor(rnd()*101));
+      }
+    }
+    bark.map=new THREE.CanvasTexture(c);
+    bark.map.colorSpace=THREE.SRGBColorSpace;bark.alphaTest=.32;
+  }
   const ice = new THREE.MeshStandardMaterial({vertexColors:true, roughness:0.43});
   surface(ice, rock, true);
   // 棱柱上缘变窄，冰裂隙的深青色沿高度渐变为雪白。
@@ -118,9 +174,10 @@ function glacierValley(group, random, sites, rock) {
   prism.setAttribute('color',new THREE.BufferAttribute(colors,3));
   prism.computeVertexNormals();
   for(const forest of [true,false]) {
-    const start = forest ? 11720 : 14050, end = forest ? 13900 : 16350;
+    if(sector==='g318'&&!forest)continue;
+    const start=sector==='g318'?540:forest?11720:14050, end=sector==='g318'?LENGTH:forest?13900:16350;
     for(let origin=start; origin<end; origin+=200) {
-      const count = forest ? 130 : 90;
+      const count = sector==='g318'?92:forest ? 130 : 90;
       const mesh = new THREE.InstancedMesh(forest ? tree : prism,forest ? bark : ice,count);
       mesh.name = forest ? 'snow-cedars' : 'blue-seracs';
       mesh.receiveShadow = true;
@@ -129,11 +186,11 @@ function glacierValley(group, random, sites, rock) {
       for(let i=0;i<count;i++) {
         const s = origin + random()*200, z = -s;
         const side = forest && random()<0.5 ? -1 : 1;
-        const width = forest ? 12 + random()*84 : 28 + random()*34 + 9*Math.sin(s/68);
+        const width = forest ? (sector==='g318'?8+random()**1.6*125:12 + random()*84) : 28 + random()*34 + 9*Math.sin(s/68);
         const x = roadX(s)+side*width;
         if (Math.abs(spurX(s)-x)<(forest ? 9 : 18)) continue;
         const y = heightAt(x,z);
-        const h = forest ? 0.57+random()*0.97 : 8+random()*16+0.32*width+6*noise(s/61,x/62);
+        const h = forest ? (sector==='g318'?.71+random()*1.34:.57+random()*.97) : 8+random()*16+0.32*width+6*noise(s/61,x/62);
         const r = forest ? h : 3+random()*6;
         const m = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(
           0,random()*Math.PI*2,forest ? (random()-0.5)*0.1 : (random()-0.5)*0.48));
@@ -142,7 +199,7 @@ function glacierValley(group, random, sites, rock) {
       }
       mesh.count = used;
       group.add(mesh);
-      sites.push({mesh,s:origin+100,range:forest ? 570 : 940});
+      sites.push({mesh,s:origin+100,range:forest ? (sector==='g318'?390:570) : 940});
     }
   }
 }

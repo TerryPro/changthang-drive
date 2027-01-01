@@ -155,7 +155,7 @@ export function createUI(action, input, settings, options, configure, journal, j
     });
     selected[key] = buttons;
     rows.push(buttons);
-    $('choices').append(row);
+    $(key==='alignment'?'line-family':'choices').append(row);
   }
   rows.push([el.routes.querySelector('.primary')]);
   function moveRoute(delta, vertical) {
@@ -181,7 +181,7 @@ export function createUI(action, input, settings, options, configure, journal, j
   setText(root.querySelector('.goal h2'), route.goal);
   setText($('finish-title'), route.goal);
   setText(el['loader-title'], route.title);
-  document.title = 'V4.0 · ' + route.title + ' · ' + route.goal;
+  document.title = 'V5.0 · ' + route.title + ' · ' + route.goal;
 
   // ---------- 触屏：按指针计数，支持多指 ----------
   const holds = [...root.querySelectorAll('[data-hold]')].map((button) => ({

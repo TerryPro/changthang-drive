@@ -9,6 +9,11 @@ import { initAtmosphere, skyGLSL, atmosphere } from './atmosphere.js';
 import { createPhotography } from './photography.js';
 import { createJournal } from './journal.js';
 import { createOutposts } from './outposts.js';
+import {createCamp} from './camp.js';
+import {memories} from './memories.js';
+import {createRoadLife} from './roadlife.js';
+import {createEquipment} from './equipment.js';
+import { createCinema } from './cinema.js';
 import { createTour } from './tour.js';
 import { createWalk } from './walk.js';
 import { createRig } from './controls.js';
@@ -83,12 +88,13 @@ const journal = createJournal(route, settings);
 const ui = createUI(action, input, settings, options, configure, journal, jump);
 const music = createMusic(assets, ui.toast, testMode);
 const pilot = createAutopilot();
-const guide = createGuide(settings,state,testMode);
-let photo, tour, outposts, walk;
+const guide = createGuide(settings,state,testMode,journal.tour);
+let photo, tour, outposts, walk, cinema, equipment, roadLife, camp, album;
+let resolution=1,frameCost=0,frames=0;
 const rig=createRig();
 const frozen = () => state.touring || state.paused || state.choosing || state.atlas || state.photo;
 function save() {
-  if (state.ready) { state.world = drive.elapsed; journal.save(state, drive.s, drive.branch); }
+  if (state.ready && !state.importing) { state.world = drive.elapsed; journal.save(state, drive.s, drive.branch); }
 }
 window.addEventListener('pagehide', save);
 
@@ -123,11 +129,14 @@ function attachVehicle() {
 function configure(key, value) {
   if (settings[key] === value) return;
   settings[key] = value;
+  // Preserve independent, instant weather presets on the older routes.
+  if(key==='weather'&&!route.highlight){drive.snowpack=0;drive.dampness=0;}
   save();
   // 链接显式指定的选项随手动选择更新，避免刷新后被旧参数覆盖。
   const url = new URL(location.href);
   if (key === 'alignment') {
     url.searchParams.set(key, value);
+    if(value==='highlights'||route.highlight)url.searchParams.set('route',value==='highlights'?'wild':'lake');
     location.assign(url.href);
     return;
   }
@@ -136,7 +145,7 @@ function configure(key, value) {
     try { history.replaceState(null, '', url); } catch { /* 部分离线浏览器限制 file 地址 */ }
   }
   if (key === 'guide') guide.reset();
-  if (key === 'quality') applyQuality();
+  if (['quality','resolution','optics'].includes(key)) {resolution=1;applyQuality();}
   if (key === 'car') attachVehicle();
   updateEnvironment(0, drive, vehicle);
   vehicle.update(0, drive.speed, drive.steer, drive.brake, state.cockpit, drive.travel);
@@ -159,6 +168,7 @@ function refreshKey(field) {
 
 function clearInput() {
   held.clear();
+  if(drive)drive.horn=false;
   photo?.held.clear();
   for (const field of Object.keys(input)) input[field] = false;
   drag.id = null;
@@ -188,12 +198,27 @@ window.addEventListener('pointerup', unlockAudio, true);
 window.addEventListener('keydown', (e) => {
   if (e.metaKey || e.ctrlKey || e.altKey) return;
   if(state.touring)return;
+  if(state.film&&['Escape','KeyC','KeyJ','KeyZ','KeyG','KeyH','KeyL','Tab','KeyN','KeyO'].includes(e.code)){
+    e.preventDefault();if(!e.repeat)endFilm();return;
+  }
   if(state.walking){
     if(['Escape','KeyE','Tab'].includes(e.code)){e.preventDefault();if(!e.repeat)action('walk');return;}
     if(!KEYS[e.code])return;
   }
   if(state.ready && !frozen() && !state.finished){
     if(e.code==='Tab'){e.preventDefault();if(!e.repeat)action('tour');return;}
+    if(e.code==='F2'){e.preventDefault();drive.horn=true;return;}
+    if(/^Digit[789]$/.test(e.code)){
+      if(!e.repeat){
+        if(e.code==='Digit8')tour.cfg.hazard=!tour.cfg.hazard;
+        else{
+          tour.cfg.hazard=false;
+          const side=e.code==='Digit7'?-1:1;
+          drive.signal=drive.signal===side?0:side;
+        }
+        ui.toast(tour.cfg.hazard?'双闪':drive.signal<0?'左转向':drive.signal>0?'右转向':'转向灯关闭');
+      }return;
+    }
     if(/^Digit[0-6]$/.test(e.code)){
       const slot=Number(e.code.slice(-1));
       if(!e.repeat)tour.mode(slot?Object.keys(modes)[slot-1]:'hdc');
@@ -258,6 +283,7 @@ window.addEventListener('keydown', (e) => {
 });
 
 window.addEventListener('keyup', (e) => {
+  if(e.code==='F2'&&drive)drive.horn=false;
   photo?.held.delete(e.code);
   held.delete(e.code);
   if (e.key === 'Meta') { clearInput(); return; } // macOS 按住 Command 时会丢 keyup
@@ -273,6 +299,7 @@ document.addEventListener('visibilitychange', () => {
   if(state.walking)action('walk');
   save();
   clearInput();
+  if(state.film)endFilm();
   if (state.ready && !state.finished) state.paused = true;
   syncSound();
   updateUI();
@@ -388,7 +415,35 @@ function readGamepad(dt) {
 }
 
 // ---------------------------------------------------------------- 动作
+const filmExit=document.getElementById('film-exit');
+filmExit.onclick=()=>endFilm();
+function filmMode(){
+  if(drive.engine.phase==='off')drive.ignition();
+  selectSeat(true);
+  if(!state.autopilot)return;
+  state.film={start:drive.elapsed,shot:-1,hidden:state.hidden};
+  state.hidden=true;
+  filmExit.hidden=false;
+  updateUI();
+}
+function endFilm(){
+  if(!state.film)return;
+  state.hidden=state.film.hidden;state.film=null;filmExit.hidden=true;
+  state.drone=0;state.cockpit=true;view.yaw=view.pitch=0;
+  applyLens();updateUI();
+}
+function cut(){
+  const index=Math.floor((drive.elapsed-state.film.start)/15)%5;
+  if(state.film.shot===index)return;
+  state.film.shot=index;
+  state.drone=[0,1,0,2,0][index];
+  state.passenger=index!==2;
+  state.cockpit=!state.drone;state.orbit=0;
+  view.yaw=view.pitch=view.detail=0;applyLens();
+  vehicle.invalidateMirrors();
+}
 function stopAutopilot() {
+  if(state.film)endFilm();
   if (!state.autopilot) return;
   state.autopilot = state.passenger = false;
   view.detail = view.glance = view.pitch = view.yaw = 0;
@@ -428,7 +483,7 @@ function action(name) {
     case 'walk':
       clearInput();
       if(state.walking){
-        state.walking=false;walk.end();state.cockpit=state.beforeWalk;
+        state.walking=false;camp.fold();walk.end();state.cockpit=state.beforeWalk;
         document.getElementById('ui').hidden=false;
       }else{
         if(frozen()||state.finished||Math.abs(drive.speed)>.08)return;
@@ -611,7 +666,7 @@ function jump(s) {
 
 function restart(s, branch = false, world = 0) {
   stopAutopilot();
-  tour?.reset();
+  tour?.reset();roadLife?.reset();journey?.reset();drive.traffic=null;
   drive.elapsed=world;
   state.cruise = false;
   state.startMeters = route.distanceAt(clamp(s, 0, LENGTH));
@@ -680,7 +735,7 @@ function applyLens() {
 function updateCamera(dt, exterior = false) {
   const car = chassis;
   if(state.walking){
-    walk.camera(camera,settings.motion);camera.updateMatrixWorld();sky.position.copy(camera.position);return;
+    walk.camera(camera,settings.motion);camp.camera(camera);camera.updateMatrixWorld();sky.position.copy(camera.position);return;
   }
   if (state.photo && !exterior) {
     photo.update(dt);
@@ -716,6 +771,7 @@ function updateCamera(dt, exterior = false) {
     camera.position.copy(detail?.eye ?? vehicle.eye);
     // Both front seats share the same rail height and longitudinal position.
     if (state.passenger && !detail) camera.position.x *= -1;
+    if(!detail){camera.position.y+=tour.cfg.seatHeight;camera.position.z+=tour.cfg.seatSlide;}
     camera.position.applyMatrix4(car.matrixWorld);
     const glance = frozen() ? 0 : Number(held.has('KeyQ')) - Number(held.has('KeyE'));
     if (glance) {
@@ -731,7 +787,7 @@ function updateCamera(dt, exterior = false) {
     const focusS=drive.s+Math.min(38,7+speed);
     const bend=wrapAngle(Math.atan((roadX(focusS+2)-roadX(focusS-2))/4)-carHeading());
     let lead=drive.branch||drive.offroad||state.passenger?0:-clamp(bend*.38,-.13,.13)*Math.min(1,speed/7);
-    if(state.passenger && tour?.cfg.style==='tour'){
+    if(state.passenger && (state.film||tour?.cfg.style==='tour')){
       const i=stageAt(drive.s),d=drive.s-stages[i].s-(i?390:315);
       lead=[1,-1,1,-1,-1,1,-1,1][i]*.84*Math.exp(-((d/75)**2));
     }
@@ -868,8 +924,12 @@ let cruiseTrim = 0.12;
 function simulate(dt, controls) {
   const running = !frozen();
   if (running) {
+    if(state.film)cut();
+    journey.advance(dt,drive,settings.life);
+    roadLife.step(dt,drive,chassis,settings,state.autopilot);
     if(state.walking){
-      walk.step(dt,controls);
+      if(!camp.seated)walk.step(dt,controls);
+      camp.update();
       drive.step(dt,{hand:true});
       updateEnvironment(dt,drive,vehicle);vehicle.update(dt,0,0,false,false,drive.travel);
       props.update(dt,drive.s,chassis.position.x);
@@ -884,7 +944,7 @@ function simulate(dt, controls) {
         ui.toast(manual ? '已接管 · 手动驾驶' : '已退出自动驾驶 · 按 R 回正');
       } else {
         const wasStopped=pilot.dwell>0;
-        controls=pilot.controls(dt,drive,chassis.position.x,carHeading(),vehicle.chassis.wheelbase,state.target,pilot.destination?'off':settings.stops,tour.cfg.style);
+        controls=pilot.controls(dt,drive,chassis.position.x,carHeading(),vehicle.chassis.wheelbase,state.target,pilot.destination?'off':settings.stops,state.film?'tour':tour.cfg.style);
         if(!wasStopped && pilot.dwell)ui.toast('观景停留 12 秒 · 按 O 拍照 · 轻踩油门接管');
       }
     }
@@ -899,6 +959,8 @@ function simulate(dt, controls) {
       const demand = cruiseTrim + error * 0.55;
       controls = { ...controls, automatic:true, throttle: clamp(demand, 0, 1), brake: clamp(-demand * 0.45, 0, 0.45) };
     }
+    if(!state.finished && !state.autopilot && drive.traffic.stop && drive.speed>=0 && !controls.back)
+      controls={...controls,throttle:0,gas:false,brake:1,pedalBrake:true};
     drive.step(dt, state.finished ? STOP_INPUT : controls);
     if(!state.finished)tour.tick(dt);
     if(state.autopilot && pilot.parked && Math.abs(drive.speed)<.05){
@@ -935,6 +997,7 @@ function step(dt) {
   const count = Math.max(1, Math.ceil(dt / SIM_DT - 1e-6));
   for (let i = 0; i < count; i++) simulate(dt / count, controls);
   tour.update(dt,frozen());
+  if(!frozen())equipment.update(dt,settings,state,vehicle);
   rig.haptics(tour.cfg,drive,!frozen()&&!state.finished);
   // 相机与可见性只需按显示帧更新一次。
   guide.update(dt,drive.s,frozen());
@@ -960,7 +1023,8 @@ function updateUI() {
     hidden: state.hidden,
     heading: carHeading(),
     lights: drive.lights, wipers: drive.wipers,
-    tripInfo: [drive.power.mode!=='road'?modes[drive.power.mode].name:'',
+    tripInfo: [drive.traffic?.notice||'',drive.power.absActive?'ABS':'',drive.power.espActive?'ESP':'',drive.power.diffActive?'差速锁':'',
+      drive.power.mode!=='road'?modes[drive.power.mode].name:'',
       drive.power.descent?(drive.power.assisting?'缓降中':'缓降待命'):'',
       drive.blockedTerrain?'地形限制 · R 回正':drive.explore?'自由探索':'',tour.cfg.fuel<8?'余油 '+tour.cfg.fuel.toFixed(1)+' L':'',
       state.autopilot&&pilot.destination?'前往 '+pilot.destination.name:''].filter(Boolean).join(' · '),
@@ -975,19 +1039,24 @@ function render() {
   nature(-camera.position.z,QUALITY[settings.quality].detail,drive,state.walking?camera.position.x:chassis.position.x);
   if (state.photo) return photo.render();
   vehicle.weathering(0,drive,state.cockpit);
+  equipment.update(0,settings,state,vehicle);
+  equipment.reflect(vehicle,state,settings);
   reflectLake(renderer,camera,QUALITY[settings.quality].detail);
-  renderer.render(scene, camera);
+  cinema(settings,state,vehicle,drive);
+  if(state.film)album.auto(canvas);
+  if(!state.cockpit)equipment.parking(state);
   // 后视镜只在车内刷新（限频在 vehicle 内），放在主画面之后以复用本帧阴影。
   if (!state.cockpit) return;
   const firstMirrorFrame = vehicle.renderMirrors(renderer, scene, camera, performance.now(), frozen());
   sky.position.copy(camera.position); // 天空球跟随过后置相机，移回主相机
   sky.updateMatrixWorld();
-  if (firstMirrorFrame) renderer.render(scene, camera); // 刚进车内：本帧就显示镜像
+  if (firstMirrorFrame) cinema(settings,state,vehicle,drive);
+  equipment.parking(state); // 刚进车内：本帧就显示镜像
 }
 
 function resize() {
   const width = window.innerWidth || 1, height = window.innerHeight || 1;
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, QUALITY[settings.quality].pixels));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, QUALITY[settings.quality].pixels)*resolution);
   renderer.setSize(width, height);
   camera.aspect = width / height;
   computeFraming(camera.aspect);
@@ -1026,8 +1095,9 @@ async function boot() {
   scene.add(sky);
   scene.environment = createEnvironment(panorama);
   createLights();
+  cinema=createCinema(renderer,scene,camera,sun);
 
-  land = await createTerrain(scene, assets, panorama);
+  land = await createTerrain(scene, assets, panorama,renderer);
   relief = await createRelief(scene,assets,land.rock);
   reflectLake = lakeReflection(sky,relief.ridge,land.water);
   nature = await createNature(scene,assets);
@@ -1038,18 +1108,26 @@ async function boot() {
   scene.add(chassis);
   updateEnvironment = environment(scene, sun, fill, chassis, land);
   outposts=createOutposts(scene);
-  const obstacles=[...outposts.obstacles,...(land.obstacles ?? []), ...(props.obstacles ?? []), ...journey.obstacles];
-  drive=createDrive(scene,chassis,obstacles);
+  roadLife=createRoadLife(scene);
+  const obstacles=[...roadLife.obstacles,...outposts.obstacles,...(land.obstacles ?? []), ...(props.obstacles ?? []), ...journey.obstacles];
+  drive=createDrive(scene,chassis,obstacles,assets['motor.wav']);
+  equipment=createEquipment(scene,chassis,drive,renderer);
   walk=createWalk(chassis,obstacles,()=>action('walk'));
 
-  tour=createTour({drive,car:chassis,state,journal,settings,save,walk:()=>action('walk'),
+  album=memories(journal,state,drive,save,ui.toast);
+  const morning=()=>{
+    if(settings.time==='cycle')drive.elapsed+=720-drive.elapsed%720+15;
+    else {drive.elapsed+=240;configure('time','dawn');}
+    settle();
+  };
+  camp=createCamp(scene,drive,walk,chassis,obstacles,{record:msg=>tour.log(msg),morning,
+    photo:()=>{render();album.capture(canvas);}});
+  tour=createTour({drive,car:chassis,state,journal,settings,save,film:filmMode,album,walk:()=>action('walk'),
     toast:ui.toast,close:()=>action('tour'),refresh:()=>{stopAutopilot();drive.reset(drive.s,drive.branch);settle();},
     rest(){
       stopAutopilot();state.cruise=false;
       if(drive.engine.phase==='running')drive.ignition();
-      if(settings.time==='cycle')drive.elapsed+=720-drive.elapsed%720+15;
-      else {drive.elapsed+=240;configure('time','dawn');}
-      settle();
+      morning();
     },
     navigate(site){
       const passenger=state.passenger;
@@ -1068,7 +1146,7 @@ async function boot() {
     }
   });
   drive.changeMode=tour.mode;
-  photo = createPhotography(renderer, scene, camera, chassis);
+  photo = createPhotography(renderer, scene, camera, chassis, album);
   applyQuality();
   window.addEventListener('resize', () => {
     resize();
@@ -1108,6 +1186,14 @@ async function boot() {
     const dt = clamp((now - last) / 1000, 0, 0.1);
     last = now;
     try {
+      if(!frozen()&&settings.resolution==='auto'&&dt>0){
+        frameCost+=dt;
+        if(++frames===100){
+          const scale=clamp(resolution+(frameCost>2.3?-.09:frameCost<1.82?.035:0),.63,1);
+          if(scale!==resolution){resolution=scale;resize();}
+          frameCost=frames=0;
+        }
+      }
       step(dt);
       render();
     } catch (error) {

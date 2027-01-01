@@ -38,7 +38,7 @@ const ground = (x, z) => {
   return Number.isFinite(y) ? y : roadY(-z);
 };
 
-export function createDrive(scene, car, obstacles = []) {
+export function createDrive(scene, car, obstacles = [], motorSample=null) {
   let x = 0, z = 0, h = 0;
   let vLat = 0, yawRate = 0, throttle = 0, time = 0;
   let freeTime = 0, offAmt = 0, impact = 0, wasHit = false;
@@ -51,7 +51,7 @@ export function createDrive(scene, car, obstacles = []) {
 
   const dust = createDust(scene);
   const shadow = createContactShadow(scene);
-  const audio = createAudio();
+  const audio = createAudio(motorSample);
   const engine = createEngine();
   const power=createPowertrain();
   const motion = {surge:0, sway:0, bounce:0};
@@ -69,7 +69,7 @@ export function createDrive(scene, car, obstacles = []) {
       const d=Math.min(Math.abs(lat),Math.abs(lat-spurOffset(at)));
       const shoulder=smooth(3.15,4.15,d);
       w.water=water[i]=waterAt(at,lat,rain,isPass);
-      w.snow=Math.max(snow,drive.sky?.snow??0);
+      w.snow=Math.max(snow,drive.sky?.snow??0,drive.snowpack??0);
       w.mud=Math.max(mud*(1-w.water),shoulder*rain*.65);
       w.gravel=Math.max(shoulder,Math.abs(lat)>4?.65:isPass?0:.24+.65*loose)*(1-w.mud)*(1-w.snow);
       total+=water[i];
@@ -200,7 +200,7 @@ export function createDrive(scene, car, obstacles = []) {
     offAmt = damp(offAmt, smooth(ROAD_HALF - 0.8, ROAD_HALF + 0.9, offDist), 9, dt);
     drive.offroad = offDist > ROAD_HALF - 0.25;
     surface.water=pool;
-    surface.snow=Math.max(snow,drive.sky?.snow??0);
+    surface.snow=Math.max(snow,drive.sky?.snow??0,drive.snowpack??0);
     surface.mud=mud*(1-pool);
     surface.gravel=Math.max(offAmt,branch?0.76:0,isPass?0:0.3+0.7*loose)*(1-mud)*(1-surface.snow);
     surface.label=pool>0.12?'浅水':surface.snow>0.55?'积雪':mud>0.55?'泥泞':surface.gravel>0.7?'碎石':'';
@@ -230,6 +230,9 @@ export function createDrive(scene, car, obstacles = []) {
     let a=power.transmitted*(1-smooth(cap*.93,cap,Math.abs(v)));
     let resist=.19+.00093*v*v+power.coast;
     if(braking)resist+=drive.disconnectBrake?4.5:10.2*(back||gas)*traction*power.tune.brakes;
+    power.absActive=braking && (gas||back)>.76 && traction<.83 && Math.abs(v)>2 && power.tune.abs!==false;
+    if(power.absActive)resist*=.985+.024*Math.sin(time*86);
+    if(braking&&!power.absActive&&power.tune.abs===false&&traction<.83)resist*=.79;
     if(hand)resist+=7.5;
     if(power.assisting){resist+=clamp((v-2.22)*4-9.81*grade,0,6.5);drive.brake=true;}
     resist+=offAmt*(.62+Math.max(0,Math.abs(v)-V_OFF)*.55);
@@ -274,8 +277,11 @@ export function createDrive(scene, car, obstacles = []) {
 
     // lateral slip: inertia pushes outward, tyres recover it
     const grip = hand ? 2.1 : lerp((isPass ? 11.5 : 9.5) * traction, 5.5, offAmt);
+    vLat+=((drive.sky?.blast||0)+(drive.sky?.dust||0))*.75*Math.sin(time*1.83)*dt*smooth(2,12,av);
     vLat -= yawRate * v * dt * (hand ? 0.75 : 0.42);
-    vLat *= Math.exp(-grip * dt);
+    power.espActive=power.tune.esp!==false&&!hand&&Math.abs(vLat)>.56&&av>6;
+    if(power.espActive)yawRate*=Math.exp(-dt*.7);
+    vLat *= Math.exp(-grip * dt*(power.espActive?1.45:1));
     vLat = clamp(vLat, -7, 7);
     if (av < 0.1) vLat *= Math.exp(-12 * dt);
 
@@ -395,7 +401,7 @@ export function createDrive(scene, car, obstacles = []) {
     dust.emit(dt, {water,surface,sky:drive.sky,car:car.userData,branch: drive.branch, precipitation: drive.precipitation, x, z, b: basis(h), speed: drive.speed, vLat, slip, off: offAmt, launch });
     dust.update(dt);
     shadow.update(x, z, basis(h));
-    audio.update(dt, {power,engine,surface,openWindow:drive.openWindow || 0,sky:drive.sky,s:drive.s,night:drive.night,speed:drive.speed,off:offAmt,slip});
+    audio.update(dt, {power,engine,surface,traffic:drive.traffic,horn:drive.horn,camp:drive.camp,openWindow:drive.openWindow || 0,sky:drive.sky,s:drive.s,night:drive.night,speed:drive.speed,off:offAmt,slip});
     updateDebug();
   }
 
@@ -765,7 +771,7 @@ function createDust(scene) {
 }
 
 // ================================ audio ================================
-function createAudio() {
+function createAudio(motorSample) {
   let ctx = null, n = null, on = false, timer = 0;
   let clock = 0, previousLoad = 0, lastAudioTime = -1;
 
@@ -793,6 +799,18 @@ function createAudio() {
     const comp = node('createDynamicsCompressor', { threshold: -14, ratio: 5 });
     chain(master, comp, ctx.destination);
 
+    const motor=node('createGain',{gain:.8}),world=node('createGain',{gain:.75});
+    const cabin=node('createBiquadFilter',{type:'lowpass',frequency:4200});
+    motor.connect(master);chain(world,cabin,master);
+    const samples=[];
+    if(motorSample)fetch(motorSample).then(r=>r.arrayBuffer()).then(a=>ctx.decodeAudioData(a)).then(buffer=>{
+      for(let i=0;i<3;i++){
+        const src=node('createBufferSource',{buffer,loop:true});
+        src.loopStart=i*2.8;src.loopEnd=(i+1)*2.8;
+        const gain=node('createGain',{gain:0});chain(src,gain,motor);
+        src.start(0,src.loopStart);samples.push({src,gain});
+      }
+    }).catch(()=>{});
     const engFilter = node('createBiquadFilter', { type: 'lowpass', frequency: 260, Q: 1.1 });
     const shaper = node('createWaveShaper');
     const curve = new Float32Array(512);
@@ -800,7 +818,7 @@ function createAudio() {
     shaper.curve = curve;
     const engGain = node('createGain', { gain: 0 });
     const mix = node('createGain', { gain: 0.6 });
-    chain(mix, shaper, engFilter, engGain, master);
+    chain(mix, shaper, engFilter, engGain, motor);
     const osc = [['sawtooth', 1, 0.42], ['square', 0.5, 0.28], ['sine', 0.5, 0.75], ['triangle', 2.01, 0.14]].map(([type, ratio, level]) => {
       const o = node('createOscillator', { type, frequency: 28 * ratio });
       const g = node('createGain', { gain: level });
@@ -824,19 +842,29 @@ function createAudio() {
       const fade = Math.floor(ctx.sampleRate * 0.05);       // seamless loop
       for (let i = 0; i < fade; i++) { const t = i / fade; d[i] *= t; d[d.length - 1 - i] *= t; }
     });
-    const loop = (buffer, type, frequency, Q) => {
+    const loop = (buffer, type, frequency, Q, bus=world) => {
       const src = node('createBufferSource', { buffer, loop: true });
       const f = node('createBiquadFilter', { type, frequency, Q });
       const g = node('createGain', { gain: 0 });
-      chain(src, f, g, master);
+      chain(src, f, g, bus);
       src.start();
       return { src, f, g };
     };
+    const traffic=node('createStereoPanner',{pan:0});traffic.connect(world);
+    const hornGain=node('createGain',{gain:0});hornGain.connect(world);
+    for(const f of [392,494]){
+      const o=node('createOscillator',{type:'triangle',frequency:f});o.connect(hornGain);o.start();
+    }
     n = {
+      motor,world,cabin,samples,traffic,hornGain,thunder:loop(brown,'lowpass',115,.8),
+      passing:loop(brown,'bandpass',220,1.2,traffic),
+      turbo:loop(white,'bandpass',2150,3.3,motor),
+      fire:loop(stones,'bandpass',1770,.7),
+      hail:loop(stones,'bandpass',3110,2.5),
       master, engFilter, engGain, osc, white,
-      ambience: createAmbience(ctx,master,node,chain,loop,white,brown,stones,to),
-      starter: loop(stones, 'bandpass', 780, 1),
-      intake: loop(brown, 'bandpass', 300, 0.85),
+      ambience: createAmbience(ctx,world,node,chain,loop,white,brown,stones,to),
+      starter: loop(stones, 'bandpass', 780, 1,motor),
+      intake: loop(brown, 'bandpass', 300, 0.85,motor),
       splash: loop(white, 'bandpass', 1650, 0.72),
       mud: loop(brown, 'bandpass', 155, 1.2),
       road: loop(white, 'bandpass', 650, 0.6),
@@ -883,6 +911,25 @@ function createAudio() {
       for (const { o, ratio } of n.osc) to(o.frequency, Math.max(1,f)*ratio,0.025);
       const lift = Math.max(0,previousLoad-load);
       previousLoad = damp(previousLoad,load,8,dt);
+      to(n.motor.gain,s.power.tune.motor??.8);
+      to(n.world.gain,s.power.tune.world??.75);
+      to(n.cabin.frequency,s.camp?15500:2400+11400*s.openWindow);
+      to(n.hornGain.gain,s.horn?.145:0,.013);
+      to(n.fire.g.gain,s.camp?.24:0);
+      const passing=s.traffic?.passing;
+      to(n.traffic.pan,passing?.pan??0);
+      to(n.passing.g.gain,passing?.level??0);
+      to(n.passing.src.playbackRate,passing?.pitch??1);
+      to(n.hail.g.gain,(s.sky?.hail??0)*.55);
+      const thunder=(clock+4-1.8)%13.7;
+      to(n.thunder.g.gain,(s.sky?.thunder??0)*Math.exp(-Math.max(0,thunder)*1.14)*1.6);
+      to(n.turbo.g.gain,running*(load*.033+lift*.24),.025);
+      to(n.turbo.f.frequency,930+rpm*.48);
+      const band=clamp((rpm-850)/1380,0,2);
+      n.samples.forEach(({src,gain},i)=>{
+        to(src.playbackRate,clamp(.7+rpm/2350,.64,2.7));
+        to(gain.gain,running*(.22+load*.41)*Math.max(0,1-Math.abs(i-band)));
+      });
       to(n.engFilter.frequency,170+rpm*0.12+load*520);
       to(n.engGain.gain, running*(0.085+load*0.11+rpm*0.000012)+cranking*0.052,0.04);
       to(n.intake.f.frequency, 160+rpm*0.17);
@@ -908,7 +955,7 @@ function createAudio() {
       const src = node('createBufferSource', { buffer: n.white });
       const f = node('createBiquadFilter', { type: 'lowpass', frequency: 190 });
       const g = node('createGain', { gain: 0 });
-      chain(src, f, g, n.master);
+      chain(src, f, g, n.world);
       const t = ctx.currentTime;
       g.gain.setValueAtTime(0.2 + strength * 0.9, t);
       g.gain.exponentialRampToValueAtTime(0.001, t + 0.28);

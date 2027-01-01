@@ -24,11 +24,16 @@ export async function loadLocalTank(assets) {
     }),
   ]);
   const parts = new Map();
+  // Preserve complete original panels instead of splitting merged triangles at runtime.
+  parts.panels=[];
   model.scene.updateMatrixWorld(true);
   model.scene.traverse(obj => {
     if (!obj.isMesh) return;
     const name = obj.material.name;
     const geo = obj.geometry.applyMatrix4(obj.matrixWorld);
+    const id=Number(obj.name.match(/^part(\d+)/)?.[1]);
+    const joint=id>=90&&id<=99?'doorL':id>=80&&id<=89?'doorR':id>=65&&id<=73?'hatch':id===40?'roof':null;
+    if(joint&&name!=='roof'){parts.panels.push({joint,name,geo});return;}
     if (!parts.has(name)) parts.set(name,[]);
     parts.get(name).push(geo);
   });
@@ -161,6 +166,17 @@ export function createLocalTank(scene,{parts,maps},music) {
   const eye=new T.Vector3(-0.366,1.469,0.151);
   const M=materials(maps,scene.environment);
   M.roof=sunroofMaterial(parts.get('roof'),scene.environment);
+  // Squash the contact patch in the world-up direction as the tire rotates.
+  const compression={value:0};
+  M.tyre.onBeforeCompile=shader=>{
+    shader.uniforms.flex=compression;
+    shader.vertexShader='uniform float flex;\n'+shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+      vec3 upAxis=normalize(vec3(modelMatrix[0].y,modelMatrix[1].y,modelMatrix[2].y));
+      float bottom=-dot(position,upAxis);
+      float flattening=smoothstep(.283,.365,bottom);
+      transformed.x+=sign(position.x)*flattening*(.004+.01*flex);
+      transformed+=upAxis*max(.0,bottom-.363+.005*flex);`);
+  };
   const display=tankDisplay(music);
   M.display=display.material;
   remapDisplay(parts.get('display'));
@@ -197,6 +213,14 @@ export function createLocalTank(scene,{parts,maps},music) {
   const ambient=cabin.getObjectByName('interior:ambient');
   const outside=group(root,'exteriorDetail');
   const panes=[];
+  const joints={doorL:group(root,'driverDoor',-.79,0,-.72),doorR:group(root,'passengerDoor',.79,0,-.72),
+    hatch:group(root,'tailgate',.6,0,2.09)};
+  for(const {joint,name,geo} of parts.panels){
+    const pivot=joints[joint],p=pivot.position;
+    geo.translate(-p.x,-p.y,-p.z);
+    const obj=mesh(pivot,name,geo,M[name]);
+    if(name==='glass'||name==='staticMirror')panes.push(obj);
+  }
   for(const [part,geo] of parts) {
     if(part.includes('_')||part==='mirrorBack') continue;
     const rotates=part==='steer'||part==='hub';
@@ -204,6 +228,7 @@ export function createLocalTank(scene,{parts,maps},music) {
     const interior=rotates||['trim','display','door','mirrorBack','seats','liner'].includes(part);
     const parent=rotates?wheel:interior && part!=='seats'?cabin:part==='paint'||part==='rubber'?root:outside;
     const obj=mesh(parent,part==='display'?'interior:digitalDashboard':part,geo,M[part]);
+    if(part==='roof')joints.roof=obj;
     if(interior) obj.castShadow=false;
     if(part==='glass'||part==='staticMirror') panes.push(obj);
   }
@@ -254,6 +279,7 @@ export function createLocalTank(scene,{parts,maps},music) {
     ghost.material.opacity=drive.engine.phase==='off'?0:drive.sky.night*.066;
     nav.engine=drive.engine;
     nav.power=drive.power;
+    compression.value=Math.min(1,Math.abs(drive.power.ax)*.07+drive.power.shock*.55);
     nav.changeMode=drive.changeMode;
     nav.minutes=drive.sky.minutes;
     nav.surface=drive.surface.label;
@@ -318,6 +344,6 @@ export function createLocalTank(scene,{parts,maps},music) {
     {label:'仪表盘',eye:new T.Vector3(-0.36,1.308,-0.348),pitch:-0.35,fov:43},
     {label:'座舱全景',eye:new T.Vector3(0,1.414,0.425),pitch:-0.177,fov:66},
   ];
-  return {root,eye,chassis,weathering:addWeathering(root,M.paint),glance,pitch:-0.186,beams,update,setConditions,
+  return {root,eye,joints,paint:M.paint,chassis,weathering:addWeathering(root,M.paint),glance,pitch:-0.186,beams,update,setConditions,
     views,touchScreen,toggleScreen:display.toggle,...mirrors};
 }

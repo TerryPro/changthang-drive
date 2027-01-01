@@ -4,18 +4,21 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { climate } from '../experience.js';
 
+if (process.argv[2]==='--highlights')process.env.HIGHLIGHTS='1';
 if (process.argv[2]==='--geo')process.env.GEO='1';
-if (!process.argv[2] || process.argv[2]==='--geo') {
-  for (const id of ['lake','tanggula','glacier']) {
+if (!process.argv[2] || process.argv[2]==='--geo'||process.argv[2]==='--highlights') {
+  for (const id of process.env.HIGHLIGHTS?(await import('../highlights.js')).featureNames:['lake','tanggula','glacier']) {
     const result=spawnSync(process.execPath,[fileURLToPath(import.meta.url),id],{stdio:'inherit'});
     if (result.status!==0) process.exit(1);
   }
 } else {
   // Import after setting the route, just like loading a different game URL.
-  globalThis.location={search:'?test&route='+process.argv[2]+(process.env.GEO?'&alignment=geo':'')};
+  globalThis.location={search:'?test&route='+process.argv[2]+(process.env.HIGHLIGHTS?'&alignment=highlights':process.env.GEO?'&alignment=geo':'')};
   const {createDrive}=await import('../drive.js');
   const {createAutopilot}=await import('../autopilot.js');
   const {route,LENGTH,roadX,spurs,spurOffset,isPass}=await import('../route.js');
+  assert(Math.abs(route.distanceAt(LENGTH)-20000)<.01);
+  assert.equal(route.id,process.argv[2]);
   const car=new T.Group(), forward=new T.Vector3();
   const drive=createDrive(new T.Scene(),car);
   const pilot=createAutopilot();

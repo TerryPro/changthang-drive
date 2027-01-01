@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { LENGTH, roadX, roadY, route, stages, isGlacier } from './route.js';
+import { LENGTH, roadX, roadY, route, stages, isGlacier, lakeRoad, sector } from './route.js';
 import { heightAt } from './terrain.js';
 
 // 路侧设施使用路面切向坐标系。局部 +Z 面向来车，+X 指向右侧路肩。
@@ -92,7 +92,7 @@ export function createPassRoadside(group, { roadPoint, solid, canvasTexture }) {
     const m = new THREE.Matrix4().compose(a.clone().lerp(b, 0.5), rotation, new THREE.Vector3(width, axis.length(), width));
     boxes.push({ m, color: 0x525a61 });
   }
-  for (const [start, side] of [[2710, -1], [11950, 1]]) {
+  for (const [start, side] of (lakeRoad||sector==='everest'?[]:[[2710, -1], [11950, 1]])) {
     let prev;
     for (let s = start; s < start + 1570; s += 145) {
       const { x, z } = roadPoint(s, side * 66);
@@ -128,7 +128,7 @@ export function createPassRoadside(group, { roadPoint, solid, canvasTexture }) {
       g.lineWidth = 0.015;
       g.strokeRect(0.025, 0.05, 0.95, 0.9);
       label(stage.name, 0.5, 0.36, 0.32, '#fff');
-      label((isGlacier ? '冰川线' : 'G109') + '   ↑   ' + ((20000 - route.distanceAt(stage.s))/1000).toFixed(1) + ' km', 0.5, 0.73, 0.18, '#fff');
+      label((route.highlight ? route.title : isGlacier ? '冰川线' : 'G109') + '   ↑   ' + ((20000 - route.distanceAt(stage.s))/1000).toFixed(1) + ' km', 0.5, 0.73, 0.18, '#fff');
     });
   }
 
@@ -148,7 +148,7 @@ export function createPassRoadside(group, { roadPoint, solid, canvasTexture }) {
     g.strokeRect(0.017, 0.03, 0.966, 0.94);
     g.fillStyle = '#b8291c';
     g.fillRect(0.07, 0.13, 0.31, 0.28);
-    label(isGlacier ? '冰川' : 'G109', 0.225, 0.28, 0.195, '#fff');
+    label(route.highlight ? route.title.slice(0,4) : isGlacier ? '冰川' : 'G109', 0.225, 0.28, 0.195, '#fff');
     label('↑  ' + (route.distanceAt(LENGTH) / 1000).toFixed(1) + ' km', 0.68, 0.275, 0.21, '#fff');
     label(route.goal, 0.5, 0.68, 0.285, '#fff');
   });
@@ -185,7 +185,7 @@ export function createPassRoadside(group, { roadPoint, solid, canvasTexture }) {
   depot.panel('maintenance-station', 0, 4.06, 5.04, 7.9, 1.08, (g, label) => {
     g.fillStyle = '#9e241c';
     g.fillRect(0, 0, 1, 1);
-    label(isGlacier ? '雪 冠  ·  科 考 站' : '青 藏 公 路  ·  109 道 班', 0.5, 0.54, 0.57, '#fff7da');
+    label(route.highlight ? route.goal+' · 养护站' : isGlacier ? '雪 冠  ·  科 考 站' : '青 藏 公 路  ·  109 道 班', 0.5, 0.54, 0.57, '#fff7da');
   });
 
   const marker = frame(LENGTH - 21, 7.8);

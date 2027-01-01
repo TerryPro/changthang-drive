@@ -1,7 +1,7 @@
 import * as T from 'three';
 import {model} from './plateau.js';
 import {heightAt} from './terrain.js';
-import {roadX,roadY,isGlacier,isPass,LENGTH} from './route.js';
+import {sector,roadX,roadY,isGlacier,isPass,LENGTH} from './route.js';
 
 const dark=0x222629, cream=0xf1ead4, blue=0x345870;
 const tangent=s=>roadX(s+.5)-roadX(s-.5);
@@ -10,7 +10,7 @@ function road(s,side){
   return new T.Vector3(x,heightAt(x,-s),-s);
 }
 
-function truck(color){
+export function truck(color){
   return model(({box,add})=>{
     box(0,.78,0,2.19,.38,8.3,dark);
     box(0,1.9,2.84,2.35,2.14,2.46,color);
@@ -56,7 +56,7 @@ function cyclist(){
   });
 }
 
-function kiang(){
+export function kiang(){
   const hide=0xa46034,white=0xe9d2ac;
   return model(({oval})=>{
     oval(0,1.11,0,.88,.41,.29,hide);
@@ -198,8 +198,20 @@ export function createJourney(scene){
     }
     obstacles.push({x:hut.position.x,z:hut.position.z,r:work?4.2:2.49});
   }
-  const train=isPass && !isGlacier ? railway(group,solid) : null;
+  const train=['g109','tanggula'].includes(sector) ? railway(group,solid) : null;
   const traffic=[];
+  function advance(dt,d,mode){
+    const active=mode===true||mode==='active';
+    d.trafficQuiet=mode==='quiet';
+    for(const a of traffic){
+      if(!active){a.at=undefined;continue;}
+      const next=(a.at??a.start)+(a.bike?4.45:-13.4)*dt;
+      // Opposing traffic waits beyond the single-lane work zone.
+      if(!a.bike&&d.s>8872&&d.s<9058&&a.at>=9060&&next<9060)continue;
+      a.at=next<-680?LENGTH+680:next>LENGTH+680?-680:next;
+    }
+    d.oncoming=active?traffic:null;
+  }
   if(isPass){
     const body=[truck(0xa52f22),truck(0xe4ddd0),cyclist()];
     const beams=new T.MeshBasicMaterial({color:0xfff6d5});
@@ -234,9 +246,9 @@ export function createJourney(scene){
       }
     }
     train?.(s,t);
-    for(const {mesh,bike,start} of traffic){
-      const at=T.MathUtils.euclideanModulo(start+680+t*(bike?4.45:-13.4),LENGTH+1360)-680;
-      mesh.visible=Math.abs(at-s)<420*detail;
+    for(const {mesh,bike,start,at:sim} of traffic){
+      const at=sim??T.MathUtils.euclideanModulo(start+680+t*(bike?4.45:-13.4),LENGTH+1360)-680;
+      mesh.visible=!drive.trafficQuiet&&Math.abs(at-s)<420*detail;
       if(!mesh.visible)continue;
       mesh.position.copy(road(at,bike?3.21:-1.83));
       mesh.rotation.order='YXZ';
@@ -245,5 +257,5 @@ export function createJourney(scene){
       if(bike)mesh.rotation.z=Math.sin(t*6)*.041;
     }
   }
-  return {update,obstacles};
+  return {update,obstacles,advance,reset(){for(const a of traffic)a.at=undefined;}};
 }

@@ -1,5 +1,14 @@
 # 基础版素材清单
 
+## V5.0 精华路段与高清版
+
+- `assets/ridge-*.bin`、`data/highlights.json` 的起伏数据来自 [Copernicus DEM GLO-90](https://registry.opendata.aws/copernicus-dem/)。由 `model/bake-v5.py` 在各区域局部坐标系取样，按 100 m 网格保存，使用新设计的虚拟道路中心线与坡度曲线。可在 V3 Python 环境运行脚本，使用 `CHANGTHANG_CACHE` 指定下载缓存。
+  produced using Copernicus WorldDEM-90 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.
+- 风景及事件参考 [西藏文旅厅的普若岗日介绍](https://wlt.xizang.gov.cn/xwzx_69/wlyw/wldt/202406/t20240627_423024.html)、[国家林草局的五道梁迁徙记录](https://www.forestry.gov.cn/lyj/1/kpzrbhd/20260604/673801.html)、[林芝市 G318 沿线介绍](https://www.linzhi.gov.cn/linzhi/zmlz/201812/bc6ff62e851d4e97bd808c157857485c.shtml)、[鲁朗林海](https://www.eco.gov.cn/news_info/40503.html)、[西藏交通运输厅新藏公路简介](https://jtt.xizang.gov.cn/xxgk/fdzdgknr/jggk/jtgk/201611/t20161130_233600.html)、[当雄县纳木错简介](https://www.dxx.gov.cn/dxxrmzf/jdjs/202312/17d9f1fcc5c944aaa245f2b0836fcad7.shtml)。未打包这些网页的图片和文章。
+- `hd/` 的六张 4K 颜色贴图来自 Poly Haven 的 [Asphalt 04](https://polyhaven.com/a/asphalt_04)、[Dry Ground Rocks](https://polyhaven.com/a/dry_ground_rocks)、[Rocky Trail](https://polyhaven.com/a/rocky_trail)、[Cliff Side](https://polyhaven.com/a/cliff_side)、[Brown Mud Rocks 01](https://polyhaven.com/a/brown_mud_rocks_01)、[Snow 01](https://polyhaven.com/a/snow_01)，按 [CC0](https://polyhaven.com/license) 使用。Basis Universal 1.16.3 转码参数为 `-ktx2 -mipmap -q 142`。法线贴图沿用原有资源。高清版的 `nature.meshopt` 是 `assets/nature.bin` 经 Meshopt 1.3.0 按 4 字节步长无损压缩后的数据，前四字节记录小端原长度。转码器和解码器许可见 [NOTICE](hd/NOTICE.txt)。
+- `assets/motor.wav` 来自本项目用 Sound 生成的原创发动机效果音，由 `model/engine-loops.py` 去除低频偏移、归一化并制作循环。转速和负载在 Web Audio 中驱动播放速度及混合比例。没有收录厂商实车录音。
+- `full-local/` 和本地车模 HTML 含私人车模，保持在本机。仓库不收录 3D66 模型及本地 MP3。
+
 ## V3.0 数据与自然素材
 
 - `data/roads.json` 中的道路来源为 [© OpenStreetMap 贡献者](https://www.openstreetmap.org/copyright)，道路数据库按 [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) 提供。纳木错取自 [283610195](https://www.openstreetmap.org/way/283610195)，G109 反向取自 [35476714](https://www.openstreetmap.org/way/35476714)，然乌湖谷取自 [1391415322](https://www.openstreetmap.org/way/1391415322) 与 [61509345](https://www.openstreetmap.org/way/61509345)。保留每 100 米的原始方向参考点和约每 40 米的改编道路节点。

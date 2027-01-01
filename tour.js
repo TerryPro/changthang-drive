@@ -8,10 +8,12 @@ const number=(v,min,max,def)=>Number.isFinite(v)&&v>=min&&v<=max?v:def;
 const km=s=>(route.distanceAt(Math.max(0,Math.min(s,LENGTH)))/1000).toFixed(1);
 const order=routes.indexOf(route);
 const next=routes[(order+1)%routes.length];
-const tabs=['长途旅行','驾驶调校','外设','旅行日志'];
+const tabs=['长途旅行','驾驶调校','外设','旅行日志','车辆与声音','相册与存档'];
 const styles={comfort:'舒适巡航',tour:'深度观光',explore:'越野探索'};
-const defaults={steering:1,damping:1,brakes:1,dead:.05,vibration:.55};
+const defaults={steering:1,damping:1,brakes:1,dead:.05,vibration:.55,seatHeight:0,seatSlide:0,motor:.8,world:.75,voice:1};
 const ranges={steering:['转向响应',.7,1.45],damping:['悬挂阻尼',.65,1.45],brakes:['制动力',.7,1.25],
+  seatHeight:['座椅高度',-.07,.07],seatSlide:['座椅前后',-.09,.09],
+  motor:['动力音量',0,1],world:['环境音量',0,1],voice:['导览音量',0,1],
   dead:['轴死区',0,.3],vibration:['手柄震动',0,1]};
 function terrainProfile(s){
   const data=Array.from({length:161},(_,i)=>route.roadY(i/160*LENGTH));
@@ -27,7 +29,7 @@ function terrainProfile(s){
     <path d="M${x} 8V98" stroke="#ffb657"/><circle cx="${x}" cy="${y}" r="6" fill="#ffb657" stroke="#14232a" stroke-width="2"/></svg>`;
 }
 
-export function createTour({drive,state,car,journal,settings,save,close,toast,navigate,rest,depart,refresh,walk}){
+export function createTour({drive,state,car,journal,settings,save,close,toast,navigate,rest,depart,refresh,walk,film,album}){
   const dialog=document.querySelector('#tour');
   const content=dialog.querySelector('article');
   const $=selector=>dialog.querySelector(selector);
@@ -37,11 +39,12 @@ export function createTour({drive,state,car,journal,settings,save,close,toast,na
   if(!wheel||typeof wheel.id!=='string'||!['turn','gas','brake'].every(k=>Array.isArray(wheel[k]) &&
     wheel[k].length===(k==='turn'?4:3) && wheel[k].every(Number.isFinite)))cfg.wheel=null;
   for(const [key,[,lo,hi]] of Object.entries(ranges))cfg[key]=number(cfg[key],lo,hi,defaults[key]);
+  cfg.abs=cfg.abs!==false;cfg.esp=cfg.esp!==false;cfg.diff=cfg.diff===true;
   cfg.style=Object.hasOwn(styles,cfg.style)?cfg.style:'comfort';
   cfg.log=Array.isArray(cfg.log)?cfg.log.filter(e=>typeof e==='string').slice(0,120):[];
   cfg.meters=number(cfg.meters,0,1e10,0);
   cfg.fuel=number(cfg.fuel,0,capacity,capacity);
-  cfg.legs=number(cfg.legs,0,2,0);
+  cfg.legs=route.highlight?0:number(cfg.legs,0,2,0);
   cfg.roam=cfg.roam===true;
   cfg.hdc=cfg.hdc===true;
   p.mode=Object.hasOwn(modes,cfg.mode)?cfg.mode:'road';
@@ -84,9 +87,9 @@ export function createTour({drive,state,car,journal,settings,save,close,toast,na
     }
     if(n===0){
       content.innerHTML=`<div class="v4row belt"><b>${cfg.legs?'跨图连驾 · 后续 '+cfg.legs+' 站':'单程 · 20 km'}</b>
-        <button id="link-roads" aria-pressed="${!!cfg.legs}">${cfg.legs?'取消连驾':'连驾三条路线'}</button>
+        <button id="link-roads" ${route.highlight?'hidden':''} aria-pressed="${!!cfg.legs}">${cfg.legs?'取消连驾':'连驾三条路线'}</button>
         <button id="roam" aria-pressed="${cfg.roam}">自由探索 ${cfg.roam?'开':'关'}</button></div>
-        <p>${[0,1,2].slice(0,cfg.legs?1+cfg.legs:3).map(i=>routes[(i+order)%3].title).join('　→　')}　·　分段加载</p>
+        <p>${route.highlight?route.description+'　·　20 公里终点停车': [0,1,2].slice(0,cfg.legs?1+cfg.legs:3).map(i=>routes[(i+order)%routes.length].title).join('　→　')+'　·　分段加载'}</p>
         ${terrainProfile(s)}
         <div class="stations">${sites.map(a=>{
           const passed=drive.branch?s<a.spur.start||s>a.s-18:s>a.spur.start-12;
@@ -94,6 +97,7 @@ export function createTour({drive,state,car,journal,settings,save,close,toast,na
           <button data-go="${a.index}">${site===a?'已到达':passed?'从入口前出发':'自动驶入 →'}</button></section>`;
         }).join('')}</div>
         <div class="v4row service">
+          <button id="film-mode">纯享观景</button>
           <button id="walk-out" ${stopped?'':'disabled'}>下车探索</button>
           <button id="stamp" ${stopped?'':'disabled'}>停车打卡</button>
           <button id="rest" ${stopped&&site&&!station?'':'disabled'}>露营至清晨</button>
@@ -111,6 +115,7 @@ export function createTour({drive,state,car,journal,settings,save,close,toast,na
         if(p.locked){$('#tour-message').textContent='请先应急补给';return;}
         close();navigate(dest);
       };
+      $('#film-mode').onclick=()=>{close();film();};
       $('#walk-out').onclick=()=>{close();walk();};
       $('#stamp').onclick=()=>{log('打卡 · '+(site?.name??stages[stageAt(s)].name));show(3);};
       $('#refuel').onclick=()=>{
@@ -128,6 +133,20 @@ export function createTour({drive,state,car,journal,settings,save,close,toast,na
       content.querySelectorAll('[data-style]').forEach(b=>b.onclick=()=>{cfg.style=b.dataset.style;save();show(n)});
       $('#hdc').onclick=()=>mode('hdc');
     }else if(n===2)content.innerHTML='<section id="wheel-setup"></section>';
+    else if(n===5)album.panel(content);
+    else if(n===4){
+      content.innerHTML='<div class="v4row" id="aids"></div><p>低速差速锁在 36 km/h 以下介入。停车后可开启写实车模部件。音乐音量在音符菜单中调节。</p><div class="v4row" id="panels"></div>';
+      for(const [key,title] of Object.entries({abs:'ABS',esp:'ESP',diff:'低速差速锁',surround:'360° 环视',hazard:'双闪'})){
+        const b=document.createElement('button');b.textContent=title;b.setAttribute('aria-pressed',String(!!cfg[key]));
+        b.onclick=()=>{cfg[key]=!cfg[key];save();show(n)};$('#aids').append(b);
+      }
+      if(car.getObjectByName('driverDoor'))for(const [key,title] of Object.entries({doorL:'主驾门',doorR:'副驾门',roof:'天窗',hatch:'尾门'})){
+        const b=document.createElement('button');b.textContent=title;b.disabled=!stopped;
+        b.setAttribute('aria-pressed',String(!!drive.panels[key]));
+        b.onclick=()=>{drive.panels[key]=!drive.panels[key];show(n)};
+        $('#panels').append(b);
+      }
+    }
     else{
       content.innerHTML=`<div class="v4row belt"><h3>累计行驶　${(cfg.meters/1000).toFixed(2)} km</h3><button id="export-log">导出日志</button></div><ol></ol>`;
       for(const line of cfg.log.length?cfg.log:['停车打卡、露营、加油、途经路段和抵达记录会显示在这里。']){
@@ -139,17 +158,18 @@ export function createTour({drive,state,car,journal,settings,save,close,toast,na
         a.download='高原旅行日志.txt';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
       };
     }
-    if(n===1||n===2){
+    if(n===1||n===2||n===4){
+      const section=k=>['dead','vibration'].includes(k)?2:['steering','brakes','damping'].includes(k)?1:4;
       for(const [key,[label,lo,hi]] of Object.entries(ranges)){
-        if((n===2)!==['dead','vibration'].includes(key))continue;
+        if(n!==section(key))continue;
         const row=document.createElement('label');
         row.innerHTML=`${label}<input type="range" min="${lo}" max="${hi}" step=".01" value="${cfg[key]}"><output></output>`;
         const input=row.querySelector('input');
-        (input.oninput=()=>{cfg[key]=+input.value;row.lastChild.textContent=Math.round(cfg[key]*100)+'%';})();
+        (input.oninput=()=>{cfg[key]=+input.value;row.lastChild.textContent=Math.round(cfg[key]*100)+(key.startsWith('seat')?' cm':'%');})();
         input.onchange=save;content.append(row);
       }
       const reset=document.createElement('button');reset.textContent='恢复本页默认数值';
-      reset.onclick=()=>{for(const k of Object.keys(defaults))if((n===2)===['dead','vibration'].includes(k))cfg[k]=defaults[k];save();show(n);};
+      reset.onclick=()=>{for(const k of Object.keys(defaults))if(n===section(k))cfg[k]=defaults[k];save();show(n);};
       content.append(reset);
       if(n===2){
         const box=$('#wheel-setup');
@@ -226,6 +246,6 @@ export function createTour({drive,state,car,journal,settings,save,close,toast,na
       if(!countdown)link();
     }
   }
-  return {cfg,mode,tick,update,finish,arrival,open(){show();dialog.showModal();},close(){dialog.close();},
+  return {cfg,mode,log,tick,update,finish,arrival,open(){show();dialog.showModal();},close(){dialog.close();},
     reset(){stop=null;previous=-1;countdown=0;}};
 }

@@ -64,7 +64,7 @@ export function createAutopilot() {
     // Pure pursuit on the lane ahead. Use the vehicle's actual steering
     // range, including speed-dependent grip and the current road surface.
     const ahead=(5.5+v*0.65)/Math.hypot(1,grade(s));
-    const dx=lane(s+ahead,branch)-x;
+    const dx=lane(s+ahead,branch)+(drive.traffic?.offset??0)*Math.hypot(1,grade(s+ahead))-x;
     const angle=Math.atan2(dx,ahead)-heading;
     const curvature=2*Math.sin(angle)/Math.hypot(dx,ahead);
     const steer=clamp(Math.atan(curvature*axle)/drive.steerLimit,-1,1);
@@ -100,7 +100,8 @@ export function createAutopilot() {
       if(distance<1.45 && v<1.7){parked=true;return {hand:true};}
       arrival=Math.sqrt(.5+2.5*Math.max(0,distance-1.5));
     }
-    const goal=Math.min(target/3.6,visibility/3.6,ceiling,finish,scenic,arrival);
+    if(drive.traffic?.stop)return {steer,hand:true};
+    const goal=Math.min(drive.traffic?.cap??Infinity,target/3.6,visibility/3.6,ceiling,finish,scenic,arrival);
     const error=goal-v;
     if(Math.abs(error)<1.5) trim=clamp(trim+error*dt*0.39,0,0.75);
     const demand=Math.min(trim+error*.48,.09+error*.79);

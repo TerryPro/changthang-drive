@@ -27,7 +27,7 @@ export function model(draw) {
   return geometry;
 }
 
-function yak(grazing) {
+export function yak(grazing) {
   return model(({ oval, add }) => {
     const fur = 0x362925, dark = 0x221d1d;
     oval(-0.08, 1.02, 0, 1.02, 0.56, 0.45, fur);
@@ -65,7 +65,7 @@ function yak(grazing) {
   });
 }
 
-function chorten() {
+export function chorten() {
   return model(({ box, ring, oval }) => {
     const white = 0xeee6d5, red = 0x8e3222, gold = 0xe4a939;
     box(0, -0.48, 0, 4, 2.1, 4, 0x817264);

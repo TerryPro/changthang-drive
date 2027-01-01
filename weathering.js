@@ -3,6 +3,7 @@ import { atmosphere } from './atmosphere.js';
 
 // Local-space dirt stays attached to the paint as the body rolls and pitches.
 export function addWeathering(root,paint) {
+  const frost={value:0};
   const stain={value:0}, mud={value:0}, wiped={value:0};
   const day={value:1}, local=root.userData.localTank;
   const noise=`
@@ -18,14 +19,16 @@ export function addWeathering(root,paint) {
     }`;
   paint.onBeforeCompile=sh=>{
     sh.uniforms.stain=stain;
-    sh.vertexShader='varying vec3 panel;\n'+sh.vertexShader.replace('#include <begin_vertex>',
-      '#include <begin_vertex>\npanel=position;');
-    sh.fragmentShader='varying vec3 panel; uniform float stain;\n'+noise+'\n'+sh.fragmentShader
+    sh.uniforms.frost=frost;
+    sh.vertexShader='varying vec3 panel;varying float roofUp;\n'+sh.vertexShader.replace('#include <begin_vertex>',
+      '#include <begin_vertex>\npanel=position;roofUp=normal.y;');
+    sh.fragmentShader='varying vec3 panel;varying float roofUp; uniform float stain,frost;\n'+noise+'\n'+sh.fragmentShader
       .replace('#include <color_fragment>',`#include <color_fragment>
         vec2 at=vec2(panel.x+panel.z,panel.y);
         float pits=dirt(at*86.)*.3+dirt(at*13.)*.36+dirt(at*3.2)*.34;
         float coat=stain*smoothstep(.0,.46,1.15+1.34*(pits-.55)-panel.y);
-        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.19,.122,.069)*(.53+pits),coat*.8);`)
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.19,.122,.069)*(.53+pits),coat*.8);
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.77,.85,.98),frost*smoothstep(1.17,1.55,panel.y+.22*pits)*smoothstep(.1,.82,max(0.,roofUp)));`)
       .replace('#include <roughnessmap_fragment>','#include <roughnessmap_fragment>\nroughnessFactor=mix(roughnessFactor,.91,coat);');
   };
   const material=new T.ShaderMaterial({
@@ -75,6 +78,7 @@ export function addWeathering(root,paint) {
   return (dt,drive,cockpit)=>{
     const {snow,water,gravel,mud:clay}=drive.surface;
     const rain=drive.sky.rain;
+    frost.value=drive.snowpack||0;
     const metres=Math.abs(drive.speed)*dt;
     stain.value=T.MathUtils.clamp(stain.value+metres*(.00017+.0013*gravel+.007*clay+.002*snow)-dt*rain*.01,0,1);
     mud.value=T.MathUtils.clamp(mud.value+metres*(.00008*gravel+.006*clay+.018*water)-dt*rain*.038,0,1);

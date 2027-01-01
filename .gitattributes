@@ -1,0 +1,7 @@
+# DEM tiles can start with thousands of non-zero elevation samples.
+*.bin binary
+*.ktx2 binary
+*.meshopt binary
+*.glb binary
+*.wav binary
+*.mp3 binary

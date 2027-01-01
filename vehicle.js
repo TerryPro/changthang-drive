@@ -859,7 +859,7 @@ export function createVehicle(tank = false, scene = null, tankParts = null) {
     }
     M.legends.color.setHex(off?0x16171b:dark?0x89caff:0xffffff);
   }
-  return { root, chassis, weathering:addWeathering(root,M.paint), update, setConditions, eye: new THREE.Vector3(...EYE).multiply(root.scale), renderMirrors, invalidateMirrors, prewarmMirrors };
+  return { root, paint:M.paint,chassis, weathering:addWeathering(root,M.paint), update, setConditions, eye: new THREE.Vector3(...EYE).multiply(root.scale), renderMirrors, invalidateMirrors, prewarmMirrors };
 
   // ═══════════════════════ 构件 ═══════════════════════
 

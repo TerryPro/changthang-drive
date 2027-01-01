@@ -156,14 +156,19 @@ export function tankDisplay(music) {
     label('4G',864,15,16,soft,600);
   }
   function terrainScreen(d){
-    label('四驱与地形',211,56,30,theme.ink,600);
+    label('四驱与地形',190,56,30,theme.ink,600);
+    label(d.power.diffActive?'差速锁':d.power.espActive?'ESP':d.power.absActive?'ABS':'4WD',406,56,20,theme.accent,700);
     label('坡度 '+Math.round(d.power.grade*100)+' %　/　'+d.power.altitude.toFixed(0)+' m',675,54,19,theme.soft);
     Object.entries(modes).forEach(([k,m],i)=>{
       const x=78+i%3*265,y=93+Math.floor(i/3)*89,on=d.power.mode===k;
       rect(x,y,249,74,on?theme.accent:theme.panel,10);
       label(m.name,x+124,y+37,26,on?'#182336':theme.ink,600);
     });
-    label('低速四驱需停车切换',249,302,19,theme.soft);
+    const total=d.power.wheels.reduce((v,w)=>v+(w.force||0),0);
+    const forces=d.power.wheels.map(w=>total?Math.round(100*(w.force||0)/total):0);
+    label('前 '+forces[0]+' / '+forces[1]+'　后 '+forces[2]+' / '+forces[3]+' %',255,288,17,theme.soft);
+    const heading=(Math.round(d.heading*180/Math.PI)+360)%360;
+    label('航向 '+heading+'°　胎压 '+(2.30+Math.min(.2,d.kmh*.002)).toFixed(2)+' bar · 模拟',255,316,16,theme.soft);
     const hdc=d.power.assisting?'缓降中':d.power.descent?'待命':'关';
     label('陡坡缓降　'+hdc,736,302,22,d.power.descent?theme.accent:theme.ink,600);
   }

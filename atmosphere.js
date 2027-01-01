@@ -1,4 +1,4 @@
-import {isGlacier,isPass} from './route.js';
+import {isGlacier,isPass,sector} from './route.js';
 import * as THREE from 'three';
 
 // sky.webp 将山体和天空烘焙到了一起。以原图四分之一尺寸标注山脊控制点，
@@ -128,9 +128,10 @@ export const skyGLSL = /* glsl */`
   uniform float dusk, dawn, night, clouds;
   uniform vec3 haze;
 
+  uniform float bow,lightning,dustSky,cloudSteps;
   const float panoStretch=${isPass ? '1.46':'1.08'};
   vec2 skyUV(vec2 uv){
-    return vec2(fract(uv.x+${isGlacier?'0.32':isPass?'0.68':'0.0'}),.5+(uv.y-.5)*panoStretch);
+    return vec2(fract(uv.x+${({wild:'.15',g109:'.47',g318:'.24',g219:'.97',everest:'.015',kailash:'.87'})[sector]??(isGlacier?'0.32':isPass?'0.68':'0.0')}),.5+(uv.y-.5)*panoStretch);
   }
   vec3 skyLight(vec3 dir, float u, vec3 day) {
     float ridge = (448.0 - texture2D(skyline,vec2(u,0.5)).r * 510.0) * (3.14159265/4096.0);
@@ -163,6 +164,10 @@ export const skyGLSL = /* glsl */`
     dark += star * altitude * vec3(0.78,0.89,1.0);
     float moon = length(dir-normalize(vec3(-0.19,0.228,-1.0)));
     dark += vec3(0.76,0.85,1.0) * (1.0-smoothstep(0.017,0.0185,moon) + 0.09*exp(-moon*31.0));
+    float shooting=fract(wind.x*.0034);
+    vec2 streak=vec2(dir.x+.28-shooting*1.12,dir.y-.48+shooting*.63);
+    dark+=vec3(.83,.93,1.)*step(dir.z,-.1)*exp(-abs(streak.y+.5625*streak.x)*1150.)*
+      exp(-abs(streak.x)*18.)*(1.-smoothstep(.24,.35,shooting));
     float belt = abs(dot(dir,normalize(vec3(0.65,0.28,0.52))));
     float nebula = texture2D(cloudField,dir.xy*1.1+dir.z*.23).r;
     dark += vec3(.055,.048,.092)*exp(-12.*belt)*nebula*nebula*altitude;
@@ -192,12 +197,33 @@ export const skyGLSL = /* glsl */`
     litSky=mix(litSky,mix(vec3(.9,.94,1.),vec3(1.,.58,.37),sunset),highLayer*(1.-night)*.63);
     float shadowEdge=smoothstep(.44,.72,vapor(top+solar.xz*128.));
     cumulus*=1.-shadowEdge*(1.-edge)*.29;
+    if(cloudSteps>.5 && dir.y>.06){
+      float trans=1.,lightScatter=0.;
+      for(int i=0;i<6;i++){
+        float layer=float(i)/5.;
+        vec2 cell=p+ray*(layer*180.);
+        float vaporDensity=smoothstep(.49,.66,vapor(cell)+cover*.21-.11*abs(layer*2.-1.));
+        float facing=clamp(.58+3.1*(vapor(cell)-vapor(cell+solar.xz*95.)),.08,1.);
+        float alpha=1.-exp(-vaporDensity*.66);
+        lightScatter+=trans*alpha*facing;trans*=1.-alpha;
+      }
+      cumulus*=.76+.46*lightScatter;
+      density=max(density,1.-trans);
+    }
     float silver = smoothstep(.4,.6,density)*(1.-smoothstep(.6,.94,density));
     cumulus += vec3(1.,.83,.57)*silver*exp(-disc*3.5)*(1.-night);
     litSky = mix(litSky,cumulus,density*(0.96-0.22*night));
+    float scattering=pow(max(0.,dot(dir,solar)),6.);
+    litSky+=vec3(1.,.81,.55)*.23*scattering*(1.-night)*smoothstep(.44,.68,wisps)*(1.-density);
+    float arc=acos(clamp(dot(dir,-solar),-1.,1.));
+    vec3 t=(vec3(.735,.719,.702)-arc)*96.;
+    litSky+=exp(-t*t)*bow*.42;
     vec3 result = mix(peaks,litSky,above);
     vec3 overcast = haze * (0.62 + 0.46*mix(luma,edge,above) + 0.14*altitude);
     float mist = (1.0-smoothstep(0.0,0.33,dir.y))*smoothstep(0.45,0.9,clouds);
-    return mix(mix(result,overcast,clouds),haze,max(mist,smoothstep(0.91,1.0,clouds)));
+    float branch=abs(dir.x-.27-.027*sin(dir.y*51.)-.008*sin(dir.y*181.));
+    float bolt=(1.-smoothstep(.0,.004,branch))*step(dir.z,-.4)*above;
+    vec3 graded=mix(mix(result,overcast,clouds),haze,max(mist,smoothstep(.91,1.,clouds)));
+    return mix(graded,vec3(.44,.26,.12),dustSky*.65)+lightning*vec3(.8,.86,1.)*(.21+bolt*1.52);
   }
 `;

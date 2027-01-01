@@ -46,7 +46,8 @@ export function createPowertrain() {
       const converter=1+.26*clamp(1-speed/6,0,1);
       const force=p.torque*ratio*4.16*.91/.37*converter*acceleration/8.65;
       const front=clamp(.53-.024*p.ax,.32,.77),left=clamp(.5-.035*p.ay,.22,.78);
-      let output=0,mu=0,yaw=0,drag=0,slip=0;
+      let output=0,mu=0,yaw=0,drag=0,slip=0,unused=0,reserve=0;
+      p.diffActive=!!p.tune.diff && speed<10;
       for(let i=0;i<4;i++){
         const w=wheels[i],right=i%2;
         w.load=(i<2?front:1-front)*(right?1-left:left);
@@ -57,10 +58,17 @@ export function createPowertrain() {
         const capacity=mass*9.81*w.load*w.grip;
         w.slip=clamp((push-capacity)/Math.max(1,capacity),0,1);
         const drive=Math.min(capacity,push)*Math.sign(pedal);
+        w.force=Math.abs(drive);w.reserve=Math.max(0,capacity-push);
+        unused+=Math.max(0,push-capacity);reserve+=w.reserve;
         w.drag=speed*(.038*w.gravel+.102*w.mud+.032*w.snow+w.water*(.2+.004*speed));
         const resistance=w.drag*mass*.25+(braking?w.grip*mass*1.95:0);
         yaw+=(right?-1:1)*(drive-Math.sign(v)*resistance);
         output+=drive;mu+=w.load*w.grip;drag+=w.drag*.25;slip+=w.slip*.25;
+      }
+      if(p.diffActive && reserve>0 && unused>0){
+        const reassign=Math.min(unused,reserve);
+        for(const w of wheels)w.force+=reassign*w.reserve/reserve;
+        output+=Math.sign(pedal)*reassign;
       }
       p.transmitted=output/mass;
       p.slip=slip;

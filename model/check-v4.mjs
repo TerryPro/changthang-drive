@@ -4,7 +4,7 @@ import {pathToFileURL} from 'node:url';
 import {mkdir} from 'node:fs/promises';
 
 const local=process.argv.includes('--local-tank');
-const source=pathToFileURL(local?'羌塘无人区-V4.0写实版.html':'羌塘无人区.html').href;
+const source=pathToFileURL((process.env.CHANGTHANG_OUT?process.env.CHANGTHANG_OUT+'/':'')+(local?'羌塘无人区-V5.0写实版.html':'羌塘无人区.html')).href;
 const name=local?'tank':'public';
 const browser=await chromium.launch({channel:'chrome',args:['--enable-unsafe-swiftshader']});
 const errors=[];

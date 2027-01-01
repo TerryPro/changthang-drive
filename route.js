@@ -1,3 +1,5 @@
+import scenic from './data/highlights.json' with { type: 'json' };
+import {highlights,featureNames} from './highlights.js';
 import roads from './data/roads.json' with { type: 'json' };
 import { preference, initialRoute } from './journal.js';
 
@@ -229,10 +231,17 @@ const lakeStages = [
   { s: 16500, name: '暮雪天路', surface: '薄雪长坡' },
 ];
 
-export const isGlacier = initialRoute === 'glacier';
-// 两条双车道公路共享铺装路面和靠右行驶规则。
-export const isPass = isGlacier || initialRoute === 'tanggula';
-export const stages = isGlacier ? glacierStages : isPass ? passStages : lakeStages;
+export const lineup=preference('alignment',{classic:1,geo:1,highlights:1},
+  featureNames.includes(initialRoute)||(globalThis.location&&!initialRoute&&!new URLSearchParams(globalThis.location?.search).has('test'))?'highlights':'classic');
+export const highlighted=lineup==='highlights';
+const spot=highlighted?Math.max(0,featureNames.indexOf(initialRoute)):-1;
+export const sector=highlighted?featureNames[spot]:initialRoute;
+export const isGlacier = sector==='glacier'||sector==='g318';
+export const isPass = isGlacier || ['tanggula','g109','g219','everest','namco','kailash'].includes(sector);
+const baseStages=isGlacier?glacierStages:isPass?passStages:lakeStages;
+export const stages=highlighted?highlights[spot][5].split('|').map((name,i)=>({
+  s:baseStages[i].s,name,surface:isPass?(sector==='everest'?'盘山连弯':sector==='g318'?'林谷公路':sector==='namco'?'湖畔公路':'高原柏油路'):lakeStages[i].surface
+})):baseStages;
 
 export function stageAt(s) {
   let i = stages.length - 1;
@@ -270,13 +279,22 @@ export const routes = [
   },
 ];
 
-export const geoMode = preference('alignment', {classic:1, geo:1}, 'classic') === 'geo';
+export const geoMode = lineup!=='classic';
 const sections = [
   ['纳木错南岸','NAM CO · SOUTH SHORE','湖滨草原'],
   ['唐古拉山口','G109 · TANGGULA','山口分水岭'],
   ['然乌湖谷','RANWU · LAKE VALLEY','湖谷西段'],
 ];
-if (geoMode) routes.forEach((r,i) => {
+if(highlighted) {
+  routes.length=0;
+  for(const [i,{id,base,knots}] of scenic.entries()){
+    const [,title,subtitle,goal,description]=highlights[i];
+    const axis=k=>makeSpline(knots.map(p=>[p[0],p[k]]),0,0);
+    const roadX=axis(1),roadY=axis(2);
+    routes.push({id,title,subtitle,goal,description,highlight:true,baseAltitude:base,
+      roadX,roadY,...twentyKm(roadX,roadY)});
+  }
+}else if (geoMode) routes.forEach((r,i) => {
   const {base,knots,track} = roads[i];
   const axis = k => makeSpline(knots.map(p => [p[0], p[k]]), 0, 0);
   const roadX = axis(1), roadY = axis(2);
@@ -290,7 +308,8 @@ export const route = routes.find(r => r.id === initialRoute) ?? routes[0];
 export const { length: LENGTH, roadX, roadY } = route;
 
 // Horizontal water datum for the adapted river / glacial lake basin.
-export const waterLevel=geoMode && isPass
+export const lakeRoad=['namco','g219','kailash'].includes(sector);
+export const waterLevel=lakeRoad?0:geoMode && isPass
   ? Math.min(...Array.from({length:55},(_,i)=>roadY(4620+i*50)))-4 : 0;
 
 // 支路以中心线法向距离描述，地形、着色、碰撞、地图、存档共用。
@@ -299,6 +318,7 @@ export const spurs = [
   { start: 7180, end: 7790, side: 1, name: isGlacier ? '松林驿站' : isPass ? '山口驿站' : '湖东驿站' },
   { start: 12780, end: 13350, side: 1, name: isGlacier ? '冰峰观景台' : isPass ? '草甸观景台' : '湿地观景台' },
 ];
+if(highlighted)for(const [i,b] of spurs.entries())b.name=stages[[1,3,5][i]].name+(i===1?'驿站':'营地');
 export const RAMP = 185, WIDTH = 30;
 export function spurAt(s) {
   return spurs.find(b => s >= b.start && s <= b.end);

@@ -62,3 +62,15 @@
   #walk nav{display:flex;gap:8px}
   #walk nav button{font-size:20px;padding:10px 16px;touch-action:none}
 }
+
+#camp-tools{position:absolute;top:var(--pad-top);left:var(--pad-x);max-width:calc(100vw - 210px);display:flex;flex-wrap:wrap;gap:6px}
+#camp-tools output{display:block;flex-basis:100%;text-shadow:0 1px 5px #000}
+#camp-tools button{padding:9px 13px}
+#film-exit{position:fixed;bottom:4%;right:3%;padding:10px 16px;border:1px solid #fff3;background:#122124de;border-radius:22px;opacity:.13;font-size:13px}
+#film-exit:hover,#film-exit:focus{opacity:1}
+#postcards{display:grid;grid-template-columns:repeat(auto-fit,minmax(195px,1fr));gap:18px}
+#postcards img{width:100%;border-radius:6px;display:block;margin-bottom:6px}
+#postcards a{color:var(--soft);text-decoration:none;font-size:12px}
+#travel-tabs{flex-wrap:wrap;gap:0 18px}
+#tour #travel-tabs button{font-size:13px;padding:8px 0}
+@media(max-width:620px){#travel-tabs button{flex-basis:26%}#camp-tools{max-width:calc(100vw - 148px)}}

@@ -7,21 +7,49 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
+const outputRoot=path.resolve(process.env.CHANGTHANG_OUT||root);
+await mkdir(outputRoot,{recursive:true});
+const out=(...p)=>path.join(outputRoot,...p);
 const at = (...p) => path.join(root, ...p);
 const localTank = process.argv.includes('--local-tank');
-const OUT = localTank ? '羌塘无人区-V4.0写实版.html' : '羌塘无人区.html';
+const OUT = localTank ? '羌塘无人区-V5.0写实版.html' : '羌塘无人区.html';
 // --web：输出 dist/（JS 外置，便于 CDN 缓存），不改写离线版
 const WEB = process.argv.includes('--web');
+const FULL=process.argv.includes('--full');
+if(FULL&&WEB)throw Error('请单独构建高清版');
+const pack=out(localTank?'full-local':'full');
+const hd={'asphalt.jpg':'asphalt_04','ground_diff.jpg':'dry_ground_rocks','gravel.jpg':'rocky_trail','rock_diff.jpg':'cliff_side','scree_diff.jpg':'brown_mud_rocks_01'};
+if(FULL){
+  await mkdir(path.join(pack,'media'),{recursive:true});
+  const manifest=JSON.parse(await readFile(at('hd/manifest.json'),'utf8'));
+  async function checked(file){
+    const bytes=await readFile(at('hd',file));
+    if(createHash('sha256').update(bytes).digest('hex')!==manifest[file])throw Error('高清资源不匹配 '+file);
+    return bytes;
+  }
+  await writeFile(path.join(pack,'NOTICE.txt'),await readFile(at('hd/NOTICE.txt')));
+  for(const name of [...Object.values(hd),'snow_01']){
+    const file=name+'_diff_4k.ktx2';
+    await writeFile(path.join(pack,'media',file),await checked(file));
+  }
+  for(const file of ['basis_transcoder.wasm','basis_transcoder.js','README.md']){
+    await writeFile(path.join(pack,'media',file),await readFile(at('node_modules/three/examples/jsm/libs/basis',file)));
+  }
+  await writeFile(path.join(pack,'media/nature.meshopt'),await checked('nature.meshopt'));
+  await writeFile(path.join(pack,'serve.mjs'),await readFile(at('model/serve-full.mjs')));
+  await writeFile(path.join(pack,'private.flag'),localTank?'1':'0');
+  await writeFile(path.join(pack,'Start.cmd'),'@echo off\r\ncd /d "%~dp0"\r\nnode serve.mjs\r\npause\r\n');
+}
 if (localTank && WEB) throw new Error('本地车模不参与 Web 发布');
 const allowed = JSON.parse(await readFile(at('free-assets.json'), 'utf8'));
 
 // Only index filenames for offline builds. Private audio never enters the bundle or dist.
-const localMusic = !WEB && existsSync(at('music')) ?
+const localMusic = !WEB && (!FULL||localTank) && existsSync(at('music')) ?
   (await readdir(at('music'), {withFileTypes:true}))
     .filter(entry=>entry.isFile() && /\.mp3$/i.test(entry.name))
     .map(entry=>entry.name).sort((a,b)=>a.localeCompare(b,'zh',{numeric:true})) : [];
 const MIME = {
-  '.bin': 'application/octet-stream',
+  '.wav':'audio/wav', '.bin': 'application/octet-stream',
   '.mp3': 'audio/mpeg',
   '.glb': 'model/gltf-binary',
   '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.webp': 'image/webp',
@@ -58,6 +86,16 @@ const gameAssets = {
         }
         delete dict['tank-parts.glb'];
       }
+      if(FULL){
+        for(const key of Object.keys(dict)){
+          if(key==='nature.bin'){dict[key]='media/nature.meshopt';continue;}
+          if(hd[key]){dict[key]='media/'+hd[key]+'_diff_4k.ktx2';continue;}
+          const name=key.replace('local/','private-');
+          await writeFile(path.join(pack,'media',name),Buffer.from(dict[key].split(',')[1],'base64'));
+          dict[key]='media/'+name;
+        }
+        dict['snow']='media/snow_01_diff_4k.ktx2';
+      }
       return { contents: `export default ${JSON.stringify(dict)};`, loader: 'js' };
     });
   },
@@ -91,7 +129,7 @@ const common = { absWorkingDir: root, bundle: true, write: false, minify: true, 
 const js = await esbuild.build({
   ...common,
   entryPoints: ['main.js'],
-  define: { __LOCAL_MP3__: JSON.stringify(localMusic), __LOCAL_TANK__: JSON.stringify(localTank) },
+  define: { __FULL__:JSON.stringify(FULL), __LOCAL_MP3__: JSON.stringify(localMusic), __LOCAL_TANK__: JSON.stringify(localTank) },
   format: 'iife',
   platform: 'browser',
   target: 'es2022',
@@ -119,7 +157,7 @@ const parts = {
   STYLE: safeStyle(css.outputFiles[0].text),
 };
 let page = template;
-if (localTank) page = page.replace('<title>羌塘无人区', '<title>羌塘无人区 V4.0 写实版（本地）');
+if (localTank) page = page.replace('<title>羌塘无人区', '<title>羌塘无人区 V5.0 写实版（本地）');
 let jsName;
 if (WEB) {
   const tag = '<script>/*BUNDLE*/</script>';
@@ -137,11 +175,13 @@ Credits
 ${localTank ? 'Private build. 3D66 model 24328785 and textures are excluded from the ISC license. Do not distribute.' : ''}
 - sky.webp: "Everestpanoram.jpg" by W. Mason Fuller (public domain), Kloppenheim 06 and Kloofendal 48d Partly Cloudy (Poly Haven, CC0).
 - Ground textures: dry_ground_rocks, rocky_trail, gravelly_sand, cliff_side, brown_mud_rocks_01 (Poly Haven, CC0).
-- V3 relief and tracks produced using Copernicus WorldDEM-90 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.
+- V5 seven scenic sectors and V3 relief and tracks produced using Copernicus WorldDEM-90 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.
 - Road data © OpenStreetMap contributors (ODbL 1.0). https://www.openstreetmap.org/copyright
   Adapted database: https://github.com/TerryPro/changthang-drive/blob/main/data/roads.json
 - Surface brightness derived from NASA EOSDIS GIBS, Terra MODIS Corrected Reflectance True Color.
 - Asphalt 04, Boulder 01, Grass Medium 01 (Poly Haven, CC0).
+- Vehicle sound: original loop source generated with Sound.
+- HD edition uses Poly Haven asphalt_04, rocky_trail, dry_ground_rocks, cliff_side, brown_mud_rocks_01, snow_01 (CC0), Basis Universal (Apache 2.0) and meshoptimizer (MIT).
 - Driving music: three original instrumentals generated with Sound, mixed for this game.
 
 Third-party licenses
@@ -155,18 +195,21 @@ html = doctype
   : `<!doctype html>\n${notice}\n${html}`;
 
 async function emit(file, content) {
-  await writeFile(at(`${file}.tmp`), content);
-  await rename(at(`${file}.tmp`), at(file));
+  await writeFile(out(`${file}.tmp`), content);
+  await rename(out(`${file}.tmp`), out(file));
   console.log(`已生成 ${file}（${(Buffer.byteLength(content) / 1048576).toFixed(2)} MB）`);
 }
 
 if (WEB) {
-  await mkdir(at('dist', 'assets'), { recursive: true });
+  await mkdir(out('dist', 'assets'), { recursive: true });
   // 文件名带内容哈希：旧版本保留，同名文件不改写。先写 JS，再切换 index.html
   const file = `dist/assets/${jsName}`;
-  if (!existsSync(at(file))) await emit(file, parts.BUNDLE);
-  else if ((await readFile(at(file), 'utf8')) !== parts.BUNDLE) throw new Error(`${file} 已存在且内容不同，未覆盖`);
+  if (!existsSync(out(file))) await emit(file, parts.BUNDLE);
+  else if ((await readFile(out(file), 'utf8')) !== parts.BUNDLE) throw new Error(`${file} 已存在且内容不同，未覆盖`);
   await emit('dist/index.html', html);
+} else if(FULL){
+  await writeFile(path.join(pack,'index.html'),html);
+  console.log('高清资源版 '+pack);
 } else {
   await emit(OUT, html);
 }

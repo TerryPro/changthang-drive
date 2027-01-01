@@ -7,7 +7,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { routes, stages, passStages, glacierStages, spurs, spurOffset } from './route.js';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
-const htmlFile = path.join(root, '羌塘无人区.html');
+const htmlFile = path.join(process.env.CHANGTHANG_OUT||root, '羌塘无人区.html');
 const quick = process.argv.slice(2).includes('quick');
 const DT = 1 / 60;
 
@@ -115,7 +115,7 @@ try {
         }
       });
     }));
-    await page.screenshot({ path: path.join(root, file), type: 'jpeg', quality: 92, timeout: 120000 });
+    await page.screenshot({ path: process.env.CHANGTHANG_QA?path.join(process.env.CHANGTHANG_QA,path.basename(file)):path.join(root, file), type: 'jpeg', quality: 92, timeout: 120000 });
     assert(range > 8, `${file} 画面接近纯色（明暗差 ${range.toFixed(1)}）`);
     return file;
   }

@@ -13,7 +13,8 @@ import { crossings } from './experience.js';
 import * as THREE from 'three';
 import { atmosphere, cloudGLSL, skyGLSL } from './atmosphere.js';
 import { skyUniforms } from './conditions.js';
-import { roadX, roadY, waterLevel, LENGTH, isPass, isGlacier, landscape, stages, spurs, RAMP, WIDTH, spurOffset, onDeck } from './route.js';
+import {KTX2Loader} from 'three/addons/loaders/KTX2Loader.js';
+import { sector, highlighted, lakeRoad, roadX, roadY, waterLevel, LENGTH, isPass, isGlacier, landscape, stages, spurs, RAMP, WIDTH, spurOffset, onDeck } from './route.js';
 
 /* ------------------------------------------------------------------ 噪声 */
 
@@ -198,6 +199,17 @@ function passLand(s, d, p, x, z, ry, w) {
   const drift = noise(x / 8, z / 8);
   let y = ry - smooth(3.8, 6.6, edge) * 0.55 + smooth(4, 11, edge) * drift * 0.55;
   if (q < 7) return y;
+  if(lakeRoad && !left){
+    const bank=sector==='namco'?Math.max(0,9800-s)*.038:sector==='g219'?Math.max(0,8900-s)*.049:0;
+    const shore=36+bank+11*Math.sin(s/215)+7*drift;
+    const depth=smooth(shore-24,shore+140,q);
+    const beach=lerp(ry-.45,.16+drift*.43,smooth(7,shore,q));
+    return lerp(beach,-7+2*drift,depth);
+  }
+  if(sector==='everest'){
+    const face=left?1:-1;
+    return y+face*smooth(7,150,q)*(50+18*noise(x/43,z/318)+q*.105)+smooth(9,60,q)*noise(x/18,z/27)*6;
+  }
   const ridge = ridged(x / 88, z / 88, 3);
   const fold = fbm(x / 82, z / 78, 3);
   const spur = smooth(-0.48, 0.6, Math.sin(s / 119) * (left ? 1 : -1) + fold);
@@ -213,7 +225,7 @@ function passLand(s, d, p, x, z, ry, w) {
     y = lerp(y, lerp(y + slope * (hills - 2), waterLevel - 1.7 + bars, channel), river);
   }
   if (canyon) {
-    const cliff = rise * (0.19 + 0.81 * spur) * (21 + 48 * ridge);
+    const cliff = sector==='g318'?slope*(5+ridge*9):rise * (0.19 + 0.81 * spur) * (21 + 48 * ridge);
     y += canyon * (slope * hills + cliff + 1.2 * Math.sin(cliff * 0.72));
   }
   y += frost * slope * (8 * ridge + 13 * fold + 3 * Math.sin(q / 11 + s / 55));
@@ -442,7 +454,7 @@ export function heightAt(x, z) {
 async function loadTex(assets, name, srgb) {
   const url = assets[name];
   if (!url) throw new Error(`terrain: 缺少纹理 ${name}`);
-  const t = await new THREE.TextureLoader().loadAsync(url);
+  const t = await (__FULL__&&url.endsWith('.ktx2')?assets.loader:new THREE.TextureLoader()).loadAsync(url);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
   t.anisotropy = 8;
@@ -518,7 +530,7 @@ const vec3 M_SCREE = vec3(0.103, 0.079, 0.049);
 const TERRAIN_PARS = /* glsl */`
 ${cloudGLSL}
 uniform float wet, flurry, flowTime;
-uniform sampler2D tGround, tGroundN, tGravel, tGravelN, tSand, tRock, tRockN, tScree, tNoise, tAsphalt;
+uniform sampler2D tSnow,tGround, tGroundN, tGravel, tGravelN, tSand, tRock, tRockN, tScree, tNoise, tAsphalt;
 varying vec3 vW;
 varying vec3 vNw;
 varying vec4 vData;
@@ -544,6 +556,12 @@ const TERRAIN_ALBEDO = /* glsl */`
   float n2 = vn(uv / 17.0 + 13.0), n3 = vn(rot(uv) / 4.3), n4 = vn(uv / 1.1 + 7.0), n5 = vn(rot(uv) / 0.31);
 
   // ---- 土壤底层：两种照片 × 两种尺度，打散重复
+  // View-dependent relief at tire height, fading out before the first mip transition.
+  if(dist<23.){
+    vec3 sight=normalize(cameraPosition-vW);
+    float amount=(vn(uv/.13)-.5)*.038*(1.-smoothstep(8.,23.,dist))*smoothstep(3.6,5.6,abs(lat));
+    uv+=vec2(sight.x,-sight.z)*amount/max(.31,abs(sight.y));
+  }
   vec3 gA = texture2D(tGround, uv / 4.6).rgb / M_GROUND;
   vec3 gB = texture2D(tGround, rot(uv) / 7.9 + 0.37).rgb / M_GROUND;
   vec3 sA = texture2D(tSand, rot(uv) / 3.1).rgb / M_SAND;
@@ -653,7 +671,7 @@ const TERRAIN_ALBEDO = /* glsl */`
     tar = mix(tar, vec3(0.94, 0.53, 0.055), center * paint);
     tar = mix(tar, vec3(0.84, 0.88, 0.93), edge * paint);
     col = mix(col, tar, paving);
-    bump = mix(bump, (texture2D(tGravelN, uv / 0.85).xy - 0.5) * 0.42, paving);
+    bump = mix(bump, (texture2D(tGroundN, uv / 0.85).xy - 0.5) * 0.42, paving);
     gRough = mix(gRough, 0.83 - 0.08 * wear, paving);
   }
   #else
@@ -722,7 +740,7 @@ const TERRAIN_ALBEDO = /* glsl */`
     float rutEdge = exp(-pow((abs(tl) - 0.3) / 0.07, 2.0));
     rc *= 1.0 + rutEdge * 0.14 - exp(-pow((abs(tl) - 0.2) / 0.06, 2.0)) * 0.1;
 
-    vec2 rn = texture2D(tGravelN, uv / 2.5).xy * 2.0 - 1.0;
+    vec2 rn = texture2D(tGroundN, uv / 2.5).xy * 2.0 - 1.0;
     float latSign = sign(tl);
     float ruSlope = latSign * exp(-pow((abs(tl) - 0.27) / 0.09, 2.0));
     vec2 roadBump = rn * mix(1.25, 0.35, compact) + gn2 * 0.3 * (1.0 - smoothstep(12.0, 45.0, dist));
@@ -767,6 +785,16 @@ const TERRAIN_ALBEDO = /* glsl */`
     bump *= 1.0-0.42*split;
   }
   // 雨后路面变深，积雪优先覆盖路肩并保留车辙。
+  ${highlighted?`if(abs(lat)>4.2) {
+    col*=mix(vec3(1.),vec3(${({g109:'1.13,1.01,.76',g219:'1.28,.78,.6',g318:'.66,1.15,.72',namco:'.85,1.11,.93',wild:'1.14,1.03,.87',kailash:'.99,.95,.85',everest:'1.17,1.06,.95'})[sector]}),smoothstep(4.2,9.,abs(lat)));
+  }`:''}
+  ${sector==='g318'?`
+    float treeline=smoothstep(4.,8.,abs(lat));
+    vec3 forestMeadow=mix(vec3(.055,.086,.024),vec3(.285,.295,.078),smoothstep(.24,.69,n3*.47+n2*.33+n5*.2));
+    vec3 wall=mix(vec3(.105,.092,.078),vec3(.28,.25,.22),n4);
+    vec3 firGround=mix(forestMeadow,wall,smoothstep(.08,.43,slope+n5*.08));
+    col=mix(col,firGround*(.74+.57*lum(gA)+.16*n4),treeline*.94);
+    gRough=mix(gRough,.91,treeline);`:''}
   float roadWet = wet * (0.68 + 0.32*n4);
   col *= 1.0 - 0.39*roadWet;
   gRough = mix(gRough, 0.23, roadWet);
@@ -798,7 +826,7 @@ const TERRAIN_ALBEDO = /* glsl */`
   #ifdef TANGGULA
     coat *= mix(0.24,1.0,smoothstep(0.15,0.41,abs(lane-1.74)));
   #endif
-  col = mix(col, vec3(0.69,0.78,0.92), coat);
+  ${typeof __FULL__!=='undefined'&&__FULL__?'col=mix(col,vec3(.78,.87,.98)*(.48+.69*lum(texture2D(tSnow,uv/5.).rgb)),coat);':'col=mix(col,vec3(.69,.78,.92),coat);'}
   // Wind-sorted mineral grains, with damp crevices and drier exposed peaks.
   if(dist<37.0){
     vec2 grain=texture2D(tNoise,(rot(uv)*21.+n3*.6)/256.).rg-.5;
@@ -819,7 +847,7 @@ const TERRAIN_ALBEDO = /* glsl */`
 function makeTerrainMaterial(uniforms) {
   const m = new THREE.MeshStandardMaterial({ roughness: 0.95, metalness: 0, envMapIntensity: 0 });
   if (isPass) m.defines.TANGGULA = 1;
-  if (isGlacier) m.defines.GLACIER = 1;
+  if (isGlacier && sector!=='g318') m.defines.GLACIER = 1;
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, uniforms);
     sh.vertexShader = sh.vertexShader
@@ -1378,7 +1406,7 @@ void main() {
   float shimmer = texture2D(tNoise, p / 1900.0).r;
   vec3 body = mix(vec3(0.07, 0.40, 0.31), vec3(0.004, 0.19, 0.215), smoothstep(0.15, 2.2, depth));
   body = mix(body, vec3(0.002, 0.082, 0.16), smoothstep(2.0, 6.0, depth + (shimmer - 0.5) * 2.0));
-  ${isGlacier ? 'body = mix(body,vec3(0.075,0.51,0.59),0.61);' : ''}
+  ${isGlacier && sector!=='g318' ? 'body = mix(body,vec3(0.075,0.51,0.59),0.61);' : ''}
   float sandbar = texture2D(tNoise,p/42.+g*.08).g;
   body=mix(body,vec3(.30,.44,.31)*(.54+sandbar*.68),.48*(1.-smoothstep(.13,1.32,depth)));
   body *= (0.9 + 0.22 * gust) * cloudShade(vW);
@@ -1427,7 +1455,8 @@ function buildWater(material) {
   const ds = 4, nc = banks.length;
   for (let c = 0; c < NCHUNK; c++) {
     const center = S0 + (c + 0.5) * CHUNK;
-    if (isPass ? (center < 4300 || center > 7700) : (center > 2900 && (center < 6950 || center > 14400))) continue;
+    if (sector==='everest') continue;
+    if (lakeRoad ? false : isPass ? (center < 4300 || center > 7700) : (center > 2900 && (center < 6950 || center > 14400))) continue;
     const rows = CHUNK / ds + 1;
     const pos = new Float32Array(rows * nc * 3), depth = new Float32Array(rows * nc);
     for (let i = 0; i < rows; i++) {
@@ -1465,7 +1494,8 @@ function buildWater(material) {
 
 const nextFrame = () => new Promise((res) => setTimeout(res, 0));
 
-export async function createTerrain(scene, assets, panorama) {
+export async function createTerrain(scene, assets, panorama, renderer) {
+  if(typeof __FULL__!=='undefined'&&__FULL__)assets.loader=new KTX2Loader().setTranscoderPath('media/').setWorkerLimit(2).detectSupport(renderer);
   const [asphalt, ground, groundN, gravel, gravelN, sand, rockT, rockN, scree] = await Promise.all([
     loadTex(assets, 'asphalt.jpg', true),
     loadTex(assets, 'ground_diff.jpg', true), loadTex(assets, 'ground_nor.jpg', false),
@@ -1473,12 +1503,14 @@ export async function createTerrain(scene, assets, panorama) {
     loadTex(assets, 'sand_diff.jpg', true), loadTex(assets, 'rock_diff.jpg', true),
     loadTex(assets, 'rock_nor.jpg', false), loadTex(assets, 'scree_diff.jpg', true),
   ]);
+  const snowMap=__FULL__?await loadTex(assets,'snow',true):null;
+  if(__FULL__)assets.loader.dispose();
   const noiseTex = makeNoiseTex();
   const uTime = { value: 0 };
   const weather = { flowTime:{value:0}, wet: { value: 0 }, flurry: { value: 0 }, daylight: { value: 1 } };
   const uniforms = {
     ...atmosphere, ...weather,
-    tAsphalt: {value:asphalt}, tGround: { value: ground }, tGroundN: { value: groundN }, tGravel: { value: gravel }, tGravelN: { value: gravelN },
+    tSnow:{value:snowMap??scree}, tAsphalt: {value:asphalt}, tGround: { value: ground }, tGroundN: { value: groundN }, tGravel: { value: gravel }, tGravelN: { value: gravelN },
     tSand: { value: sand }, tRock: { value: rockT }, tRockN: { value: rockN }, tScree: { value: scree },
     tNoise: { value: noiseTex }, uTime,
   };

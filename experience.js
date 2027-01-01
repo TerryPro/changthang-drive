@@ -6,16 +6,19 @@ function smooth(a,b,x) {
 }
 
 export const weatherProfiles = {
+  storm:[1,1,0,.31],blizzard:[1,0,1,.51],hail:[.93,.76,0,.18],dust:[.67,0,0,.58],
   clear: [0,0,0,0], cloud: [0.79,0,0,0], rain: [0.91,1,0,0],
   fog: [0.98,0,0,1], snow: [0.83,0,1,0],
 };
 // Keep rain and snow separated by a dry interval so particles never swap mid-air.
 const fronts = ['clear','cloud','rain','fog','cloud','snow','cloud','clear'];
-export function climate(seconds, weather, time, sunset) {
-  const phase = (seconds / 45) % fronts.length;
+export function climate(seconds, weather, time, sunset,progress=0) {
+  const regional=weather==='regional';
+  const chain=regional?['clear','cloud','rain','storm','fog','snow','blizzard','cloud','clear']:fronts;
+  const phase = regional?clamp(progress,0,.9999)*(chain.length-1):(seconds / 45) % chain.length;
   const i = Math.floor(phase);
-  const from = weather === 'dynamic' ? fronts[i] : weather;
-  const to = weather === 'dynamic' ? fronts[(i+1)%fronts.length] : weather;
+  const from = regional||weather==='dynamic'?chain[i]:weather;
+  const to = regional||weather==='dynamic'?chain[(i+1)%chain.length]:weather;
   const mix = smooth(0.36,1,phase-i);
   const [clouds,rain,snow,fog] = weatherProfiles[from].map((v,k)=>v+(weatherProfiles[to][k]-v)*mix);
   const cycle = time === 'cycle';
@@ -26,7 +29,11 @@ export function climate(seconds, weather, time, sunset) {
   const night = cycle ? 1-smooth(4.8,6.8,hour)+smooth(18.7,20.8,hour) : Number(time==='night');
   const minutes = cycle ? hour*60 : ({dawn:390,day:918,dusk:1130,night:1330,auto:918}[time]+seconds/60+sunset*205*Number(time==='auto'))%1440;
   const clock = [minutes/60,minutes%60].map(n=>String(Math.floor(n)).padStart(2,'0')).join(':');
-  return {clouds,rain,snow,fog,dawn,dusk,night,minutes,clock,
+  const amount=k=>Number(k===from)*(1-mix)+Number(k===to)*mix;
+  const pulse=(seconds+4)%13.7;
+  const flash=amount('storm')*(Math.exp(-pulse*9)+.56*Math.exp(-Math.abs(pulse-.27)*22));
+  return {clouds,rain,snow,fog,dawn,dusk,night,minutes,clock,flash,thunder:amount('storm'),
+    hail:amount('hail'),dust:amount('dust'),blast:amount('blizzard'),
     weather: rain>0.05?'rain':snow>0.05?'snow':fog>0.35?'fog':clouds>0.45?'cloud':'clear'};
 }
 

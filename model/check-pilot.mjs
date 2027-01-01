@@ -5,7 +5,7 @@ import { pathToFileURL } from 'node:url';
 import { routes } from '../route.js';
 
 const local=process.argv.includes('--local-tank');
-const url=pathToFileURL(local?'羌塘无人区-V4.0写实版.html':'羌塘无人区.html');
+const url=pathToFileURL((process.env.CHANGTHANG_OUT?process.env.CHANGTHANG_OUT+'/':'')+(local?'羌塘无人区-V5.0写实版.html':'羌塘无人区.html'));
 const id=local?'lake':'tanggula';
 const name=local?'local':'public';
 url.search='?test&route='+id+'&car='+(local?'tank300':'expedition');

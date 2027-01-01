@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { heightAt } from './terrain.js';
 import { route } from './route.js';
 
-export function createPhotography(renderer, scene, camera, car) {
+export function createPhotography(renderer, scene, camera, car, album) {
   const panel = document.getElementById('photo');
   const focal = panel.querySelector('#focal');
   const focus = panel.querySelector('#focus');
@@ -118,6 +118,7 @@ export function createPhotography(renderer, scene, camera, car) {
   }
   function capture() {
     render();
+    album.capture(renderer.domElement);
     renderer.domElement.toBlob(blob => {
       if (!blob) {
         panel.querySelector('#photo-note').textContent = '保存失败，请降低画质后重试';

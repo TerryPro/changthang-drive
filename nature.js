@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
 import {atmosphere} from './atmosphere.js';
 import {roadX, isGlacier, isPass, spurOffset, onDeck, stageAt} from './route.js';
 import {heightAt} from './terrain.js';
@@ -6,7 +7,14 @@ import {heightAt} from './terrain.js';
 // Four indexed meshes, each with its own vertex colours. Instancing keeps
 // this pass at four draw calls regardless of the length of a route.
 export async function createNature(scene,assets) {
-  const buffer=await (await fetch(assets['nature.bin'])).arrayBuffer();
+  let buffer=await (await fetch(assets['nature.bin'])).arrayBuffer();
+  if(__FULL__){
+    const byteLength=new DataView(buffer).getUint32(0,true);
+    await MeshoptDecoder.ready;
+    const decoded=new Uint8Array(byteLength);
+    MeshoptDecoder.decodeVertexBuffer(decoded,byteLength/4,4,new Uint8Array(buffer,4));
+    buffer=decoded.buffer;
+  }
   let cursor=0;
   function read(Type,count) {
     const view=new Type(buffer,cursor,count);
