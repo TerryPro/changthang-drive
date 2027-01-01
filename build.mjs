@@ -56,6 +56,21 @@ const MIME = {
   '.gif': 'image/gif', '.avif': 'image/avif', '.svg': 'image/svg+xml',
 };
 
+// In the source and HD editions the launcher fetches WebP files directly.
+// Standalone HTML embeds them. The CDN build emits only the requested files.
+const covers={};
+for(const [name,digest] of Object.entries(allowed)){
+  if(!name.startsWith('cover-')||FULL)continue;
+  const data=await readFile(at('assets',name));
+  if(createHash('sha256').update(data).digest('hex')!==digest)throw Error('场景预览指纹不符 '+name);
+  if(WEB){
+    await mkdir(out('dist','assets'),{recursive:true});
+    const file=name.replace('.webp','-'+digest.slice(0,12)+'.webp');
+    await writeFile(out('dist','assets',file),data);
+    covers[name]='/assets/'+file;
+  }else covers[name]='data:image/webp;base64,'+data.toString('base64');
+}
+
 // import assets from 'game-assets' => { 'sky.webp': 'data:image/webp;base64,...', ... }
 const gameAssets = {
   name: 'game-assets',
@@ -71,6 +86,7 @@ const gameAssets = {
       }
       const dict = {};
       for (const name of names) {
+        if(Object.hasOwn(covers,name))continue;
         if (!entries.some(e => e.isFile() && e.name === name)) throw new Error(`缺少基础版素材：${name}`);
         const data = await readFile(path.join(dir, name));
         if (createHash('sha256').update(data).digest('hex') !== allowed[name]) {
@@ -128,14 +144,15 @@ const common = { absWorkingDir: root, bundle: true, write: false, minify: true, 
 
 const js = await esbuild.build({
   ...common,
-  entryPoints: ['main.js'],
-  define: { __FULL__:JSON.stringify(FULL), __LOCAL_MP3__: JSON.stringify(localMusic), __LOCAL_TANK__: JSON.stringify(localTank) },
-  format: 'iife',
+  entryPoints: ['launch.js'],
+  define: { __COVERS__:JSON.stringify(covers), __FULL__:JSON.stringify(FULL), __LOCAL_MP3__: JSON.stringify(localMusic), __LOCAL_TANK__: JSON.stringify(localTank) },
+  format: WEB?'esm':'iife',
+  splitting: WEB,
   platform: 'browser',
   target: 'es2022',
   legalComments: 'inline',
   metafile: true,
-  outfile: 'bundle.js',
+  ...(WEB ? {outdir:'web-assets',chunkNames:'drive-[hash]'} : {outfile:'bundle.js'}),
   plugins: [gameAssets],
 });
 
@@ -152,8 +169,9 @@ for (const mark of ['/*BUNDLE*/', '/*STYLE*/']) {
   if (count !== 1) throw new Error(`index.html 中 ${mark} 应恰好出现 1 次，实际 ${count} 次`);
 }
 
+const entry=WEB?js.outputFiles.find(f=>path.basename(f.path)==='launch.js'):js.outputFiles[0];
 const parts = {
-  BUNDLE: safeScript(js.outputFiles[0].text),
+  BUNDLE: safeScript(entry.text),
   STYLE: safeStyle(css.outputFiles[0].text),
 };
 let page = template;
@@ -163,7 +181,7 @@ if (WEB) {
   const tag = '<script>/*BUNDLE*/</script>';
   if (!page.includes(tag)) throw new Error(`index.html 中找不到 ${tag}`);
   jsName = `game-${createHash('sha256').update(parts.BUNDLE).digest('hex').slice(0, 16)}.js`;
-  page = page.replace(tag, () => `<script src="/assets/${jsName}"></script>`);
+  page = page.replace(tag, () => `<script type="module" src="/assets/${jsName}"></script>`);
 }
 
 // 单次替换 + 函数返回值：内容里的 $& 或占位符不会被二次处理
@@ -205,6 +223,9 @@ async function emit(file, content) {
 if (WEB) {
   await mkdir(out('dist', 'assets'), { recursive: true });
   // 文件名带内容哈希：旧版本保留，同名文件不改写。先写 JS，再切换 index.html
+  for(const chunk of js.outputFiles){
+    if(chunk!==entry)await emit('dist/assets/'+path.basename(chunk.path),chunk.text);
+  }
   const file = `dist/assets/${jsName}`;
   if (!existsSync(out(file))) await emit(file, parts.BUNDLE);
   else if ((await readFile(out(file), 'utf8')) !== parts.BUNDLE) throw new Error(`${file} 已存在且内容不同，未覆盖`);

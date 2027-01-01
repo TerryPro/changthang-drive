@@ -50,14 +50,14 @@ function listPads() {
   }
 }
 
-export function createGamepad() {
+export function createGamepad(signal) {
   let current = null, frame = null;
   let fresh = true, away = false, engaged = false;
   let blocked = new Set(), previous = new Set(); // 元素为按键序号，或摇杆 'move' / 'drive' / 'look'
 
-  window.addEventListener('blur', () => { away = true; fresh = true; });
-  window.addEventListener('focus', () => { away = false; });
-  document.addEventListener('visibilitychange', () => { fresh = true; });
+  window.addEventListener('blur', () => { away = true; fresh = true; }, {signal});
+  window.addEventListener('focus', () => { away = false; }, {signal});
+  document.addEventListener('visibilitychange', () => { fresh = true; }, {signal});
 
   function poll() {
     const pads = listPads();

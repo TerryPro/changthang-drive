@@ -1183,6 +1183,7 @@ try {
       const normal = await context.newPage();
       watch(normal, 'normal');
       await normal.goto(url, { waitUntil: 'load', timeout: 120000 });
+      await normal.locator('#depart').click();
       await normal.locator('#loader.done').waitFor({ state: 'attached', timeout: 120000 });
       await normal.locator('#loader').waitFor({ state: 'hidden' });
       await normal.close();

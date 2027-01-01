@@ -10,6 +10,8 @@
     "bench": "node model/bench.mjs",
     "bench:live": "node model/live-bench.mjs",
     "test:v5:source": "node model/check-v5.mjs --source --local-tank",
+    "test:launch": "node model/check-launch.mjs",
+    "test:launch:local": "node model/check-launch.mjs --local-tank",
     "test:handling": "node model/check-handling.mjs",
     "test:v6": "node model/check-expedition.mjs",
     "test:v6:browser": "node model/check-v6.mjs --all",

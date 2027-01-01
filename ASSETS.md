@@ -51,6 +51,10 @@
 
 更新素材须先核对商业使用、修改、网页交付和源文件再分发权限，记录来源并更新 `free-assets.json` 的 SHA-256。仅允许成品使用的素材不能提交到这里。
 
+## 出发页预览
+
+`assets/cover-*.webp` 为项目基础版 Three.js 场景直接渲染的静帧和小尺寸预览。车辆使用基础版坦克 300 或经典探险车，未使用本机 3D66 车模及其贴图。预览沿用本页所列场景、天空、材质和地理资料的来源与许可。
+
 ## V6.0 路线与地形资料
 
 - `data/expeditions.json` 含源道路编号、图册范围、参考轨迹、里程对照及驾驶中心线。道路、铁路、水体与地点 © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright)，摘录来源为 Geofabrik Tibet / Qinghai，与 data/atlas-sources.txt 相同。OSM 衍生数据库按 [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) 提供。

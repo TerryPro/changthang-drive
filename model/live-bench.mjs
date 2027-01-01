@@ -19,7 +19,7 @@ try{
   const alignment=process.env.ALIGNMENT||'scenic';
   const slot=['original','scenic'].includes(alignment)?'namco-v6-'+alignment:'namco';
   await page.addInitScript(({key,slot,s})=>localStorage.setItem(key,JSON.stringify({[slot]:{s}})),{key:local?'changthang.local.v1':'changthang.journey.v1',slot,s:Number(process.env.START||12450)});
-  const url=host.url+'?route=namco&alignment='+alignment+'&car=tank300&weather=clear&time=day&resolution=fixed&quality=high&optics=film';
+  const url=host.url+'?drive=1&route=namco&alignment='+alignment+'&car=tank300&weather=clear&time=day&resolution=fixed&quality=high&optics=film';
   await page.goto(url,{timeout:120000});
   await page.waitForSelector('#loader.done',{state:'attached',timeout:110000});
   const run=await page.evaluate(()=>{

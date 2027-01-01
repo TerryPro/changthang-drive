@@ -8,7 +8,86 @@
 <title>羌塘无人区 · CHANGTHANG</title>
 <style>/*STYLE*/</style>
 </head>
-<body>
+<body data-phase="choose">
+<main id="launch" aria-label="出发大厅">
+  <div id="journey-art" aria-hidden="true"></div>
+  <header class="launch-head">
+    <div class="launch-brand">
+      <svg viewBox="0 0 54 41" aria-hidden="true"><path d="m2 31 14-21 6 7L33 3l19 28H2Zm20-14-9 14m15-21 5 6 4-6M19 38c7-4 12 1 22-3"/></svg>
+      <div>羌塘驾驶<small>CHANGTHANG DRIVE</small></div><b>V6.0</b>
+    </div>
+    <div class="launch-utilities">
+      <button id="launch-help" aria-haspopup="dialog"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9 9a3 3 0 1 1 4.1 2.8c-1 .5-1.1 1-1.1 2M12 17h.01"/></svg>操作指南</button>
+      <button id="launch-settings" aria-haspopup="dialog"><svg viewBox="0 0 24 24"><path d="M3 7h10m4 0h4M3 17h4m4 0h10"/><circle cx="15" cy="7" r="2.6"/><circle cx="9" cy="17" r="2.6"/></svg>设置</button>
+      <button id="launch-full" aria-label="切换全屏" title="切换全屏"><svg viewBox="0 0 24 24"><path d="M3 9V4h6m6 0h6v5m0 6v5h-6m-6 0H3v-5"/></svg></button>
+    </div>
+  </header>
+  <div class="launch-grid">
+    <section class="destination" aria-live="polite">
+      <div class="launch-kicker"><i></i><span id="launch-region"></span></div>
+      <h1 id="launch-name"></h1>
+      <p id="launch-description"></p>
+      <div class="trip-facts">
+        <span><svg viewBox="0 0 24 24"><path d="m3 5 6-2 6 2 6-2v16l-6 2-6-2-6 2zm6-2v16m6-14v16"/></svg><span id="launch-length"></span></span>
+        <span><svg viewBox="0 0 24 24"><path d="M6 20 9 4m9 16L15 4M12 6v3m0 5v4"/></svg><span id="launch-drive-length"></span></span>
+        <span><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/></svg><span id="launch-duration"></span></span>
+      </div>
+    </section>
+    <section class="departure" aria-labelledby="launch-plan">
+      <h2 id="launch-plan">出发设置</h2>
+      <div id="launch-modes">
+        <span class="plan-label">路线模式</span>
+        <div class="segments" role="group" aria-label="路线模式">
+          <button data-mode="scenic">精华驾驶</button><button data-mode="original">原长驾驶</button>
+        </div>
+      </div>
+      <div>
+        <span class="plan-label">选择车辆</span>
+        <div id="launch-cars" class="segments" role="group" aria-label="选择车辆">
+          <button data-vehicle="tank300"><svg viewBox="0 0 40 22"><path d="M2 15V8h3l1-4h18l4 5 8 1 2 5v2h-4m-7 0H14m-7 0H2v-2M8 9V6h6v3zm9 0V6h5l2 3zM9 2h13"/><circle cx="10.5" cy="17" r="3"/><circle cx="30.5" cy="17" r="3"/></svg>坦克 300</button>
+          <button data-vehicle="expedition"><svg viewBox="0 0 40 22"><path d="M2 16V9l5-4h16l6 5 7 1 2 5v1h-4m-7 0H14m-7 0H2v-2M8 10l2-3h5v3zm10 0V7h4l3 3zM9 2h9v2H9zm11 0h4v2h-4z"/><circle cx="10.5" cy="17" r="3"/><circle cx="30.5" cy="17" r="3"/></svg>经典探险车</button>
+        </div>
+      </div>
+      <div class="launch-pair">
+        <label><span class="plan-label">出发时段</span><span class="launch-select"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 6v6l4 2"/></svg><select id="launch-time" aria-label="出发时段"></select></span></label>
+        <label><span class="plan-label">天气</span><span class="launch-select"><svg viewBox="0 0 24 24" aria-hidden="true"></svg><select id="launch-weather" aria-label="天气"></select></span></label>
+      </div>
+      <div>
+        <span class="plan-label">驾驶方式</span>
+        <div id="launch-seats" class="segments" role="group" aria-label="驾驶方式">
+          <button data-seat="manual">手动驾驶</button><button data-seat="driver">自动 · 主驾</button><button data-seat="passenger">自动 · 副驾</button>
+        </div>
+      </div>
+      <div class="launch-actions">
+        <div id="launch-resume" hidden><span id="save-summary"></span><button id="fresh-ride">从起点出发</button></div>
+        <button id="depart"><span>开始驾驶</span><svg viewBox="0 0 24 24"><path d="M3 12h17m-7-7 7 7-7 7"/></svg></button>
+      </div>
+    </section>
+    <section class="launch-gallery" aria-labelledby="gallery-label">
+      <div class="gallery-bar"><h2 id="gallery-label">选择路线</h2>
+        <div id="collections" role="group" aria-label="线路组">
+          <button data-book="survey">实景路线</button><button data-book="highlights">V5 风景线</button>
+          <button data-book="classic">经典原创</button><button data-book="geo">地理改编</button>
+        </div>
+        <span id="selection-count"></span>
+      </div>
+      <div id="destinations" role="group" aria-label="选择路线"></div>
+    </section>
+  </div>
+  <dialog id="preflight" aria-labelledby="preflight-title">
+    <header><h2 id="preflight-title"></h2><button aria-label="关闭" id="preflight-close">×</button></header>
+    <div id="other-options"></div>
+    <dl id="driving-guide" hidden>
+      <dt>W / S</dt><dd>油门、刹车与倒车</dd><dt>A / D</dt><dd>向左、向右转向</dd>
+      <dt>空格 / R</dt><dd>手刹、回正车辆</dd><dt>J / Z</dt><dd>自动驾驶、切换座位</dd>
+      <dt>C / G</dt><dd>车内外视角、航拍</dd><dt>N / L</dt><dd>全屏地图、行程设置</dd>
+      <dt>Tab / Esc</dt><dd>旅途与调校、暂停</dd><dt>手柄</dt><dd>方向键选择，A 确认，B 返回</dd>
+      <dt>触屏</dt><dd>使用画面下方的方向键和踏板</dd>
+    </dl>
+    <button id="preflight-done">完成</button>
+  </dialog>
+</main>
+
 <canvas id="view"></canvas>
 <audio id="soundtrack" preload="none"></audio>
 
@@ -244,6 +323,7 @@
       <h2 id="pause-title">已暂停</h2>
       <p class="pad-note" id="pad-note" role="status" hidden></p>
       <button type="button" class="primary" data-action="pause">继续行驶</button>
+      <button type="button" data-action="home" class="link">保存并返回选程</button>
       <p class="pad-hint for-pad">手柄按<kbd data-pad="a">A</kbd>继续</p>
       <div class="options">
         <button type="button" data-action="routes">行程设置</button>
@@ -318,6 +398,7 @@
       <button type="button" id="next-road" class="primary">下一程</button>
       <button class="link" id="cancel-link" hidden>停止连驾</button>
       <button type="button" class="link" data-action="restart">再走一程</button>
+      <button type="button" class="link" data-action="home">返回选程</button>
       <button class="link" data-action="atlas">地图与统计</button>
       <button type="button" class="link" data-action="routes">行程设置</button>
       <p class="pad-hint for-pad">手柄按<kbd data-pad="a">A</kbd>再走一程</p>
@@ -365,8 +446,8 @@
   </svg>
   <h2 id="loader-title">羌塘无人区</h2>
   <p id="loader-text">正在铺开高原</p>
-  <i class="bar"></i>
-  <button type="button" class="primary" id="reload" hidden>重新载入</button>
+  <progress id="loader-progress" value="4" max="100" aria-label="场景载入进度"></progress>
+  <button type="button" class="primary" id="reload" hidden>返回选程</button>
 </div>
 
 <script>/*BUNDLE*/</script>

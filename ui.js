@@ -147,8 +147,10 @@ export function createUI(action, input, settings, options, configure, journal, j
       button.textContent = text;
       button.setAttribute('aria-pressed', String(settings[key] === value));
       button.onclick = () => {
-        configure(key, value);
-        buttons.forEach(b => b.setAttribute('aria-pressed', String(b === button)));
+        const pending=configure(key, value);
+        const sync=()=>buttons.forEach(b=>b.setAttribute('aria-pressed',String(b.dataset[key]===settings[key])));
+        if(pending)pending.then(sync);
+        else sync();
         button.focus({ preventScroll: true });
       };
       row.append(button);
@@ -254,6 +256,7 @@ export function createUI(action, input, settings, options, configure, journal, j
       const target = new URL(location.href);
       target.searchParams.set('route', button.dataset.route);
       for (const [key, value] of Object.entries(settings)) target.searchParams.set(key, value);
+      target.searchParams.set('drive','1');
       location.assign(target.href);
       return;
     }
@@ -270,7 +273,6 @@ export function createUI(action, input, settings, options, configure, journal, j
     // 暂停菜单里的回正 / 隐藏界面：执行后直接回到画面
     if (overlay === 'pause' && (name === 'reset' || name === 'hud')) action('pause');
   });
-  el.reload.addEventListener('click', () => window.location.reload());
 
   if (!document.fullscreenEnabled && !document.webkitFullscreenEnabled) {
     root.querySelector('.fs').hidden = true;

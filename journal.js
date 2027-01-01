@@ -1,13 +1,10 @@
 // 与路线模块解耦，选线和创建车辆之前即可读取偏好。验收页面不接触玩家存档。
-const query = new URLSearchParams(globalThis.location?.search);
+import {departureQuery,journalKey,journalSlot,readJournal} from './preferences.js';
+const query = departureQuery();
 const testing = query.has('test');
-const key = testing ? 'changthang.test' : (typeof __LOCAL_TANK__ !== 'undefined' && __LOCAL_TANK__ ? 'changthang.local.v1' : 'changthang.journey.v1');
+const key = journalKey(testing);
 const enabled = !!globalThis.location && (!testing || query.has('save'));
-let saved = {};
-try {
-  const data = enabled && JSON.parse(localStorage.getItem(key));
-  if (data && typeof data === 'object' && !Array.isArray(data)) saved = data;
-} catch { /* 无效存档或浏览器禁止存储 */ }
+const saved = enabled?readJournal(key):{};
 
 export const initialRoute = query.get('route') ?? saved.route;
 export function preference(name, values, fallback) {
@@ -18,7 +15,7 @@ const valid = (value, max = 1e10) => Number.isFinite(value) && value >= 0 && val
 
 export function createJournal(route, settings) {
   if(!saved.tour || typeof saved.tour!=='object' || Array.isArray(saved.tour))saved.tour={};
-  const slot = route.path ? route.id+'-v6-'+settings.alignment : route.geo ? route.id + '-geo' : route.id;
+  const slot = journalSlot(route.id,settings.alignment);
   const previous = saved[slot];
   const distance = s => route.distanceAt(Math.min(route.length, Math.max(0, s)));
   // 每 20 米记录一次实际穿过的中点。掉头、重走、直接选段均不会重复计入。
@@ -45,6 +42,7 @@ export function createJournal(route, settings) {
       world: state.finished ? 0 : state.world,
       branch: !state.finished && !!branch,
       s: state.finished ? 0 : Math.max(0, Math.min(route.length, s)),
+      reference: state.finished ? 0 : distance(s),
       elapsed: state.finished ? 0 : state.seconds, start: state.finished ? 0 : state.startMeters,
       meters: stats.meters, seconds: stats.seconds, peak: stats.peak, visited: visited.join(''),
     };

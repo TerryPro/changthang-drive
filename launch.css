@@ -1,0 +1,249 @@
+/* First paint is entirely 2D. Keep timers, audio, controls and WebGL out of
+   the route picker; only the cover of the chosen vehicle needs to change. */
+body[data-phase=choose] > :not(#launch):not(script),
+body:not([data-phase=choose]) #launch {display:none}
+#launch {
+  --gold:#ffbd68;--softwhite:#d6e3ec;--stroke:#ffffff24;
+  --pad:clamp(28px,4.7vw,100px);
+  --panel:clamp(350px,28vw,448px);
+  isolation:isolate;position:fixed;inset:0;color:#fff;background:#08141e;
+  overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;
+  display:flex;flex-direction:column;padding:0 var(--pad);touch-action:manipulation;
+}
+#journey-art,#journey-art:after {position:absolute;inset:0;z-index:-1;pointer-events:none}
+#journey-art {
+  background-color:#203340;background-position:40% 55%;background-size:cover;
+}
+#journey-art:after {
+  content:"";background:
+    linear-gradient(180deg,#040f1ed9 0%,#071a2d50 22%,#09142500 52%,#08142028 64%,#06121fdf 83%,#05101afc 100%),
+    linear-gradient(90deg,#06142675 0%,#0c1e3026 42%,#08162712 53%,#0713218a 78%,#061320db 100%);
+}
+#launch button,#launch select {font-family:var(--sans);letter-spacing:.035em}
+#launch button:focus-visible,#launch select:focus-visible {outline:2px solid var(--gold);outline-offset:3px}
+#launch svg {width:18px;height:18px;stroke-width:1.65;flex:none}
+#launch h2 {font:600 18px/1.35 var(--sans);letter-spacing:.08em}
+.launch-head,.launch-brand,.launch-utilities,.launch-utilities button,.trip-facts,.trip-facts>span,.gallery-bar,#collections,#launch-resume,#preflight header {display:flex;align-items:center}
+.launch-head {min-height:clamp(72px,10.6vh,120px);justify-content:space-between;gap:12px}
+.launch-brand {gap:14px;font:700 22px/1.05 var(--serif);letter-spacing:.22em;text-shadow:0 2px 12px #071e32b3}
+#launch .launch-brand svg {width:56px;height:43px;stroke-width:1.45;color:#fff}
+.launch-brand small {display:block;font:600 9px/1.2 var(--sans);letter-spacing:.18em;margin-top:7px}
+.launch-brand b {font:600 10px/1.1 var(--num);letter-spacing:.08em;color:#ffe1b3;border:1px solid #f7cd9477;padding:5px 7px;border-radius:5px}
+.launch-utilities {gap:8px}
+.launch-utilities button {gap:8px;border-radius:9px;font-size:14px;letter-spacing:.04em;padding:10px 14px}
+.launch-utilities button:hover {background:#ffffff18}
+#launch-full {border:1px solid #ffffff42;padding:10px;margin-left:8px}
+.launch-grid {
+  flex:1;display:grid;grid-template-columns:minmax(0,1fr) var(--panel);
+  grid-template-areas:"where plan" "routes routes";
+  grid-template-rows:1fr auto;align-items:center;
+  gap:clamp(16px,2.8vh,36px) 32px;
+  padding:clamp(8px,1.8vh,24px) 0 clamp(22px,4.5vh,58px);
+}
+.destination {grid-area:where;align-self:start;padding-top:clamp(12px,6vh,92px);text-shadow:0 2px 14px #03122485}
+.launch-kicker {display:flex;align-items:center;gap:13px;font:700 13px/1.4 var(--sans);letter-spacing:.28em;color:#ffe0ab}
+.launch-kicker i {width:37px;height:2px;background:var(--gold)}
+#launch-name {font:700 clamp(48px,5.3vw,88px)/1.25 var(--serif);letter-spacing:.085em;margin:10px 0}
+#launch-description {font-size:clamp(15px,1.16vw,20px);letter-spacing:.065em;line-height:1.75;font-weight:500}
+.trip-facts {gap:0;margin-top:23px;text-shadow:0 1px 6px #021121cc}
+.trip-facts>span {gap:8px;font:600 14px/1.25 var(--sans);font-variant-numeric:tabular-nums}
+.trip-facts>span+span {border-left:1px solid #fff6;padding-left:17px;margin-left:17px}
+#launch .trip-facts svg {color:#ffda99}
+.departure {
+  grid-area:plan;display:flex;flex-direction:column;gap:clamp(14px,2vh,24px);
+  padding:clamp(21px,1.85vw,32px);border-radius:22px;
+  background:linear-gradient(135deg,rgba(13,30,45,.86),rgba(6,17,28,.92));
+  backdrop-filter:blur(23px);border:1px solid #e0f3ff3b;box-shadow:0 16px 60px #030b1542;
+}
+#launch-plan {display:flex;align-items:center;gap:14px}
+#launch-plan:after {content:"";height:1px;flex:1;background:var(--stroke)}
+.plan-label {display:block;font-size:13px;line-height:1.25;color:var(--softwhite);font-weight:500;letter-spacing:.065em;margin-bottom:8px}
+.departure .segments,.launch-select {display:flex;background:#08121e99;border:1px solid var(--stroke);border-radius:11px}
+.departure .segments {gap:3px;padding:4px}
+.departure .segments button {
+  flex:1;display:flex;align-items:center;justify-content:center;gap:6px;border-radius:7px;
+  min-height:36px;font-size:13px;font-weight:500;white-space:nowrap;color:#c2d0db;
+}
+#launch #launch-cars svg {width:32px;height:20px;stroke-width:1.5}
+#launch-seats button {font-size:12.5px;letter-spacing:0}
+.departure .segments button:hover {background:#ffffff0e}
+.departure .segments button[aria-pressed=true] {color:#ffe1b4;background:#473828;box-shadow:inset 0 0 0 1px #f6be7285}
+.launch-pair {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}
+.launch-select {align-items:center;position:relative}
+.launch-select svg {position:absolute;left:12px;color:var(--gold);pointer-events:none}
+.launch-select:after {content:"";width:6px;height:6px;border:solid #dce4ea;border-width:0 1.5px 1.5px 0;transform:rotate(45deg);position:absolute;right:14px;top:40%;pointer-events:none}
+.launch-select select {appearance:none;width:100%;font-size:14px;line-height:1.3;border:none;cursor:pointer;color:white;background:none;padding:12px 24px 12px 39px;border-radius:10px;min-height:44px}
+#launch option {background:#11212e;color:white}
+#launch-resume {justify-content:space-between;gap:10px;color:#c9dbdf;font-size:12px;margin:0 0 9px}
+#fresh-ride {color:var(--gold);font-size:13px;padding-block:5px}
+#fresh-ride:hover {text-decoration:underline}
+#depart,#preflight-done {background:linear-gradient(104deg,#ffcb80,#ffae4e);color:#211a12;display:flex;align-items:center;justify-content:center;gap:14px;border-radius:12px;min-height:52px;width:100%;font-size:17px;font-weight:700;box-shadow:0 6px 21px #e89f4421}
+#launch #depart svg {width:23px;height:23px;transition:transform .18s}
+#depart:hover,#preflight-done:hover {filter:brightness(1.09)}
+#launch #depart:hover svg {transform:translateX(5px)}
+.launch-gallery {grid-area:routes;min-width:0}
+.gallery-bar {gap:24px;margin-bottom:14px}
+#collections {gap:20px}
+#collections button {color:#b6c5d2;font-size:13px;font-weight:500;padding:6px 0;position:relative}
+#collections button[aria-pressed=true],#collections button:hover {color:var(--gold)}
+#collections button[aria-pressed=true]:after {content:"";height:2px;background:currentColor;position:absolute;bottom:0;left:2px;right:2px}
+#selection-count {margin-left:auto;font:600 13px/1.25 var(--num);letter-spacing:.15em;color:#d2e0eb}
+#destinations {display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:clamp(8px,1vw,18px)}
+#destinations button {height:clamp(90px,13vh,172px);position:relative;border-radius:12px;overflow:hidden;isolation:isolate;background:#152938;box-shadow:inset 0 0 0 1px #ffffff51}
+#destinations button:before {content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(#0720370a 15%,#06121e12 40%,#020e1af5 100%)}
+#destinations img {position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:41% 55%;z-index:-2;transition:transform .25s}
+#destinations button:hover img {transform:scale(1.06)}
+#destinations button span {position:absolute;bottom:11px;left:10px;right:10px;text-align:left;font-size:clamp(12px,1vw,16px);font-weight:600;white-space:nowrap;text-shadow:0 1px 5px black}
+#destinations button[aria-pressed=true] {outline:2px solid var(--gold);outline-offset:-2px}
+#destinations button[aria-pressed=true]:after {content:"✓";position:absolute;right:9px;top:8px;width:19px;height:19px;line-height:19px;font-size:13px;border-radius:50%;background:#ffbe69;color:#172431;font-weight:800}
+#destinations button:focus-visible {box-shadow:inset 0 0 0 4px white}
+#preflight {position:fixed;margin:auto;inset:0;color:var(--white);background:#10202d;border:1px solid #ffffff33;padding:24px;border-radius:20px;width:min(580px,94vw);max-height:93dvh;overflow:auto;touch-action:pan-y}
+#preflight::backdrop {background:#03101ca8;backdrop-filter:blur(10px)}
+#preflight header {justify-content:space-between;margin-bottom:18px}
+#preflight-close {font-size:26px;width:34px}
+#other-options {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:15px}
+#other-options label {font-size:13px;color:#cbd7df}
+#other-options select {display:block;width:100%;font-size:15px;color:white;padding:10px 8px;background:#192e3d;border:1px solid #ffffff2e;border-radius:8px;margin-top:6px;cursor:pointer}
+#driving-guide {display:grid;grid-template-columns:1fr 2fr;gap:14px 8px;font-size:14px}
+#driving-guide dt {color:var(--gold);font-weight:600}
+#preflight-done {margin-top:22px;min-height:45px;font-size:15px}
+#loader-progress {appearance:none;border:0;width:260px;max-width:75vw;height:4px;border-radius:5px;overflow:hidden;margin-top:26px;background:#ffffff30;accent-color:#ffc57d}
+#loader-progress::-webkit-progress-bar {background:#ffffff30}
+#loader-progress::-webkit-progress-value {background:#ffc57d;transition:width .3s}
+#loader.failed #loader-progress {display:none}
+@media(min-width:981px) and (max-height:800px){
+  .launch-head {min-height:66px}
+  .launch-grid {padding-top:4px;padding-bottom:22px;row-gap:14px}
+  .destination {padding-top:4vh}
+  .departure {gap:13px;padding:19px 22px}
+  #depart {min-height:46px}
+  .gallery-bar {margin-bottom:10px}
+}
+@media(min-width:981px) and (max-height:710px){
+  .launch-head {min-height:56px}
+  .launch-grid {row-gap:6px;padding:0 0 12px}
+  .departure {gap:9px;padding:13px 16px}
+  .plan-label {margin-bottom:4px}
+  .departure .segments button {min-height:30px}
+  .launch-select select {min-height:38px;padding-block:8px}
+  #destinations button {height:78px}
+  .gallery-bar {margin-bottom:7px}
+  #launch-plan {display:none}
+}
+@media(max-width:980px) {
+  #launch {--pad:23px;--panel:318px}
+  #launch-cars button {font-size:12px}
+  .launch-grid {column-gap:16px}
+  #destinations {grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:minmax(132px,1fr);overflow-x:auto;padding:3px;scrollbar-width:thin;scrollbar-color:#ffffff4d transparent;touch-action:pan-x pan-y}
+  #destinations button {height:95px}
+  .departure {padding:17px;gap:13px}
+  #launch-description {font-size:14px}
+  #launch-name {font-size:42px}
+  .trip-facts {flex-wrap:wrap;gap:7px}
+  .trip-facts>span {font-size:12px}
+  .trip-facts>span+span {margin-left:0;padding-left:9px}
+  #journey-art {background-position:38% center}
+}
+@media(max-width:800px) {
+  #launch {--pad:clamp(16px,4.5vw,32px)}
+  .launch-head {min-height:66px}
+  #journey-art {height:clamp(335px,84vw,510px);background-position:26% center}
+  #journey-art:after {background:linear-gradient(180deg,#091629af,#07182d28 75%,#08141e),linear-gradient(90deg,#06132383,transparent 78%)}
+  .launch-brand {font-size:17px;gap:8px}
+  #launch .launch-brand svg {width:39px}
+  .launch-brand small {font-size:7px}
+  .launch-brand b,#launch-full,#selection-count {display:none}
+  #launch .launch-utilities button {font-size:12px;padding:7px;gap:4px}
+  .launch-utilities {gap:0}
+  .launch-grid {grid-template-columns:1fr;grid-template-areas:"where" "routes" "plan";gap:14px;padding:0 0 22px}
+  .destination {min-height:clamp(204px,59vw,360px);padding-top:9px;display:flex;flex-direction:column}
+  #launch-name {font-size:clamp(31px,8vw,44px);margin:5px 0}
+  .launch-kicker {font-size:10px}.launch-kicker i {width:23px}
+  #launch-description {font-size:12px}
+  .trip-facts {margin-top:auto;padding-top:6px}
+  .trip-facts>span {font-size:11px;gap:4px}
+  #launch .trip-facts svg {width:14px;height:14px}
+  .gallery-bar {gap:10px;justify-content:space-between;margin-bottom:5px}
+  #launch .gallery-bar h2 {font-size:14px}
+  #collections {gap:10px}
+  #collections button {letter-spacing:0;font-size:11px}
+  #destinations {grid-auto-columns:114px;padding-bottom:6px}
+  #destinations button {height:76px;border-radius:8px}
+  #destinations button span {left:9px;bottom:8px}
+  .departure {padding:16px;gap:12px}
+  #launch .departure h2 {font-size:16px}
+  .plan-label {margin-bottom:5px;font-size:12px}
+  #launch .segments button {min-height:32px}
+  #launch .launch-select select {padding-block:8px;min-height:38px}
+  #depart {min-height:44px}
+}
+@media(max-width:370px){
+  #launch .launch-utilities svg,.gallery-bar h2 {display:none}
+  .launch-utilities button {white-space:nowrap}
+  #collections {width:100%;justify-content:space-between}
+  .trip-facts>span {font-size:10px}
+  #other-options {grid-template-columns:1fr}
+}
+
+@media(orientation:landscape) and (min-width:620px) and (max-height:600px){
+  #launch {--pad:2.8vw;--panel:clamp(273px,36vw,360px)}
+  #journey-art {height:100%;background-size:84% auto;background-repeat:no-repeat;background-position:left center}
+  #journey-art:after {background:linear-gradient(180deg,#0615249c,transparent 51%,#08141ec4 84%,#08141e),linear-gradient(90deg,#0615246b,transparent 38%,#08141e 84%)}
+  .launch-head {min-height:48px}
+  .launch-grid {grid-template-columns:minmax(0,1fr) var(--panel);grid-template-areas:"where plan" "routes plan";gap:8px 18px;padding:0 0 12px}
+  #launch .launch-brand svg {width:34px;height:31px}
+  .launch-brand {font-size:15px;gap:8px}
+  .launch-brand small {font-size:6px;margin-top:4px}
+  .launch-utilities button {padding:6px;font-size:12px}
+  #launch-full {padding:6px}
+  .destination {min-height:0;padding-top:6px}
+  #launch-description {display:none}
+  #launch-name {font-size:clamp(28px,4.1vw,42px);margin:3px 0}
+  .launch-kicker {font-size:10px}
+  .trip-facts {margin-top:5px;gap:6px}
+  .trip-facts>span {font-size:11px;gap:4px}
+  .trip-facts>span+span {padding-left:6px;margin:0}
+  #launch .trip-facts svg {width:13px;height:13px}
+  .departure {padding:14px;gap:10px;border-radius:15px}
+  .departure .plan-label {margin-bottom:4px;font-size:11px}
+  #launch-plan,.gallery-bar h2,#selection-count {display:none}
+  #launch .departure .segments button {font-size:12px;min-height:28px}
+  .departure .segments {padding:3px}
+  .launch-select select {min-height:32px;padding-block:6px;font-size:12px}
+  #depart {min-height:38px;font-size:14px}
+  .gallery-bar {margin-bottom:2px}
+  #collections {gap:15px}
+  #collections button {font-size:12px}
+  #destinations {grid-template-columns:none;grid-auto-columns:minmax(100px,1fr);grid-auto-flow:column;overflow-x:auto;gap:7px;padding:2px;scrollbar-width:thin}
+  #destinations button {height:clamp(52px,16vh,90px);border-radius:7px}
+  #destinations button span {font-size:11px;left:7px;bottom:6px}
+}
+@media(orientation:landscape) and (max-height:420px){
+  .departure .plan-label {display:none}
+  .departure {padding:12px;gap:8px}
+  #launch-resume {margin:0 0 2px}
+}
+@media(prefers-reduced-motion:reduce){#launch *{transition:none}}
+
+#loader.has-view {
+  background:linear-gradient(155deg,#071729ad,#06121ee8 64%),var(--departure-view) 40% 55% / cover no-repeat;
+}
+#loader.has-view #loader-title {font-size:clamp(22px,3vw,38px);margin-top:20px}
+#loader.has-view #loader-text {font-size:14px;color:#e0e7ec}
+@media(min-width:801px) and (max-aspect-ratio:6/5){
+  .destination {align-self:start;padding-top:4vh}
+  #journey-art {background-position:47% center}
+  .launch-grid {grid-template-columns:minmax(0,1fr) 316px}
+  .departure {padding:17px}
+  #launch-name {font-size:clamp(39px,5vw,57px)}
+}
+@media(max-width:500px) and (max-height:790px) and (orientation:portrait){
+  #launch .launch-head {min-height:53px}
+  #journey-art {height:295px}
+  .destination {min-height:204px}
+  #launch-description {display:none}
+  .launch-grid {gap:8px}
+  .departure {gap:9px;padding:12px 14px}
+  #launch-plan {display:none}
+  .departure .plan-label {font-size:11px}
+}

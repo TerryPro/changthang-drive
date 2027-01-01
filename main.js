@@ -131,6 +131,14 @@ function applyQuality() {
   followSun();
 }
 
+let pendingParts,requestedCar;
+function prepareTank(){
+  if(!pendingParts)pendingParts=(__LOCAL_TANK__?loadLocalTank(assets):
+    new GLTFLoader().loadAsync(assets['tank-parts.glb']).then(model=>model.scene))
+    .then(parts=>{tankParts=parts})
+    .finally(()=>{pendingParts=null});
+  return pendingParts;
+}
 function attachVehicle() {
   view.detail=0;
   if (vehicle) chassis.remove(vehicle.root);
@@ -151,7 +159,16 @@ function attachVehicle() {
 }
 
 function configure(key, value) {
+  if(key==='car')requestedCar=value;
   if (settings[key] === value) return;
+  if(key==='car'&&value==='tank300'&&!tankParts){
+    ui.toast('正在加载坦克 300…');
+    return prepareTank().then(()=>{
+      if(requestedCar===value)configure(key,value);
+    },()=>{
+      if(requestedCar===value)ui.toast('车辆加载失败，仍使用原车辆');
+    });
+  }
   settings[key] = value;
   // Preserve independent, instant weather presets on the older routes.
   if(key==='weather'&&!route.highlight){drive.snowpack=0;drive.dampness=0;}
@@ -163,6 +180,7 @@ function configure(key, value) {
     const nextWorld=['scenic','original','highlights'].includes(value);
     url.searchParams.set('route',nextWorld===!!route.highlight?route.id:nextWorld?'namco':'lake');
     if(survey&&['scenic','original'].includes(value))url.searchParams.set('resumeAt',String(Math.round(route.distanceAt(drive.s))));
+    url.searchParams.set('drive','1');
     location.assign(url.href);
     return;
   }
@@ -512,6 +530,13 @@ canvas.addEventListener('dblclick',()=>{
 function action(name) {
   if (name === 'fullscreen') { toggleFullscreen(); return; }
   if (!state.ready) return;
+  if(name==='home'){
+    save();
+    const url=new URL(location.href);
+    for(const k of ['drive','resumeAt','passage','test','save'])url.searchParams.delete(k);
+    location.assign(url.href);
+    return;
+  }
   if(state.touring && name!=='tour')return;
   if(state.walking && name!=='walk')return;
   switch (name) {
@@ -1106,7 +1131,12 @@ function fail(error) {
 }
 
 // ---------------------------------------------------------------- 启动
-async function boot() {
+async function boot({fresh=false,seat='manual'}={}) {
+  const progress=(label,percent)=>{
+    document.getElementById('loader-text').textContent=label;
+    document.getElementById('loader-progress').value=percent;
+  };
+  progress('正在准备车辆与天空',15);
   renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   renderer.toneMapping = THREE.NoToneMapping;
@@ -1121,11 +1151,10 @@ async function boot() {
   // Layer 1 contains sub-pixel details omitted from the mirror cameras.
   camera.layers.enable(1);
 
-  const [panorama, parts] = await Promise.all([
+  const [panorama] = await Promise.all([
     new THREE.TextureLoader().loadAsync(assets['sky.webp']),
-    __LOCAL_TANK__ ? loadLocalTank(assets) : new GLTFLoader().loadAsync(assets['tank-parts.glb']),
+    settings.car==='tank300'?prepareTank():null,
   ]);
-  tankParts = __LOCAL_TANK__ ? parts : parts.scene;
   panorama.colorSpace = THREE.SRGBColorSpace;
   panorama.wrapS = THREE.RepeatWrapping;
   initAtmosphere(panorama.image);
@@ -1135,13 +1164,16 @@ async function boot() {
   createLights();
   cinema=createCinema(renderer,scene,camera,sun);
 
+  progress('正在构建道路与地形',42);
   land = await createTerrain(scene, assets, panorama,renderer);
+  progress('正在铺设远山与沿途景物',66);
   relief = await createRelief(scene,assets,land.rock,land.dem);
   reflectLake = lakeReflection(sky,relief.ridge,land.water);
   nature = await createNature(scene,assets);
   tracks = createTracks(scene,chassis);
   journey = createJourney(scene);
   props = path ? createPassDetails(scene,land) : createLandmarks(scene, land.rock);
+  progress('正在准备座舱和驾驶系统',83);
   attachVehicle();
   scene.add(chassis);
   updateEnvironment = environment(scene, sun, fill, chassis, land);
@@ -1200,18 +1232,25 @@ async function boot() {
     if(Number.isFinite(m))Object.assign(journal.resume,{s:route.station(clamp(m,0,route.total)),branch:false,start:m,seconds:0});
     entered.searchParams.delete('resumeAt');history.replaceState(null,'',entered);
   }
+  if(fresh)Object.assign(journal.resume,{s:0,start:0,branch:false,world:0,seconds:0});
   restart(journal.resume.s, journal.resume.branch, journal.resume.world);
   state.seconds = journal.resume.seconds;
   state.started = state.seconds > 0;
   state.startMeters = journal.resume.start;
   state.ready = true;
   const connected=tour.arrival();
-  save();
+  if(!connected&&seat!=='manual'){
+    if(drive.engine.phase==='off')drive.ignition();
+    selectSeat(seat==='passenger');
+  }
+  progress('正在准备首帧画面',94);
   if(connected)ui.toast('已进入 '+route.title+' · 点击画面恢复声音');
   if (!connected && journal.resume.s > 1) ui.toast('已恢复行程 · 按 N 查看地图与选段');
   updateUI();
   render();
   vehicle.prewarmMirrors(renderer, scene);
+  save();
+  progress('准备出发',100);
   ui.ready();
 
   if (testMode) {
@@ -1251,4 +1290,6 @@ async function boot() {
   requestAnimationFrame(frame);
 }
 
-boot().catch(fail);
+export function start(trip){
+  return boot(trip).catch(fail);
+}

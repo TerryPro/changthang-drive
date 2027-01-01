@@ -60,6 +60,7 @@ export function memories(journal,state,d,save,toast){
         state.importing=true;
         const url=new URL(location.href);
         for(const k of ['route','passage',...Object.keys(j.settings)])url.searchParams.delete(k);
+        url.searchParams.set('drive','1');
         location.replace(url.href);
       }catch(e){status.textContent='导入失败 · '+e.message;}
     };

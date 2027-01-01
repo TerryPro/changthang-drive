@@ -32,7 +32,8 @@ export async function serveSource({local=false,source=root,port=0}={}){
     .filter(f=>f.isFile()&&/\.mp3$/i.test(f.name)).map(f=>f.name).sort((a,b)=>a.localeCompare(b,'zh',{numeric:true}));
   for(const s of songs)mount('music/'+encodeURIComponent(s),'music/'+s);
   const imports={three:'/three/build/three.module.js','three/addons/':'/three/examples/jsm/','game-assets':'/assets.js'};
-  const script='<script type="importmap">'+JSON.stringify({imports})+'</script><script>const __FULL__=true,__LOCAL_TANK__='+local+',__LOCAL_MP3__='+JSON.stringify(songs).replaceAll('<','\\u003c')+';</script><script type="module" src="/main.js"></script>';
+  const entry=files.has('/launch.js')?'/launch.js':'/main.js';
+  const script='<script type="importmap">'+JSON.stringify({imports})+'</script><script>const __FULL__=true,__LOCAL_TANK__='+local+',__LOCAL_MP3__='+JSON.stringify(songs).replaceAll('<','\\u003c')+';</script><script type="module" src="'+entry+'"></script>';
   const server=http.createServer(async(req,res)=>{
     const url=req.url.split('?')[0];
     const refuse=()=>res.writeHead(404).end();
