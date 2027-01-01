@@ -7,6 +7,8 @@
   "scripts": {
     "build": "node build.mjs",
     "maps": "node model/export-maps.mjs",
+    "test:maps": "node model/check-north.mjs",
+    "test:cockpit": "node model/check-cockpit.mjs",
     "test:exe": "node windows/check.mjs",
     "test:exe:local": "node windows/check.mjs --local-tank",
     "build:exe": "node windows/package.mjs",

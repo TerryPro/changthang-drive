@@ -983,7 +983,32 @@ kbd {
 #routes button{scroll-margin-top:75px}
 
 #atlas{scrollbar-width:thin;scrollbar-color:#81b4aa #0c212a}
-#atlas .atlas-body{width:min(1180px,100%,max(730px,192vh - 325px));max-height:none}
+#atlas .atlas-body{width:min(920px,100%);max-height:none}
+@media(min-width:960px){
+  #atlas .atlas-body{
+    width:min(100%,1460px,max(948px,125vh + 74px));
+    display:grid;grid-template-columns:minmax(0,1fr) 328px;gap:0 16px;align-items:start;
+    grid-template-rows:auto auto auto auto auto auto 1fr;
+  }
+  #atlas .atlas-body>header{grid-column:1/-1}
+  #atlas .panorama-block{grid-row:2/8;min-width:0}
+  #atlas .map-box{flex-direction:column;align-items:stretch;margin-top:8px;padding:14px}
+  #atlas .map-box>div{display:grid;gap:8px}
+  #atlas .journal,#atlas #segments{grid-template-columns:repeat(2,minmax(0,1fr))}
+  #atlas #segments button{padding:8px;gap:7px}
+  #atlas #segments span{font-size:13px}
+  #atlas #segments small{font-size:10px}
+  #atlas #spurs{display:grid;grid-template-columns:1fr 1fr;gap:4px}
+  #atlas #spurs b{grid-column:span 2}
+  #atlas #spurs button{font-size:11px;padding:7px}
+  #atlas .atlas-body>footer{flex-direction:column;gap:7px;margin-bottom:14px}
+  #atlas .atlas-body>footer button{font-size:12px;padding:7px 8px}
+  #atlas .map-key{gap:16px}
+}
+@media(min-width:960px) and (max-width:1100px){
+  #atlas .atlas-body{grid-template-columns:minmax(0,1fr) 300px}
+  #atlas .panorama-block button{padding:6px 7px}
+}
 #atlas .atlas-body>header div{display:flex;flex-wrap:wrap;align-items:center;gap:4px 18px}
 #atlas .atlas-body>header h2{order:-1;font-size:20px;margin:0}
 #atlas .atlas-body>header small{font-size:10px}
@@ -992,23 +1017,38 @@ kbd {
 .panorama-block{margin:8px 0;background:#0a1922aa;border:1px solid #b6ccc739;border-radius:15px;overflow:hidden}
 .panorama-block nav,#map-selection,.map-key{display:flex;align-items:center;gap:8px;padding:9px 14px}
 .panorama-block nav span,.map-key{font-size:12px;color:#b6ceca}
-.panorama-block nav span,#map-place{margin-right:auto}
+.panorama-block nav b,#map-place{margin-right:auto}
+#map-layers[aria-pressed=true]{color:#9bf1d5;border-color:#88dcc6aa}
+#map-ll{color:#f8d49c;font:500 13px var(--num)}
+#map-error,.panorama-block .credits{text-align:center;color:#bfd2d7;font-size:11px;line-height:1.65;padding:0 6px 10px}
+#map-error{font-size:14px;color:#ffdb9b}
+#atlas:has(.map-window.zoomed){touch-action:auto}
+.map-window.zoomed #panorama{cursor:grab}
+.map-window.zoomed #panorama:active{cursor:grabbing}
 #atlas .panorama-block button{padding:7px 11px}
-.map-window.zoomed{max-height:min(65vh,614px)}
+@media(min-width:681px) and (max-height:700px){
+  #atlas{padding-block:6px}
+  #atlas .atlas-body>header{padding-block:3px}
+  #atlas .panorama-block nav{padding-block:6px}
+  #atlas .panorama-block button{padding:6px 9px}
+}
+.map-window.zoomed{aspect-ratio:5/4;width:100%}
 .map-window{overflow:auto;cursor:crosshair;scrollbar-width:thin;scrollbar-color:#81b4aa #0c212a}
 #panorama{display:block;width:100%;touch-action:pan-x pan-y;max-width:none}
 .map-key{gap:16px;justify-content:center;flex-wrap:wrap}
 .map-key span:before{content:'';display:inline-block;background:#ed6d28;vertical-align:middle;margin-right:6px;width:16px;height:4px;border-radius:3px}
-.map-key span:first-child:before,.map-key span:last-child:before{width:9px;height:9px;border-radius:50%;background:#ed5642}
-.map-key span:nth-child(2):before,.map-key span:last-child:before{background:#82f9d3}
+.map-key span:first-child:before{width:9px;height:9px;border-radius:50%;background:#428dff;box-shadow:0 0 0 1px white}
+.map-key span:nth-child(2):before{background:#82f9d3}
 #map-place{font-weight:500;color:#ffdb9b}
 #map-go{background:#e8ad5a24}
-#atlas .map-box{display:flex;justify-content:space-between;align-items:center;gap:7px;padding:10px;margin:0}
+.atlas-body .map-box{display:flex;justify-content:space-between;align-items:center;gap:7px;padding:10px;margin:0}
 #atlas .map-box div{flex-wrap:wrap}
 #atlas .map-box div:last-child{color:#aecac5}
 @media(max-width:680px){
   #atlas .map-box{display:block}#atlas .map-box div:last-child{margin-top:5px}
-  #atlas .panorama-block nav{padding:8px;gap:4px}
+  #atlas .panorama-block nav{padding:8px;gap:4px;flex-wrap:wrap;justify-content:center}
+  #map-reference{width:100%;text-align:center;padding:3px}
+  #map-ll{width:100%;text-align:center}
   #atlas .panorama-block nav span{display:none}
   #atlas .panorama-block nav b{margin-right:auto;font-size:12px}
   #atlas .panorama-block button{padding:6px;font-size:12px}

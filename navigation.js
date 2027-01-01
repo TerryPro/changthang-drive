@@ -1,7 +1,7 @@
 import { route, stages, stageAt, LENGTH, roadX, roadY, spurs, spurX } from './route.js';
 
 import {bindPanorama} from './panorama.js';
-import {panoramaGrid} from './relief.js';
+import assets from 'game-assets';
 
 const $ = id => document.getElementById(id);
 const km = s => (route.distanceAt(s) / 1000).toFixed(2) + ' km';
@@ -9,7 +9,7 @@ const altitude = s => Math.round(route.baseAltitude + roadY(s));
 const pad = n => String(n).padStart(2,'0');
 
 export function createNavigation(journal, jump) {
-  const panorama=bindPanorama(journal,jump,panoramaGrid);
+  const panorama=bindPanorama(journal,jump,assets);
   const g = $('mini').querySelector('canvas').getContext('2d');
   const cruise = document.querySelector('[data-action="cruise"]');
   const target = cruise.querySelector('b');
@@ -42,12 +42,7 @@ export function createNavigation(journal, jump) {
   function showMap(s) {
     const stats = journal.stats;
     $('here').textContent = '当前位置  ' + km(s) + '  ·  ' + altitude(s) + ' m';
-    if(route.track){
-      const i=Math.max(0,Math.min(route.track.length-1,Math.round(route.distanceAt(s)/100)));
-      const [lon,lat]=route.track[i];
-      $('here').textContent+=' · 参考 '+lat.toFixed(3)+'°N '+lon.toFixed(3)+'°E';
-      $('destination').textContent=route.goal+'  /  地理改编 · © OpenStreetMap 贡献者';
-    }
+    $('destination').textContent='游戏终点　'+route.goal;
     $('odometer').textContent = (stats.meters/1000).toFixed(2) + ' km';
     $('peak').textContent = stats.peak ? stats.peak + ' m' : '—';
     const t = Math.floor(stats.seconds);
@@ -92,7 +87,7 @@ export function createNavigation(journal, jump) {
   return function update(state, overlay, changed) {
     const s = Math.max(0, Math.min(LENGTH, state.s));
     if (overlay === 'atlas' && changed){
-      $('atlas').scrollTop=0;showMap(s);panorama(s,state.branch);
+      $('atlas').scrollTop=0;showMap(s);panorama(s);
     }
     if (overlay || state.hidden) return;
     mini(s, state.x, state.heading);

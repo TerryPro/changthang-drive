@@ -109,13 +109,17 @@
         <button data-action="atlas" aria-label="关闭地图">返回 ×</button>
       </header>
       <section class="panorama-block">
-        <nav><b>全景探索地图</b><span>点选路标或路线</span>
-          <button id="map-minus" aria-label="缩小">−</button><button id="map-reset">全图</button>
+        <nav><b id="map-reference">北向卫星图</b>
+          <button id="map-layers" aria-pressed="true">路网地名</button>
+          <button id="map-location">定位</button>
+          <button id="map-minus" aria-label="缩小">−</button><button id="map-reset" aria-label="显示全图">全图</button>
           <button id="map-plus" aria-label="放大">＋</button><button id="map-download">保存图片</button>
         </nav>
-        <div class="map-window"><canvas id="panorama" width="1920" height="1000" aria-label="山地全景、当前位置、探索轨迹和沿途驿站"></canvas></div>
+        <div class="map-window"><canvas id="panorama" width="1800" height="1440" aria-label="正北朝上的实地道路与卫星影像地图"></canvas></div>
+        <p id="map-error" role="status" hidden></p>
         <div id="map-selection" hidden><b id="map-place"></b><button id="map-go">从这里出发</button></div>
-        <div class="map-key"><span>当前车辆</span><span>已探索</span><span>未探索</span><span>支路与补给</span></div>
+        <div class="map-key"><span>游戏位置映射</span><span>已探索</span><span>实地参考线</span><b id="map-ll"></b></div>
+        <p class="credits">正北朝上 · 点选道路可出发 · 位置按游戏进度折算，非导航地图<br>© OpenStreetMap 贡献者 · ESA WorldCover 2020–21 · Sentinel-2 · CC BY 4.0</p>
       </section>
       <div class="map-box">
         <div><span id="here"></span><span id="destination"></span></div>
@@ -123,7 +127,7 @@
       </div>
       <div class="journal"><div>累计驾驶<b id="odometer"></b></div><div>最高海拔<b id="peak"></b></div>
         <div>驾驶时间<b id="moving-time"></b></div><div>路线探索<b id="discovered"></b></div></div>
-      <div class="stage-heading"><b>自由选段</b><small>选择景区后重新计时</small></div>
+      <div class="stage-heading"><b>游戏选段</b><small>选择景区后重新计时</small></div>
       <div id="segments"></div>
       <div id="spurs"><b>观景支路</b></div>
       <footer><small id="stored"></small><div>

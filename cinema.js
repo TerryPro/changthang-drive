@@ -53,24 +53,28 @@ const fragmentShader=`
 varying vec2 st;
 uniform sampler2D beauty,zmap,history;
 uniform vec2 texel;
-uniform mat4 inverseVP,priorVP;
+uniform mat4 inverseProjection,historyFromEye,historyFromCabin;
+uniform bool cockpit;
 uniform float exposure,weight,night;
 vec3 positionAt(vec2 uv){
-  vec4 p=inverseVP*vec4(uv*2.-1.,texture2D(zmap,uv).r*2.-1.,1.);
+  vec4 p=inverseProjection*vec4(uv*2.-1.,texture2D(zmap,uv).r*2.-1.,1.);
   return p.xyz/p.w;
 }
 void main(){
   vec3 base=texture2D(beauty,st).rgb;
   vec3 lo=base,hi=base,glow=vec3(0.);
   vec3 p=positionAt(st);
-  vec3 n=normalize(cross(dFdx(p),dFdy(p)));
+  vec3 n=cross(dFdx(p),dFdy(p));
+  n/=max(1.e-12,length(n));
   // Horizon integral in four image-space directions. Reject distant surfaces.
+  vec3 adjacent=vec3(0.);
   float ao=0.;
   float z=texture2D(zmap,st).r;
   for(int i=0;i<4;i++){
     float a=float(i)*1.5707963+.33;
     vec2 d=vec2(cos(a),sin(a))*texel;
     vec3 t=texture2D(beauty,st+d).rgb;
+    adjacent+=t*.25;
     lo=min(lo,t);hi=max(hi,t);
     float horizon=0.;
     for(int j=1;j<=3;j++){
@@ -83,13 +87,21 @@ void main(){
     }
     ao+=max(0.,horizon);
   }
-  base=base*(1.-.106*ao*step(z,.99995))+glow*(.018+night*.044);
+  bool cabin=cockpit && -p.z<3.15;
+  // Use the current pixel neighbourhood to antialias fine, subpixel detail.
+  // Keep large flat panels sharp, and avoid feeding light spikes back into history.
+  if(cockpit){
+    float edge=smoothstep(.015,.19,max(max(hi.r-lo.r,hi.g-lo.g),hi.b-lo.b));
+    base=mix(base,adjacent,edge*(cabin?.29:.19));
+  }
+  base=base*(1.-(cabin?.055:.106)*ao*step(z,.99995))+glow*(.018+night*.044);
   // Reproject last frame and reject off-screen/disoccluded history.
-  vec4 previous=priorVP*vec4(p,1.);
-  vec2 uv=previous.xy/max(.0001,previous.w)*.5+.5;
+  vec4 previous=(cabin?historyFromCabin:historyFromEye)*vec4(p,1.);
+  vec3 lastNDC=previous.xyz/max(.0001,previous.w);
+  vec2 uv=lastNDC.xy*.5+.5;
   vec4 old=texture2D(history,uv);
   float valid=step(.0,min(min(uv.x,uv.y),min(1.-uv.x,1.-uv.y)))*step(.001,previous.w);
-  valid*=1.-smoothstep(.0004,.003,abs(old.a-(previous.z/previous.w*.5+.5)));
+  valid*=1.-smoothstep(.0004,.003,abs(old.a-(lastNDC.z*.5+.5)));
   vec3 filtered=mix(base,clamp(old.rgb,lo*.83,hi*1.16),valid*weight);
   gl_FragColor=vec4(filtered,z);
 }`;
@@ -105,7 +117,8 @@ void main(){
 }`;
 export function createCinema(renderer,scene,camera,sun){
   const shadows=cascades(scene,camera,sun);
-  const size=new T.Vector2(),vp=new T.Matrix4();
+  const size=new T.Vector2(),priorVP=new T.Matrix4(),priorCabinVP=new T.Matrix4();
+  const cabinFromEye=new T.Matrix4();
   const priorPosition=new T.Vector3(),priorRotation=new T.Quaternion();
   const capabilities=renderer.extensions.has('EXT_color_buffer_float');
   const target=()=>new T.WebGLRenderTarget(1,1,{type:T.HalfFloatType,depthBuffer:false});
@@ -113,7 +126,8 @@ export function createCinema(renderer,scene,camera,sun){
   sceneRT.depthTexture=new T.DepthTexture(1,1,T.UnsignedIntType);
   let last=target(),next=target(),frame=0,historyKey='',eye=1;
   const uniforms={beauty:{value:sceneRT.texture},zmap:{value:sceneRT.depthTexture},history:{value:last.texture},
-    texel:{value:new T.Vector2()},inverseVP:{value:new T.Matrix4()},priorVP:{value:new T.Matrix4()},
+    texel:{value:new T.Vector2()},inverseProjection:{value:new T.Matrix4()},
+    historyFromEye:{value:new T.Matrix4()},historyFromCabin:{value:new T.Matrix4()},cockpit:{value:false},
     weight:{value:0},night:{value:0}};
   const quad=new FullScreenQuad(new T.ShaderMaterial({vertexShader,fragmentShader,uniforms,depthTest:false,depthWrite:false}));
   const output=new FullScreenQuad(new T.ShaderMaterial({vertexShader,fragmentShader:grade,
@@ -125,7 +139,7 @@ export function createCinema(renderer,scene,camera,sun){
     if(!enabled){frame=0;renderer.render(scene,camera);return;}
     renderer.getDrawingBufferSize(size);
     const {x:w,y:h}=size;
-    const key=[w,h,state.cockpit,state.drone,state.walking,state.detail,settings.weather,settings.time].join('.');
+    const key=[w,h,state.cockpit,state.passenger,state.drone,state.walking,camera.near,settings.car,settings.weather,settings.time].join('.');
     if(historyKey!==key || priorPosition.distanceToSquared(camera.position)>100 ||
         priorRotation.angleTo(camera.quaternion)>.21){frame=0;historyKey=key;}
     priorPosition.copy(camera.position);priorRotation.copy(camera.quaternion);
@@ -134,10 +148,23 @@ export function createCinema(renderer,scene,camera,sun){
       uniforms.texel.value.set(1/w,1/h);
     }
     const e=camera.projectionMatrix.elements;
-    const [jx,jy]=offsets[frame%offsets.length],x=e[8],y=e[9];
-    e[8]+=jx*2/w;e[9]+=jy*2/h;
-    vp.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
-    uniforms.inverseVP.value.copy(vp).invert();
+    const x=e[8],y=e[9];
+    if(!state.cockpit && Math.abs(drive.speed)>.1 && !state.walking){
+      const [jx,jy]=offsets[frame%offsets.length];
+      e[8]+=jx*2/w;e[9]+=jy*2/h;
+    }
+    // Cancel kilometre-scale translations on the CPU (double precision).
+    // Never reconstruct sub-millimetre trim in world space in the GPU shader.
+    uniforms.inverseProjection.value.copy(camera.projectionMatrix).invert();
+    uniforms.historyFromEye.value.multiplyMatrices(priorVP,camera.matrixWorld);
+    uniforms.cockpit.value=state.cockpit;
+    if(state.cockpit){
+      vehicle.root.updateWorldMatrix(true,false);
+      cabinFromEye.copy(vehicle.root.matrixWorld).invert().multiply(camera.matrixWorld);
+      uniforms.historyFromCabin.value.multiplyMatrices(priorCabinVP,cabinFromEye);
+    }
+    priorVP.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse);
+    if(state.cockpit)priorCabinVP.multiplyMatrices(priorVP,vehicle.root.matrixWorld);
     // Count the beauty pass and both fullscreen draws as a single frame.
     const auto=renderer.info.autoReset;
     renderer.info.reset();renderer.info.autoReset=false;
@@ -147,7 +174,7 @@ export function createCinema(renderer,scene,camera,sun){
     uniforms.weight.value=frame?.66:0;
     uniforms.night.value=drive.sky.night;
     renderer.setRenderTarget(next);quad.render(renderer);
-    uniforms.priorVP.value.copy(vp);
+
     const light=1.04+drive.sky.night*.72+drive.sky.clouds*.18+(state.cockpit?.12:0);
     eye=frame?T.MathUtils.lerp(eye,light,.065):light;
     output.material.uniforms.source.value=next.texture;output.material.uniforms.exposure.value=eye;

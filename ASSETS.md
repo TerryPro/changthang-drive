@@ -1,5 +1,11 @@
 # 基础版素材清单
 
+## 北向地图
+
+- 坐标和路网见 [data/atlas.json](data/atlas.json)。路网从 [Geofabrik 西藏](https://download.geofabrik.de/asia/china/tibet.html) 与 [青海](https://download.geofabrik.de/asia/china/qinghai.html) 的 2026-12-31 OpenStreetMap 快照裁切、简化。© OpenStreetMap 贡献者，衍生数据库遵循 [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/)。各项的 `ways` 数组给出所取道路 ID 和行驶方向。地图点以 1800 × 1440 的左上为原点，`bounds` 给出西、南、东、北经纬度，`trace` 最后一维为该实地路段的累计米数。
+- `assets/north-*.webp` 取自 [ESA WorldCover Sentinel-2 RGBNIR 年度合成](https://registry.opendata.aws/esa-worldcover-vito-composites/)，包含由 ESA WorldCover consortium 处理的 2020、2021 年 Copernicus Sentinel 数据，遵循 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)。使用裁切、局部投影、对比度调整和道路叠加。两期均缺测的位置用下述 GLO-90 地形晕渲补充。[完整署名](data/atlas-sources.txt)。
+- 构建日常游戏不需要联网或 Python。若要复现地图，设置 `NORTH` 为缓存目录，放入快照 `tibet.osm.pbf` 和 `qinghai.osm.pbf`。Python 需要 osmium、shapely、pyproj、numpy、scipy、Pillow、tifffile 和 imagecodecs。先运行 `python model/map-extract.py`，再运行 `python model/map-build.py --fetch --bake --refresh`。缓存目录输出的 `atlas.json` 与 `north-*.webp` 分别放入 data 与 assets，核准后更新 free-assets.json 的 SHA-256。
+
 ## V5.0 精华路段与高清版
 
 - `assets/ridge-*.bin`、`data/highlights.json` 的起伏数据来自 [Copernicus DEM GLO-90](https://registry.opendata.aws/copernicus-dem/)。由 `model/bake-v5.py` 在各区域局部坐标系取样，按 100 m 网格保存，使用新设计的虚拟道路中心线与坡度曲线。可在 V3 Python 环境运行脚本，使用 `CHANGTHANG_CACHE` 指定下载缓存。

@@ -176,6 +176,8 @@ ${localTank ? 'Private build. 3D66 model 24328785 and textures are excluded from
 - sky.webp: "Everestpanoram.jpg" by W. Mason Fuller (public domain), Kloppenheim 06 and Kloofendal 48d Partly Cloudy (Poly Haven, CC0).
 - Ground textures: dry_ground_rocks, rocky_trail, gravelly_sand, cliff_side, brown_mud_rocks_01 (Poly Haven, CC0).
 - V5 seven scenic sectors and V3 relief and tracks produced using Copernicus WorldDEM-90 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.
+- Atlas: ESA WorldCover project 2020–2021. Contains modified Copernicus Sentinel data (2020, 2021) processed by ESA WorldCover consortium, CC BY 4.0. https://esa-worldcover.org/en/data-access
+- Adapted OSM atlas database: https://github.com/TerryPro/changthang-drive/blob/main/data/atlas.json (ODbL 1.0)
 - Road data © OpenStreetMap contributors (ODbL 1.0). https://www.openstreetmap.org/copyright
   Adapted database: https://github.com/TerryPro/changthang-drive/blob/main/data/roads.json
 - Surface brightness derived from NASA EOSDIS GIBS, Terra MODIS Corrected Reflectance True Color.

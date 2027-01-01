@@ -1,0 +1,22 @@
+羌塘无人区 · 北向卫星图册
+
+13 张地图均以正北为上，正东为右。采用 WGS 84 经纬度，以各图中心纬度校正东西方向比例。图内比例尺按中心纬度计算。
+橙线表示真实道路中的 20 公里参考段。道路和周围地物来自 OpenStreetMap。卫星影像为年度合成，并非实时影像。地图仅供游戏探索，不能用作导航，也不表示道路开放。
+地理改编线对应原始参考轨迹。精华线和经典线有游戏化的弯道、坡度和景点，使用同区域实地参考路段按里程比例映射。选点坐标只表示参考图上的位置。营地和游戏补给点不标成真实地物。
+
+道路、铁路、水系、地名 © OpenStreetMap contributors. Extracts: Geofabrik Tibet & Qinghai, 2026-12-31.
+https://www.openstreetmap.org/copyright
+https://download.geofabrik.de/asia/china/tibet.html
+https://download.geofabrik.de/asia/china/qinghai.html
+路网剪裁、简化、选段和标注数据按 ODbL 1.0 提供。
+https://opendatacommons.org/licenses/odbl/1-0/
+https://github.com/TerryPro/changthang-drive/blob/main/data/atlas.json
+
+ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2020, 2021) processed by ESA WorldCover consortium.
+https://esa-worldcover.org/en/data-access
+https://registry.opendata.aws/esa-worldcover-vito-composites/
+CC BY 4.0 https://creativecommons.org/licenses/by/4.0/
+使用 Sentinel-2 RGBNIR 2021 v200 卫星合成数据，2020 v100 补充缺测，进行地理裁切、重采样、色调与对比度调整并叠加道路及标注。
+两期仍缺测处使用同位置的 Copernicus DEM GLO-90 高程晕渲。
+Produced using Copernicus WorldDEM-90 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.
+https://registry.opendata.aws/copernicus-dem/

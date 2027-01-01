@@ -16,7 +16,7 @@ function trimFinish(mat) {
       const x=i*24+(j%2)*12,y=84+j*8;
       for(const side of [-1,1]){
         const value=0.5+0.5*Math.cos(i*36.7+j*12.11+side*1.3);
-        c.fillStyle='rgb(0,'+Math.round(72+52*value)+','+Math.round(65+80*value)+')';
+        c.fillStyle='rgb(0,'+Math.round(112+38*value)+','+Math.round(60+57*value)+')';
         c.beginPath();c.moveTo(x,y);c.lineTo(x+24,y);c.lineTo(x+12,y+side*8);c.fill();
       }
     }
@@ -121,7 +121,7 @@ export function detailCabin(cabin,wheel,parts,M){
     mat.name=name;
     return mat;
   }
-  const steel=surface('alloy',0xd3d4d9,0.22,0.62,0x16171a);
+  const steel=surface('alloy',0xd3d4d9,0.32,0.56,0x16171a);
   const nickel=surface('nickel',0x64666e,0.34,0.58,0x0c0d11);
   const black=surface('graphite',0x101115,0.41,0.22);
   const thread=surface('stitch',0xd4cbc0,0.87);
