@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import {pathToFileURL} from 'node:url';
 import {mkdir,writeFile} from 'node:fs/promises';
 const local=process.argv.includes('--local-tank');
-const source=pathToFileURL((process.env.CHANGTHANG_OUT?process.env.CHANGTHANG_OUT+'/':'')+(local?'羌塘无人区-V5.1写实版.html':'羌塘无人区.html')).href;
+const source=pathToFileURL((process.env.CHANGTHANG_OUT?process.env.CHANGTHANG_OUT+'/':'')+(local?'羌塘无人区-V6.0写实版.html':'羌塘无人区.html')).href;
 const browser=await chromium.launch({channel:'chrome',args:['--enable-unsafe-swiftshader']});
 const errors=[];
 try {

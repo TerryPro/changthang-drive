@@ -20,3 +20,7 @@ CC BY 4.0 https://creativecommons.org/licenses/by/4.0/
 两期仍缺测处使用同位置的 Copernicus DEM GLO-90 高程晕渲。
 Produced using Copernicus WorldDEM-90 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.
 https://registry.opendata.aws/copernicus-dem/
+
+V6.0 新增七张北向图册。精华驾驶和原长驾驶共用各自对应的完整实地参考路线。精华模式以分段映射将驾驶位置换算到参考里程，原长模式使用原路线的水平长度。两者均为游戏改编。
+V6.0 道路及地物衍生数据按 ODbL 1.0 提供。
+https://github.com/TerryPro/changthang-drive/blob/main/data/expeditions.json

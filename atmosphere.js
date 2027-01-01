@@ -1,4 +1,4 @@
-import {isGlacier,isPass,sector} from './route.js';
+import {path,isGlacier,isPass,sector} from './route.js';
 import * as THREE from 'three';
 
 // sky.webp 将山体和天空烘焙到了一起。以原图四分之一尺寸标注山脊控制点，
@@ -175,7 +175,7 @@ export const skyGLSL = /* glsl */`
     litSky += vec3(1.,.86,.63)*(3.*(1.-smoothstep(.008,.012,disc))+.68*exp(-disc*14.)+.14*exp(-disc*2.));
     litSky = mix(litSky,dark,night);
 
-    vec2 p = cameraPosition.xz + dir.xz * (550.0-cameraPosition.y)/max(0.065,dir.y);
+    vec2 p = cameraPosition.xz + dir.xz * (${path?'1250.0':'550.0-cameraPosition.y'})/max(0.065,dir.y);
     float mass = vapor(p);
     float fringe = texture2D(cloudField,(p-wind)/204.0).r;
     // 在云底上方再取一层，堆出云团上缘的厚度。
@@ -219,6 +219,7 @@ export const skyGLSL = /* glsl */`
     vec3 t=(vec3(.735,.719,.702)-arc)*96.;
     litSky+=exp(-t*t)*bow*.42;
     vec3 result = mix(peaks,litSky,above);
+    ${path?'above=1.; result=mix(haze,litSky,smoothstep(.065,.28,dir.y));':''}
     vec3 overcast = haze * (0.62 + 0.46*mix(luma,edge,above) + 0.14*altitude);
     float mist = (1.0-smoothstep(0.0,0.33,dir.y))*smoothstep(0.45,0.9,clouds);
     float branch=abs(dir.x-.27-.027*sin(dir.y*51.)-.008*sin(dir.y*181.));

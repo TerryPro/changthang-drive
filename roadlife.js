@@ -1,7 +1,7 @@
 import * as T from 'three';
 import {model,yak,chorten} from './plateau.js';
 import {truck,kiang} from './journey.js';
-import {roadX,roadY,sector,isPass,LENGTH,highlighted,spurAt} from './route.js';
+import {path,roadX,roadY,sector,isPass,LENGTH,highlighted,spurAt} from './route.js';
 import {heightAt} from './terrain.js';
 
 const curve=s=>(roadX(s+1)-roadX(s-1))/2;
@@ -81,8 +81,9 @@ export function createRoadLife(scene) {
   }
   function pose(m,s,lateral,dir=1){
     const x=roadX(s)+lateral*normal(s);
-    m.position.set(x,heightAt(x,-s),-s);
-    m.rotation.order='YXZ';m.rotation.y=-Math.atan(curve(s))+(dir===1?Math.PI:0);
+    const p=path?.point(s,x)??{x,z:-s};
+    m.position.set(p.x,heightAt(p.x,p.z),p.z);
+    m.rotation.order='YXZ';m.rotation.y=-(p.a??Math.atan(curve(s)))+(dir===1?Math.PI:0);
     m.rotation.x=-dir*Math.atan((roadY(s+2)-roadY(s-2))/4);
   }
   const structures=[],obstacles=[];
@@ -95,7 +96,7 @@ export function createRoadLife(scene) {
     const holy=sector==='kailash'||sector==='namco';
     for(const s of holy?[180,970,4250,8160,9700,15970,17660]:[1520,8520,16450]){
       const m=place(shrineGeo,'玛尼堆',s,-7.6);
-      obstacles.push({x:m.position.x,z:-s,r:1.3});
+      obstacles.push({x:path?-7.6:m.position.x,z:-s,r:1.3});
       if(holy||sector==='everest')place(stupa,'山麓白塔',s+15,-11);
     }
     const traveler=model(({box,oval,add})=>{
@@ -111,13 +112,35 @@ export function createRoadLife(scene) {
     const parked=wagon(0x81918f);
     for(const s of [2350,4580,10410,15260]){
       const vehicle=place(parked,'路边停车',s,-6.55);
-      obstacles.push({x:vehicle.position.x,z:-s,r:1.49});
+      obstacles.push({x:path?-6.55:vehicle.position.x,z:-s,r:1.49});
       const person=place(traveler,'旅行摄影',s+4.7,-5.75);
       person.rotation.y-=1.32;
     }
     for(const s of (sector==='g318'?[880,3070,8320,9650,11300,14690,16100]:[8520,15830])){
-      const m=place(villageGeo,'沿途村舍',s,-38);
+      // Do not bridge a steep valley with one rigid row of houses.
+      // Test the actual rotated corners before placing a settlement.
+      let station=s;
+      if(path){
+        let best=Infinity;
+        for(let t=s-180;t<=s+180;t+=18){
+          const p=path.point(t,-38),a=p.a-.12,heights=[];
+          for(const east of [-4.6,6,16,26.6])for(const south of [-3.2,3.2]){
+            const x=p.x+east*Math.cos(a)-south*Math.sin(a);
+            const z=p.z+east*Math.sin(a)+south*Math.cos(a);
+            heights.push(heightAt(x,z));
+          }
+          const span=Math.max(...heights)-Math.min(...heights);
+          if(span<best){best=span;station=t;}
+        }
+        if(best>2.1)continue;
+      }
+      const m=place(villageGeo,'沿途村舍',station,-38);
       m.rotation.y+=.12;
+      if(path){
+        // A continuous plinth reaches the hillside below the floor.
+        const footing=new T.Mesh(new T.BoxGeometry(31,3,6.1),new T.MeshStandardMaterial({color:0x6c5b49,roughness:.98}));
+        footing.position.set(11,-1.3,0);m.add(footing);
+      }
     }
   }
   const work=8920;
@@ -167,7 +190,7 @@ export function createRoadLife(scene) {
     const {s,speed:v}=d;
     const output=d.traffic={cap:Infinity,offset:0,notice:'',oncoming:false,passing:null,stop:false};
     if(!enabled)return;
-    const lat=(car.position.x-roadX(s))/normal(s);
+    const lat=path?d.lateral:(car.position.x-roadX(s))/normal(s);
     const cap=(n,msg)=>{if(n<output.cap){output.cap=n;output.notice=msg;}};
     for(const {m,s:at} of structures)m.visible=Math.abs(at-s)<560;
     let oncoming=Infinity,nearest=Infinity;

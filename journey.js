@@ -1,13 +1,14 @@
 import * as T from 'three';
 import {model} from './plateau.js';
 import {heightAt} from './terrain.js';
-import {sector,roadX,roadY,isGlacier,isPass,LENGTH} from './route.js';
+import {path,route,sector,roadX,roadY,isGlacier,isPass,LENGTH} from './route.js';
 
 const dark=0x222629, cream=0xf1ead4, blue=0x345870;
 const tangent=s=>roadX(s+.5)-roadX(s-.5);
 function road(s,side){
   const x=roadX(s)+side*Math.hypot(1,tangent(s));
-  return new T.Vector3(x,heightAt(x,-s),-s);
+  const p=path?.point(s,x)??{x,z:-s};
+  return new T.Vector3(p.x,heightAt(p.x,p.z),p.z);
 }
 
 export function truck(color){
@@ -116,6 +117,66 @@ function depot(){
   });
 }
 
+// Sample the actual railway footprint beside the Wudaoliang corridor.
+// Keep the train and its piers on the same centreline in both alignments.
+function surveyRail(group,solid,coaches){
+  const {features,width,trace}=route.sheet;
+  const lines=features.filter(a=>a[0]==='rail').flatMap(([, ,p])=>p.slice(1).map((q,i)=>[p[i],q]));
+  const start=route.station(37500),end=route.station(46500),step=32;
+  const track=[];
+  for(let s=start;s<=end+step;s+=step){
+    const i=Math.round(route.distanceAt(s)/25),[x,y]=trace[i],next=trace[i+2];
+    let offset=Infinity;
+    for(const [[u,v],[a,b]] of lines){
+      const dx=a-u,dz=b-v;
+      const t=T.MathUtils.clamp(((x-u)*dx+(y-v)*dz)/(dx*dx+dz*dz||1),0,1);
+      const hx=u+dx*t-x,hz=v+dz*t-y;
+      const d=Math.hypot(hx,hz)*width/1800;
+      if(d<Math.abs(offset))offset=Math.sign((next[0]-x)*hz-(next[1]-y)*hx)*d;
+    }
+    const p=path.point(s,offset);
+    track.push(new T.Vector3(p.x,heightAt(p.x,p.z),p.z));
+  }
+  const rail=track.map((p,i)=>{
+    const pts=track.slice(Math.max(0,i-2),i+3);
+    const q=pts.reduce((v,w)=>v.add(w),new T.Vector3()).divideScalar(pts.length);
+    q.y=Math.max(...pts.map(t=>t.y))+7;
+    return q;
+  });
+  const geo=new T.BoxGeometry(),items=[],m=new T.Object3D();
+  function add(p,sx,sy,sz,colour,yaw=0,pitch=0){
+    m.position.copy(p);m.scale.set(sx,sy,sz);m.rotation.set(pitch,yaw,0,'YXZ');m.updateMatrix();
+    items.push([m.matrix.clone(),new T.Color(colour)]);
+  }
+  for(let i=1;i<rail.length;i++){
+    const a=rail[i-1],b=rail[i],dir=b.clone().sub(a),mid=a.clone().lerp(b,.5),len=dir.length();
+    const h=Math.max(6,b.y-heightAt(b.x,b.z)+4),yaw=-Math.atan2(dir.x,-dir.z),pitch=Math.asin(dir.y/len);
+    add(mid.clone().add(new T.Vector3(0,-1,0)),6.3,1.9,len+.5,0x928974,yaw,pitch);
+    add(b.clone().add(new T.Vector3(0,-h/2,0)),3,h,2.6,0x817d70,yaw);
+    add(b.clone().add(new T.Vector3(0,-2.1,0)),5.8,1.4,3,0xb4ae99,yaw);
+    for(const side of [-1,1])add(mid.clone().add(new T.Vector3(Math.cos(yaw)*side,.01,-Math.sin(yaw)*side)),.18,.23,len+.25,dark,yaw,pitch);
+  }
+  const bridge=new T.InstancedMesh(geo,new T.MeshStandardMaterial({roughness:.9}),items.length);
+  items.forEach(([tr,c],i)=>{bridge.setMatrixAt(i,tr);bridge.setColorAt(i,c)});
+  bridge.name='青藏铁路 · 五道梁';group.add(bridge,coaches);
+  const spline=new T.CatmullRomCurve3(rail),len=spline.getLength();
+  coaches.frustumCulled=false;
+  return (s,t)=>{
+    bridge.visible=coaches.visible=s>start-1100&&s<end+1100;
+    if(!coaches.visible)return;
+    const progress=(t*23+len*.5)%(len+320);
+    coaches.count=0;
+    for(let i=0;i<10;i++){
+      const u=(progress-i*22.3)/len;
+      if(u<0||u>1)continue;
+      m.position.copy(spline.getPointAt(u));m.scale.setScalar(1);
+      m.quaternion.setFromUnitVectors(new T.Vector3(0,0,-1),spline.getTangentAt(u));
+      m.updateMatrix();coaches.setMatrixAt(coaches.count++,m.matrix);
+    }
+    coaches.instanceMatrix.needsUpdate=true;
+  };
+}
+
 function railway(group,solid){
   const start=4850, length=2320;
   let x=-Infinity,y=0;
@@ -148,6 +209,7 @@ function railway(group,solid){
   }),solid,10);
   for(let i=0;i<10;i++)coaches.setMatrixAt(i,new T.Matrix4().makeTranslation(0,0,i*22.26));
   coaches.name='Plateau express';
+  if(path)return surveyRail(group,solid,coaches);
   group.add(bridge,coaches);
   return (s,t)=>{
     bridge.visible=coaches.visible=s>4390 && s<7630;
@@ -165,7 +227,7 @@ export function createJourney(scene){
     const mesh=new T.Mesh(geometry,solid);
     mesh.name=name;
     mesh.position.copy(road(s,d));
-    mesh.rotation.y=-Math.atan(tangent(s));
+    mesh.rotation.y=-(path?.heading(s)??Math.atan(tangent(s)));
     mesh.castShadow=mesh.receiveShadow=true;
     sites.push({mesh,s,range});
     group.add(mesh);
@@ -196,7 +258,7 @@ export function createJourney(scene){
       hut.add(fire);
       hut.userData.fire=fire;
     }
-    obstacles.push({x:hut.position.x,z:hut.position.z,r:work?4.2:2.49});
+    obstacles.push({x:path?-15:hut.position.x,z:path?-s:hut.position.z,r:work?4.2:2.49});
   }
   const train=['g109','tanggula'].includes(sector) ? railway(group,solid) : null;
   const traffic=[];
@@ -252,7 +314,7 @@ export function createJourney(scene){
       if(!mesh.visible)continue;
       mesh.position.copy(road(at,bike?3.21:-1.83));
       mesh.rotation.order='YXZ';
-      mesh.rotation.y=-Math.atan(tangent(at));
+      mesh.rotation.y=-(path?.heading(at)??Math.atan(tangent(at)));
       mesh.rotation.x=Math.atan((roadY(at+2)-roadY(at-2))/4);
       if(bike)mesh.rotation.z=Math.sin(t*6)*.041;
     }

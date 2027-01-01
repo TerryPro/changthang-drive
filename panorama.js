@@ -5,9 +5,9 @@ import {route,LENGTH,lineup,stages,stageAt} from './route.js';
 
 const W=1800,H=1440;
 const id=route.id+(route.geo?'-geo':'');
-const sheet=atlas[id],{trace,bounds,width}=sheet;
-export const imageName='north-'+id+'.webp';
-export const mapName=({highlights:'精华路线',classic:'经典原创',geo:'地理改编'})[lineup]+' · '+route.title;
+const sheet=route.sheet??atlas[id],{trace,bounds,width}=sheet;
+export const imageName=(route.path?'expedition-':'north-')+id+'.webp';
+export const mapName=({scenic:'精华驾驶',original:'原长驾驶',highlights:'精华路线',classic:'经典原创',geo:'地理改编'})[lineup]+' · '+route.title;
 export const areaName=sheet.desc;
 const dark='#10252e',ivory='#fff9eb',gold='#ffb552',mint='#71ffce';
 const font='"Microsoft YaHei UI","Microsoft YaHei","PingFang SC",system-ui,sans-serif';
@@ -166,9 +166,9 @@ function routeLayer(c,journal,s,pick){
     const bits=journal.coverage;
     for(let i=0;i<bits.length;){
       if(!bits[i]){i++;continue;}
-      const lo=i*20000/bits.length;
+      const lo=i*(route.total??20000)/bits.length;
       while(bits[i])i++;
-      const hi=i*20000/bits.length;
+      const hi=i*(route.total??20000)/bits.length;
       const segment=[referencePoint(lo),...trace.filter(q=>q[2]>lo&&q[2]<hi),referencePoint(hi)];
       stroke(c,segment,'#155852',fine?6:10);stroke(c,segment,mint,fine?4:6);
     }
@@ -275,7 +275,7 @@ export function bindPanorama(journal,jump,assets){
     const found=nearest(x,y);
     const onRoad=found.error<Math.max(12,21*W/el.clientWidth);
     selected=onRoad?found:{point:[x,y]};
-    label.textContent=coordinates(selected.point,5)+(onRoad?'　·　对应游戏段 '+stages[stageAt(found.s)].name:'　·　地图选点');
+    label.textContent=coordinates(selected.point,5)+(onRoad&&route.path?'　'+(selected.point[2]/1000).toFixed(2)+' km':'')+(onRoad?'　·　对应游戏段 '+stages[stageAt(found.s)].name:'　·　地图选点');
     go.hidden=!onRoad;
     go.textContent=found.s>=LENGTH-120?'从终点前出发':'从这里出发';
     selection.hidden=false;
@@ -294,7 +294,7 @@ export function bindPanorama(journal,jump,assets){
   };
   return async s=>{
     now=s;selected=null;drag=null;selection.hidden=true;download.disabled=true;
-    $('map-reference').textContent=areaName;
+    $('map-reference').textContent=areaName+(route.path?' · 实地 '+route.total/1000+' km':'');
     $('map-ll').textContent=coordinates(referencePoint(route.distanceAt(s)));
     $('map-error').hidden=false;$('map-error').textContent='正在加载离线卫星图…';
     try{

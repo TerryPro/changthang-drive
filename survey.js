@@ -1,0 +1,346 @@
+import * as T from 'three';
+import {path,route,sector,roadY,spurOffset,waterLevel,spurs,LENGTH,isPass} from './route.js';
+import {clamp} from './expedition.js';
+import {boundsFor} from './visibility.js';
+import {cloudGLSL} from './atmosphere.js';
+
+const mix=(a,b,t)=>a+(b-a)*t;
+function smooth(a,b,x){const t=clamp((x-a)/(b-a),0,1);return t*t*(3-2*t)}
+const N=641;
+function sampler(a,[x0,z0,step,w,h]){
+  return (x,z)=>{
+    const u=clamp((x-x0)/step,0,w-1.001),v=clamp((z-z0)/step,0,h-1.001);
+    const i=u|0,j=v|0,k=j*w+i;
+    return mix(mix(a[k],a[k+1],u-i),mix(a[k+w],a[k+w+1],u-i),v-j);
+  };
+}
+
+// Reference DEM and the road-registered near field are packed together.
+// Each has an independent scale. Negative DEM heights denote mapped water.
+export async function loadSurvey(assets){
+  const response=await fetch(assets['survey-'+sector+'.bin']);
+  if(!response.ok)throw Error('线路高程数据不可用');
+  const fields=route.sheet.layouts,raw=new Int16Array(await response.arrayBuffer());
+  if(raw.length!==fields.reduce((a,f)=>a+f[3]*f[4],N*N))throw Error('线路高程长度错误');
+  const start=N*N+(route.original?fields[0][3]*fields[0][4]:0);
+  const terrain=sampler(raw.subarray(start),fields[+route.original]);
+  const dem=raw.subarray(0,N*N);
+  return {terrain,dem};
+}
+
+// The horizon is projected from the corresponding real survey point. Only
+// radial depth is compressed. Elevation angle and bearing are preserved.
+export function createHorizon(scene,dem,material){
+  const eye=new T.Vector3(),mat=material;
+  mat.uniforms.surveyEye={value:eye};
+  mat.vertexShader=mat.vertexShader.replace('attribute vec3 biome;', 'uniform vec3 surveyEye;attribute vec3 biome;')
+    .replace(/vec3 ray=position-cameraPosition;[\s\S]*?gl_Position=/,`
+        vec3 ray=position-surveyEye;
+        range=length(ray.xz);
+        ray.y-=range*range/12742000.;
+        ray.y-=850.*(1.-smoothstep(650.,2950.,range));
+        vec3 p=cameraPosition+normalize(ray)*(3470.+min(2120.,range*.026));
+        gl_Position=`);
+  mat.fragmentShader='uniform vec3 surveyEye;\n'+mat.fragmentShader
+    .replace('world.y-cameraPosition.y','world.y-surveyEye.y')
+    .replace('fog=max(fog,smoothstep(.32,.89,cover));','fog=max(fog,smoothstep(.32,.89,cover)); fog=mix(.79,fog,smoothstep(900.,3400.,range));')
+    .replace('.000043+.00018*cover','.000018+.00018*cover')
+    .replace('vec3 color=albedo*','if(info.y<-.5)albedo=vec3(.018,.235,.32);\nvec3 color=albedo*');
+  const geometry=new T.BufferGeometry(),xyz=[],biome=[],indices=[];
+  // Denser sampling near the road, every second DEM post at the periphery.
+  const rows=[];
+  for(let i=0;i<N;i++)if(i%2===0||Math.abs(i-320)<100)rows.push(i);
+  const count=rows.length;
+  for(let j=0;j<count;j++)for(let i=0;i<count;i++){
+    const k=rows[j]*N+rows[i],v=dem[k],h=Math.abs(v);
+    xyz.push((rows[i]-320)*200,h,(rows[j]-320)*200);
+    const dx=(Math.abs(dem[k+1]??v)-Math.abs(dem[k-1]??v))/400;
+    const dz=(Math.abs(dem[k+N]??v)-Math.abs(dem[k-N]??v))/400;
+    biome.push(h,v<0?-1:clamp(.5+.35*dx,0,1),clamp(.74+.35*(dx+dz),.24,1));
+    if(i&&j&&h){
+      const a=j*count+i;
+      if(xyz[3*(a-count-1)+1]&&xyz[3*(a-1)+1]&&xyz[3*(a-count)+1])
+        indices.push(a-count-1,a-1,a-count,a-count,a-1,a);
+    }
+  }
+  geometry.setAttribute('position',new T.Float32BufferAttribute(xyz,3));
+  geometry.setAttribute('biome',new T.Float32BufferAttribute(biome,3));
+  geometry.setIndex(indices);geometry.computeVertexNormals();
+  const ridge=new T.Group();
+  ridge.name='Copernicus DEM · '+sector;
+  // The horizon shader changes radial depth. Cull using only the four
+  // angular planes and a conservative vertical range, including the
+  // near-band displacement and earth curvature. Works in all mirrors.
+  const strips=Array.from({length:14},()=>Array.from({length:21},()=>[]));
+  for(let i=0;i<indices.length;i+=6){
+    const a=indices[i];
+    const bucket=strips[Math.floor(a/count/32)][Math.floor(a%count/20)];
+    for(let j=0;j<6;j++)bucket.push(indices[i+j]);
+  }
+  for(const strip of strips){
+    const spans=[],packed=[];
+    for(const ids of strip){
+      if(!ids.length)continue;
+      let x0=Infinity,z0=Infinity,y0=Infinity,x1=-Infinity,y1=-Infinity,z1=-Infinity;
+      const start=packed.length;
+      for(const i of ids){
+        const x=xyz[i*3],y=xyz[i*3+1],z=xyz[i*3+2];
+        x0=Math.min(x,x0);x1=Math.max(x,x1);y0=Math.min(y,y0);y1=Math.max(y,y1);
+        z0=Math.min(z,z0);z1=Math.max(z,z1);
+        packed.push(i);
+      }
+      spans.push({x0,x1,y0,y1,z0,z1,start,end:packed.length});
+    }
+    if(!packed.length)continue;
+    const g=new T.BufferGeometry();
+    for(const [key,a] of Object.entries(geometry.attributes))g.setAttribute(key,a);
+    g.setIndex(packed);
+    const mesh=new T.Mesh(g,mat);mesh.frustumCulled=false;mesh.renderOrder=9990;
+    mesh.onBeforeRender=(_r,_s,camera)=>{
+      if(!camera.isPerspectiveCamera){g.setDrawRange(0,Infinity);return}
+      const planes=boundsFor(camera).planes;
+      let from=-1,to=0;
+      tile:for(const tile of spans){
+        const rx=Math.max(Math.abs(tile.x0-eye.x),Math.abs(tile.x1-eye.x));
+        const rz=Math.max(Math.abs(tile.z0-eye.z),Math.abs(tile.z1-eye.z));
+        const low=tile.y0-eye.y-851-(rx*rx+rz*rz)/12742000;
+        for(let i=0;i<4;i++){
+          const v=planes[i].normal;
+          if(v.x*((v.x>0?tile.x1:tile.x0)-eye.x)+v.z*((v.z>0?tile.z1:tile.z0)-eye.z)+
+             v.y*(v.y>0?tile.y1-eye.y:low)<-2)continue tile;
+        }
+        if(from<0)from=tile.start;
+        to=tile.end;
+      }
+      g.setDrawRange(Math.max(0,from),from<0?0:to-from);
+    };
+    ridge.add(mesh);
+  }
+  scene.add(ridge);
+  let at=-Infinity;
+  const update=s=>{
+    if(s===at)return;
+    at=s;
+    const p=path.origin(s);
+    eye.set(p.x,p.h+2,p.z);
+  };
+  update(0);
+  return {ridge,update,setDetail(){}};
+}
+
+const palettes={
+  wild:[0x997654,0xb29868,0x787674],g109:[0x988162,0x949356,0x756d62],
+  g318:[0x675947,0x687943,0x575755],g219:[0xbe805a,0xae9466,0x955646],
+  namco:[0x937e57,0x8e9d56,0x716861],everest:[0xad805f,0xa69368,0x8b7668],
+  kailash:[0xaf8761,0xa29a63,0x7c6864]
+};
+
+function groundMaterial(uniforms){
+  const mat=new T.MeshStandardMaterial({roughness:.97,vertexColors:true,envMapIntensity:.12});
+  mat.onBeforeCompile=sh=>{
+    Object.assign(sh.uniforms,uniforms);
+    sh.vertexShader='varying vec3 groundPos;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\ngroundPos=position;');
+    sh.fragmentShader=`varying vec3 groundPos;
+      uniform sampler2D tGround,tRock,tGravel,tNoise,tGroundN;
+      uniform float wet,flurry;
+      ${cloudGLSL}\n`+sh.fragmentShader.replace('#include <map_fragment>',`
+      vec2 uv=groundPos.xz;
+      float mottling=texture2D(tNoise,uv/145.).r*.57+texture2D(tNoise,uv/38.).r*.43;
+      float mask=texture2D(tNoise,uv/530.).r;
+      vec3 soil=texture2D(tGround,uv/6.).rgb;
+      vec3 gravel=texture2D(tGravel,mat2(.8,.6,-.6,.8)*uv/3.9).rgb;
+      vec3 rock=texture2D(tRock,vec2(uv.x+.66*uv.y,groundPos.y+.17*uv.x)/8.).rgb;
+      rock=mix(rock,texture2D(tRock,vec2(uv.y-.6*uv.x,groundPos.y-.31*uv.y)/17.).rgb,.37);
+      float steep=smoothstep(.055,.49,1.-abs(normalize(cross(dFdx(groundPos),dFdy(groundPos))).y)+.27*(mottling-.5));
+      vec3 detail=mix(mix(soil*3.5,gravel*3.,mask),rock*3.1,steep);
+      float stria=sin(groundPos.y*.93+groundPos.x*.22+mask*11.);
+      diffuseColor.rgb*=clamp(.49+detail*1.21,.35,1.72)*(.63+.38*mask+.32*mottling+steep*stria*.19);
+      diffuseColor.rgb=mix(diffuseColor.rgb*(1.-wet*.38),vec3(.74,.84,.96)*(.7+.5*mask),flurry*(1.-.83*steep));
+      diffuseColor.rgb*=cloudShade(groundPos);
+    `).replace('#include <fog_fragment>',`
+      #ifdef USE_FOG
+        // Keep relief legible below the distant skyline in clear valleys.
+        float hazeFactor = 1. - exp(-fogDensity * fogDensity * vFogDepth * vFogDepth);
+        float valley = (1.-smoothstep(.0008,.0021,fogDensity))*smoothstep(500.,1700.,vFogDepth);
+        gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor*mix(vec3(1.),vec3(.68,.74,.79),valley),hazeFactor);
+      #endif
+    `).replace('#include <normal_fragment_maps>',`
+      vec2 rough=texture2D(tGroundN,groundPos.xz/4.).xy-.5;
+      normal=normalize(normal+mat3(viewMatrix)*vec3(rough.x,0.,rough.y)*.58);`);
+  };
+  return mat;
+}
+
+const TILE=240;
+// Stream a moving window of DEM tiles. Tile resolution is tied to road
+// proximity, not the frame, so there are no LOD switches in the foreground.
+export function createSurveyWorld(scene,fields,uniforms,roadMat,waterMat,noise){
+  const {terrain}=fields,mat=groundMaterial(uniforms);
+  const landscape=new T.Group(),water=new T.Group();
+  landscape.name='Highland terrain';water.name='lake';scene.add(landscape,water);
+  const tiles=new Map(),ribbons=[],roadCells=new Set();
+  const [dry,grass,rock]=palettes[sector].map(v=>new T.Color(v));
+  const snowline=({namco:5260,everest:5260,g318:4550,g109:5020,wild:5480,kailash:5230,g219:5660})[sector];
+  const snow=new T.Color(0xdce7f0),tint=new T.Color();
+  const key=(a,b)=>a*65536+b;
+  const fill=(x,z)=>terrain(x,z)*.25;
+  const height=(x,z,cut=false)=>{
+    const raw=fill(x,z),near=path.nearest(x,z);
+    const t=noise(x/57,z/57),q=noise(x/17,z/17);
+    const land=raw+(t*2.6+q*.65+noise(x/5,z/5)*.26)*smooth(waterLevel,waterLevel+9,raw);
+    if(!near||near.distance>96)return land;
+    const {d,s}=near,b=spurOffset(s),lat=Math.min(Math.abs(d),Math.abs(d-b));
+    const y=path.surface(s,d);
+    if(near.distance>Math.abs(d)+2)return land;
+    if(!cut&&lat<5.5)return y;
+    const roadbed=roadY(s)-.42+q*.06;
+    const extent=b?12:8;
+    const blend=smooth(extent,54,lat);
+    const shoulder=roadbed+smooth(7,17,lat)*noise(x/5,z/5)*.45;
+    const verge=mix(shoulder,land,blend);
+    return cut?verge:mix(y,verge,smooth(5.5,8,lat));
+  };
+  path.height=height;
+  const pavement=path.surface;
+  path.driveSurface=(s,d)=>{
+    if(Math.min(Math.abs(d),Math.abs(d-spurOffset(s)))<5.5)return pavement(s,d);
+    const v=path.point(s,d);return height(v.x,v.z);
+  };
+  for(let s=-80;s<=LENGTH+80;s+=16){
+    const p=path.point(s);
+    for(const x of [-42,0,42])for(const z of [-42,0,42])
+      roadCells.add(key(Math.floor((p.x+x)/TILE),Math.floor((p.z+z)/TILE)));
+  }
+  function makeTile(tx,tz){
+    const shapes=[],dist=roadCells.has(key(tx,tz))?4:16;
+    const rows=TILE/dist+1,count=rows*rows,extra=(rows-1)*4;
+    const g=new T.BufferGeometry(),xyz=new Float32Array((count+extra)*3);
+    const colors=new Float32Array(xyz.length),ids=[],wet=[],depth=new Float32Array(count);
+    let lake=false;
+    for(let j=0;j<rows;j++)for(let i=0;i<rows;i++){
+      const k=j*rows+i,x=tx*TILE+dist*i,z=tz*TILE+dist*j;
+      const h=height(x,z,true);
+      xyz[3*k]=x;xyz[3*k+1]=h;xyz[3*k+2]=z;
+      const a=noise(x/200,z/200),b=noise(x/45,z/45);
+      const slope=Math.hypot(fill(x+10,z)-fill(x-10,z),fill(x,z+10)-fill(x,z-10))/20;
+      const cover=smooth(-.72,.58,a+.36*b)*(1-smooth(.16,.6,slope));
+      tint.copy(dry).lerp(grass,cover).lerp(rock,smooth(.15,.54,slope+.12*b));
+      tint.multiplyScalar(.76+.12*b+.12*a);
+      const near=dist===4?path.nearest(x,z):null;
+      const altitude=near?route.altitude(near.s)+h-roadY(near.s):h+route.baseAltitude;
+      tint.lerp(snow,smooth(snowline-65,snowline+115,altitude+68*a+26*b)*(1-smooth(.44,1,slope)));
+      tint.toArray(colors,k*3);
+      depth[k]=waterLevel-h;
+      if(i&&j){
+        const l=k-rows-1,r=k-rows;
+        ids.push(l,k-1,r,r,k-1,k);
+        if(Math.max(depth[k],depth[k-1],depth[l],depth[r])>-.3){
+          wet.push(l,k-1,r,r,k-1,k);lake=true;
+        }
+      }
+    }
+    // A short skirt covers differing grid steps on neighbouring tiles.
+    const border=[];
+    for(let i=0;i<rows-1;i++)border.push(i);
+    for(let i=0;i<rows-1;i++)border.push(i*rows+rows-1);
+    for(let i=0;i<rows-1;i++)border.push(count-1-i);
+    for(let i=0;i<rows-1;i++)border.push((rows-1-i)*rows);
+    for(let t=0;t<extra;t++){
+      const a=border[t],b=border[(t+1)%extra],k=count+t,l=count+(t+1)%extra;
+      for(let j=0;j<3;j++){xyz[k*3+j]=xyz[a*3+j];colors[k*3+j]=colors[a*3+j]}
+      xyz[k*3+1]-=9;
+      ids.push(a,b,k,k,b,l);
+    }
+    g.setAttribute('position',new T.BufferAttribute(xyz,3));
+    g.setAttribute('color',new T.BufferAttribute(colors,3));
+    g.setIndex(ids);g.computeVertexNormals();
+    // Vertical skirts must not tilt the normals along the tile perimeter.
+    // Sample the same gradient from either side, independent of tile LOD.
+    const normals=g.attributes.normal,v=new T.Vector3();
+    for(let i=0;i<extra;i++){
+      const k=border[i],x=xyz[k*3],z=xyz[k*3+2];
+      v.set(fill(x-4,z)-fill(x+4,z),8,fill(x,z-4)-fill(x,z+4)).normalize();
+      normals.setXYZ(k,v.x,v.y,v.z);normals.setXYZ(i+count,v.x,v.y,v.z);
+    }
+    function add(geometry,material,parent){
+      const m=new T.Mesh(geometry,material);m.matrixAutoUpdate=false;m.receiveShadow=material===mat;
+      parent.add(m);shapes.push(m);return m;
+    }
+    add(g,mat,landscape);
+    if(lake){
+      const geo=new T.BufferGeometry(),pos=xyz.slice(0,count*3);
+      for(let i=1;i<pos.length;i+=3)pos[i]=waterLevel;
+      geo.setAttribute('position',new T.BufferAttribute(pos,3));geo.setAttribute('aDepth',new T.BufferAttribute(depth,1));
+      geo.setIndex(wet);geo.computeBoundingSphere();add(geo,waterMat,water);
+    }
+    return {shapes,tx,tz};
+  }
+
+  // One indexed ribbon per road section. The asphalt, shoulder, markings
+  // and tyre sampler share the same crossfall and station values.
+  function ribbon(start,end,branch){
+    const cols=branch?[-6,-4.5,-3.3,-2,0,2,3.3,4.5,6]:[-8,-6,-4.9,-4,-3.6,-2,-1,0,1,2,3.6,4,4.9,6,8];
+    const n=cols.length,rows=Math.ceil((end-start)/1.5)+1;
+    const pos=new Float32Array(rows*n*3),attr=new Float32Array(rows*n*4);
+    const ids=[],station=new Float32Array(rows*n);
+    for(let j=0;j<rows;j++){
+      const s=mix(start,end,j/(rows-1)),offset=branch?spurOffset(s):0;
+      for(let i=0;i<n;i++){
+        const d=cols[i]+offset,v=path.point(s,d),k=i+j*n;
+        const roughEdge=noise(s/2.5,d)*.38+noise(s/13,d)*.66;
+        const drop=smooth(5.34,branch?6:7.55,Math.abs(cols[i])+roughEdge)*.91;
+        pos[3*k]=v.x;pos[3*k+2]=v.z;
+        pos[3*k+1]=pavement(s,d)-drop-(branch?.032:0);
+        station[k]=s;
+        attr[k*4]=d;attr[k*4+1]=1-.32*smooth(4.05,6.6,Math.abs(cols[i]));attr[k*4+2]=1;
+        if(i&&j)ids.push(k-n-1,k-n,k-1,k-1,k-n,k);
+      }
+    }
+    const geo=new T.BufferGeometry();
+    geo.setAttribute('position',new T.BufferAttribute(pos,3));
+    geo.setAttribute('aData',new T.BufferAttribute(attr,4));
+    geo.setAttribute('aStation',new T.BufferAttribute(station,1));
+    geo.setIndex(ids);geo.computeVertexNormals();geo.computeBoundingSphere();
+    const m=new T.Mesh(geo,roadMat);m.name=branch?'停靠支路':'路面';m.receiveShadow=true;
+    m.matrixAutoUpdate=false;m.renderOrder=-.5;landscape.add(m);
+    ribbons.push(m);
+  }
+  for(let i=-60;i<LENGTH+60;i+=240)ribbon(i,Math.min(i+240,LENGTH+60),false);
+  for(const b of spurs)ribbon(b.start,b.end,true);
+  let priorX,priorZ,scale=1,pending=[];
+  function update(dt,camera){
+    uniforms.uTime.value+=dt;
+    const pos=camera.position,cx=Math.floor(pos.x/TILE),cz=Math.floor(pos.z/TILE);
+    function populate(tx,tz){
+      const id=key(tx,tz);
+      if(!tiles.has(id))tiles.set(id,makeTile(tx,tz));
+    }
+    if(cx===priorX&&cz===priorZ){
+      // Queue the outer ring over multiple frames rather than stall at a tile boundary.
+      if(pending.length){
+        const start=performance.now();
+        do{populate(...pending.pop())}while(pending.length&&performance.now()-start<1.4);
+      }
+      return;
+    }
+    const teleport=priorX==null||Math.hypot(cx-priorX,cz-priorZ)>1.6;
+    pending=[];
+    priorX=cx;priorZ=cz;
+    const reach=Math.ceil(6+scale*2);
+    for(const [id,{tx,tz,shapes}] of tiles){
+      if(Math.max(Math.abs(tx-cx),Math.abs(tz-cz))<=reach+1)continue;
+      for(const m of shapes){m.removeFromParent();m.geometry.dispose()}
+      tiles.delete(id);
+    }
+    for(let i=-reach;i<=reach;i++)for(let j=-reach;j<=reach;j++){
+      if(i*i+j*j>(reach+.5)**2)continue;
+      const id=key(cx+i,cz+j);
+      if(tiles.has(id))continue;
+      if(teleport||i*i+j*j<=25)populate(cx+i,cz+j);
+      else pending.push([cx+i,cz+j]);
+    }
+    for(const m of ribbons)m.visible=m.geometry.boundingSphere.center.distanceToSquared(pos)<(reach*TILE)**2;
+  }
+  return {water,update,weather:uniforms,rock:uniforms.tRock.value,dem:fields.dem,obstacles:[],
+    setDetail(v){scale=v;priorX=null}};
+}

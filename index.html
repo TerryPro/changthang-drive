@@ -172,6 +172,7 @@
 
   <section class="route hud" aria-label="路线导航">
     <div id="systems" hidden></div>
+    <div id="journey-strip" hidden><span id="line-mode"></span><span id="arrival-time"></span></div>
     <div id="stage" hidden><b id="stage-name"></b><span id="surface"></span></div>
     <div class="turn" id="turn" hidden>
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 20v-7a4 4 0 0 1 4-4h7m-4-4.500L18.500 9 14 13.500"/></svg>
@@ -310,11 +311,12 @@
 
   <div class="overlay routes" id="routes" role="dialog" aria-modal="true" aria-labelledby="routes-title" tabindex="-1" hidden>
     <div class="sheet">
-      <h2 id="routes-title">行程设置 · V5.1</h2>
+      <h2 id="routes-title">行程设置 · V6.0</h2>
       <div id="line-family"></div>
+      <p id="mode-description"></p>
       <div id="route-list"></div>
       <div id="choices"></div>
-      <p class="route-note">精华路线每条 20 公里，地形与道路为游戏改编。<br>路线 © OpenStreetMap 贡献者 · ODbL　地形 Copernicus DEM　地表 NASA GIBS</p>
+      <p class="route-note">路线与地形依据地理资料改编，用于模拟驾驶。<br>路线 © OpenStreetMap 贡献者 · ODbL　地形 Copernicus DEM　地表 ESA WorldCover</p>
       <p class="pad-hint for-pad">十字键选择 <kbd data-pad="a">A</kbd>确认 <kbd data-pad="b">B</kbd>返回</p>
       <button type="button" class="primary" data-action="routes">完成设置</button>
     </div>
@@ -335,7 +337,7 @@
 </div>
 <button id="film-exit" hidden>退出纯享　Esc</button>
 <dialog id="tour" aria-label="高原旅途">
-  <header><div><small>CHANGTHANG　 /　 V5.1</small><h2 id="travel-position"></h2></div>
+  <header><div><small>CHANGTHANG　 /　 V6.0</small><h2 id="travel-position"></h2></div>
     <button id="tour-close" aria-label="关闭旅途">×</button></header>
   <nav id="travel-tabs" aria-label="旅途选项"></nav>
   <article></article>

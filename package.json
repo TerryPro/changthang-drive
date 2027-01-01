@@ -1,6 +1,6 @@
 {
   "name": "changthang-drive",
-  "version": "5.1.0",
+  "version": "6.0.0",
   "description": "",
   "private": true,
   "type": "module",
@@ -10,6 +10,10 @@
     "bench": "node model/bench.mjs",
     "bench:live": "node model/live-bench.mjs",
     "test:v5:source": "node model/check-v5.mjs --source --local-tank",
+    "test:handling": "node model/check-handling.mjs",
+    "test:v6": "node model/check-expedition.mjs",
+    "test:v6:browser": "node model/check-v6.mjs --all",
+    "test:v6:local": "node model/check-v6.mjs --local-tank --all",
     "test:visibility": "node model/check-visibility.mjs",
     "test:cockpit:source": "node model/check-cockpit.mjs --source",
     "build": "node build.mjs",

@@ -16,8 +16,10 @@ try{
   const err=[];
   page.on('pageerror',e=>{err.push(e.message);console.error(e.message.slice(0,160))});
   page.on('console',m=>{if(m.type()==='error')err.push(m.text().slice(0,160))});
-  await page.addInitScript(key=>localStorage.setItem(key,JSON.stringify({namco:{s:12450}})),local?'changthang.local.v1':'changthang.journey.v1');
-  const url=host.url+'?route=namco&alignment=highlights&car=tank300&weather=clear&time=day&resolution=fixed&quality=high&optics=film';
+  const alignment=process.env.ALIGNMENT||'scenic';
+  const slot=['original','scenic'].includes(alignment)?'namco-v6-'+alignment:'namco';
+  await page.addInitScript(({key,slot,s})=>localStorage.setItem(key,JSON.stringify({[slot]:{s}})),{key:local?'changthang.local.v1':'changthang.journey.v1',slot,s:Number(process.env.START||12450)});
+  const url=host.url+'?route=namco&alignment='+alignment+'&car=tank300&weather=clear&time=day&resolution=fixed&quality=high&optics=film';
   await page.goto(url,{timeout:120000});
   await page.waitForSelector('#loader.done',{state:'attached',timeout:110000});
   const run=await page.evaluate(()=>{

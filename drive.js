@@ -9,7 +9,7 @@ import { route, waterLevel } from './route.js';
 import { createAmbience } from './ambience.js';
 import { createEngine, waterAt } from './experience.js';
 import * as THREE from 'three';
-import { roadX, roadY, LENGTH, isPass, landscape, spurX, spurOffset, onSpur } from './route.js';
+import { path, roadX, roadY, LENGTH, isPass, landscape, spurX, spurOffset, onSpur } from './route.js';
 import { heightAt } from './terrain.js';
 
 const ROAD_HALF = 3.8;
@@ -34,12 +34,13 @@ function basis(h) {
 const roadSlope = (s) => (roadX(s + 0.75) - roadX(s - 0.75)) / 1.5;      // dx/ds
 const roadHeading = (s) => Math.atan(roadSlope(s));                      // forward ∝ (dx/ds, -1)
 const ground = (x, z) => {
-  const y = heightAt(x, z);
+  const y = path ? (path.driveSurface??path.surface)(-z,x) : heightAt(x, z);
   return Number.isFinite(y) ? y : roadY(-z);
 };
 
 export function createDrive(scene, car, obstacles = [], motorSample=null) {
   let x = 0, z = 0, h = 0;
+  let keyLock=0,keyBrake=0,direction=0;
   let vLat = 0, yawRate = 0, throttle = 0, time = 0;
   let freeTime = 0, offAmt = 0, impact = 0, wasHit = false;
   const spring = { heave: 0, heaveV: 0, pitch: 0, pitchV: 0, roll: 0, rollV: 0 };
@@ -157,7 +158,7 @@ export function createDrive(scene, car, obstacles = [], motorSample=null) {
     else if (s > S_MAX) { z = -S_MAX; removeVelocity(0, -1, 0); }
     const center = roadX(-z), off = x - center;
     const fork = spurOffset(-z) ? spurX(-z)-center : 0;
-    const bound = (drive.explore ? 92 : BOUND_LAT) + (off*fork>0 ? Math.abs(fork) : 0);
+    const bound = (drive.explore ? (path?Math.min(80,.55/Math.max(.001,Math.abs(path.curvature(-z)))):92) : BOUND_LAT) + (off*fork>0 ? Math.abs(fork) : 0);
     if (Math.abs(off) > bound) {
       const side = Math.sign(off), m = roadSlope(-z), len = Math.hypot(1, m);
       x = center + side * bound;
@@ -175,8 +176,23 @@ export function createDrive(scene, car, obstacles = [], motorSample=null) {
     const gas = input.gas ? 1 : clamp(input.throttle || 0, 0, 1);
     const back = input.back ? 1 : clamp(input.brake || 0, 0, 1);
     const hand = !!input.hand;
-    const want = clamp((input.right ? 1 : 0) - (input.left ? 1 : 0) + (input.steer || 0), -1, 1);
+    const digital=Number(!!input.right)-Number(!!input.left);
+    let want=clamp(digital+(input.steer||0),-1,1);
     let v = drive.speed;
+    // Short taps should trim a line at speed. Sustained input and counter-
+    // steering still reach full lock. Preserve the calibrated wheel response.
+    if(path && !input.automatic && !hand){
+      const highway=smooth(5,22,Math.abs(v));
+      if(digital){
+        if(direction!==digital)keyLock=drive.steer*digital<-.1?.65:.12;
+        keyLock=Math.min(1,keyLock+dt*(5.2-3.35*highway));
+        want*=lerp(1,keyLock,highway);
+      }else{
+        keyLock=0;
+        if(!input.pedalBrake)want*=1-.32*highway*(1-want*want);
+      }
+      direction=digital;
+    }else direction=keyLock=0;
 
     // steering: quick turn-in, quicker self-centre and counter-steer
     const easing = want === 0 || (want * drive.steer > 0 && Math.abs(want) < Math.abs(drive.steer));
@@ -221,15 +237,19 @@ export function createDrive(scene, car, obstacles = [], motorSample=null) {
       target=.11*(1-v/1.42);
     drive.brake = braking || hand;
     drive.blockedTerrain=false;
-    throttle = damp(throttle, target, target === 0 ? 18 : 11, dt);
+    throttle = damp(throttle,target,target===0?18:(path&&input.gas&&!input.automatic?6.8:11),dt);
+    // Progressive pedal take-up for the S key, with an immediate override
+    // for handbrake, automated braking, wheel disconnect and collision stops.
+    keyBrake=path&&input.back&&braking&&!hand&&!input.automatic&&!input.pedalBrake
+      ? Math.min(1,keyBrake+dt*5.5):0;
 
     const grade=clamp((ground(x+b.fx*1.4,z+b.fz*1.4)-ground(x-b.fx*1.4,z-b.fz*1.4))/2.8,-.42,.42);
-    const traction=power.resolve(dt,v,braking||hand?0:throttle,braking,grade,route.baseAltitude+roadY(s),
+    const traction=power.resolve(dt,v,braking||hand?0:throttle,braking,grade,(route.altitude?.(s)??route.baseAltitude+roadY(s)),
       engine,car.userData.acceleration??8,drive.grip,hand);
     const cap=throttle<0?V_REV:Math.min(V_MAX,modes[power.mode].limit);
     let a=power.transmitted*(1-smooth(cap*.93,cap,Math.abs(v)));
     let resist=.19+.00093*v*v+power.coast;
-    if(braking)resist+=drive.disconnectBrake?4.5:10.2*(back||gas)*traction*power.tune.brakes;
+    if(braking)resist+=drive.disconnectBrake?4.5:10.2*(keyBrake||back||gas)*traction*power.tune.brakes;
     power.absActive=braking && (gas||back)>.76 && traction<.83 && Math.abs(v)>2 && power.tune.abs!==false;
     if(power.absActive)resist*=.985+.024*Math.sin(time*86);
     if(braking&&!power.absActive&&power.tune.abs===false&&traction<.83)resist*=.79;
@@ -266,7 +286,7 @@ export function createDrive(scene, car, obstacles = [], motorSample=null) {
     freeTime = want === 0 && !hand && v > 3 ? freeTime + dt : 0;
     if (freeTime > 0 && offDist < ROAD_HALF + 1.2) {
       const ahead = s + clamp(v * 0.3, 2, 9);
-      const err = wrap(Math.atan((lane(ahead+1)-lane(ahead-1))/2) - h);
+      const err = wrap(Math.atan((lane(ahead+1)-lane(ahead-1))/2) + (path?path.heading(ahead)-path.heading(s):0) - h);
       if (Math.abs(err) < 0.42) {
         yawTarget += clamp(err * 1.1, -0.15, 0.15) * smooth(0.08, 0.5, freeTime) * smooth(3, 10, v) * (1 - offAmt * 0.7);
       }
@@ -292,8 +312,11 @@ export function createDrive(scene, car, obstacles = [], motorSample=null) {
     for (let i = 0; i < n; i++) {
       const bb = basis(h);
       const oldX=x,oldZ=z;
+      // Frenet coordinates keep a continuous road station through stacked bends.
+      // Integrate wheel travel in metres, accounting for the inside lane radius.
       x += (bb.fx * drive.speed + bb.rx * vLat) * dt / n;
-      z += (bb.fz * drive.speed + bb.rz * vLat) * dt / n;
+      const curve=path?.curvature(-z,1)??0;
+      z += (bb.fz * drive.speed + bb.rz * vLat) * dt / n / Math.max(.35,1-(x+oldX)*.5*curve);
       // Keep exploration on solid ground, out of the lake bed and steep cliffs.
       if(drive.explore && Math.abs(x-roadX(-z))>5 && Math.abs(x-spurX(-z))>5){
         const floor=ground(x,z),prior=ground(oldX,oldZ);
@@ -301,6 +324,7 @@ export function createDrive(scene, car, obstacles = [], motorSample=null) {
           x=oldX;z=oldZ;drive.speed=vLat=0;drive.blockedTerrain=true;break;
         }
       }
+      if(path)h=wrap(h+path.heading(-oldZ)-path.heading(-z));
       const before = impact;
       collide();
       bounds(dt / n);
@@ -367,15 +391,18 @@ export function createDrive(scene, car, obstacles = [], motorSample=null) {
     const slope = (front - rear) / wheelbase;
     const roll = (fr.y - fl.y + rr.y - rl.y) / (2 * track);
     const pitch = Math.atan(slope) + clamp(spring.pitch, -0.065, 0.055);
-    car.position.set(x, rear + rearAxle * slope + clamp(spring.heave, -0.065, 0.07), z);
-    car.quaternion.setFromEuler(euler.set(pitch, -h, Math.atan(roll*Math.cos(pitch)) + clamp(spring.roll, -0.07, 0.07)));
+    const frame=path?.point(-z,x);
+    drive.lateral=x;
+    drive.heading=h+(frame?.a??0);
+    car.position.set(frame?.x??x, rear + rearAxle * slope + clamp(spring.heave, -0.065, 0.07), frame?.z??z);
+    car.quaternion.setFromEuler(euler.set(pitch, -drive.heading, Math.atan(roll*Math.cos(pitch)) + clamp(spring.roll, -0.07, 0.07)));
 
     // 在车身坐标系中求解轮跳，补偿俯仰、侧倾造成的接地点位移。
     const up = Math.max(0.5, contact.set(0, 1, 0).applyQuaternion(car.quaternion).y);
     for (let i = 0; i < 4; i++) {
       contact.set(i % 2 ? half : -half, 0, i < 2 ? frontAxle : rearAxle)
         .applyQuaternion(car.quaternion).add(car.position);
-      drive.travel[i] = clamp((ground(contact.x, contact.z) - contact.y) / up, -0.18, 0.145);
+      drive.travel[i] = clamp(((path?heightAt(contact.x,contact.z):ground(contact.x, contact.z)) - contact.y) / up, -0.18, 0.145);
     }
 
     drive.s = -z;
@@ -398,9 +425,9 @@ export function createDrive(scene, car, obstacles = [], motorSample=null) {
     const launch = (input.gas || input.throttle > 0) && drive.speed >= 0 && drive.speed < 7 ? Math.max(0, throttle) * (1 - drive.speed / 7) : 0;
     engine.spin(dt,Math.abs(throttle),power);
     for(const c of corners)power.shock=Math.max(power.shock,clamp(Math.abs(c.velocity)*.24,0,1));
-    dust.emit(dt, {water,surface,sky:drive.sky,car:car.userData,branch: drive.branch, precipitation: drive.precipitation, x, z, b: basis(h), speed: drive.speed, vLat, slip, off: offAmt, launch });
+    dust.emit(dt, {water,surface,sky:drive.sky,car:car.userData,branch: drive.branch, precipitation: drive.precipitation, s:drive.s, x:car.position.x, z:car.position.z, b: basis(drive.heading), speed: drive.speed, vLat, slip, off: offAmt, launch });
     dust.update(dt);
-    shadow.update(x, z, basis(h));
+    shadow.update(car.position.x, car.position.z, basis(drive.heading),false,drive);
     audio.update(dt, {power,engine,surface,traffic:drive.traffic,horn:drive.horn,camp:drive.camp,openWindow:drive.openWindow || 0,sky:drive.sky,s:drive.s,night:drive.night,speed:drive.speed,off:offAmt,slip});
     updateDebug();
   }
@@ -411,6 +438,7 @@ export function createDrive(scene, car, obstacles = [], motorSample=null) {
     h = branch ? Math.atan((spurX(s+1)-spurX(s-1))/2) : roadHeading(s);
     x = branch ? spurX(s) : roadX(s) + (isPass ? 1.74 / Math.cos(h) : 0);
     z = -s;
+    keyLock=keyBrake=direction=0;
     vLat = yawRate = throttle = freeTime = offAmt = impact = 0;
     drive.disconnectBrake=false;
     power.reset();
@@ -426,7 +454,7 @@ export function createDrive(scene, car, obstacles = [], motorSample=null) {
     dust.clear();
     indexObstacles();
     pose();
-    shadow.update(x, z, basis(h), true);
+    shadow.update(car.position.x, car.position.z, basis(drive.heading), true,drive);
     updateDebug();
   }
 
@@ -555,14 +583,15 @@ function createContactShadow(scene) {
   scene.add(mesh);
   let lastKey = '';
   return {
-    update(x, z, b, force) {
+    update(x, z, b, force, drive) {
       const key = `${x.toFixed(3)},${z.toFixed(3)},${b.fx.toFixed(3)},${b.fz.toFixed(3)}`;
       if (!force && key === lastKey) return;
       lastKey = key;
+      const localFrame=path?basis(drive.heading-path.heading(drive.s)):null;
       for (let i = 0; i < pos.count; i++) {
         const r = local[i * 2], f = local[i * 2 + 1];
         const wx = x + b.rx * r + b.fx * f, wz = z + b.rz * r + b.fz * f;
-        pos.setXYZ(i, wx, ground(wx, wz) + 0.028, wz);
+        pos.setXYZ(i, wx, (path?path.surface(drive.s-localFrame.fz*f-localFrame.rz*r,drive.lateral+localFrame.fx*f+localFrame.rx*r):ground(wx, wz)) + 0.028, wz);
       }
       pos.needsUpdate = true;
     },
@@ -688,7 +717,7 @@ function createDust(scene) {
     const r = side * track / 2 + rnd(-0.14,0.14);
     const { b } = e;
     const px = e.x + b.rx * r + b.fx * f, pz = e.z + b.rz * r + b.fz * f;
-    const gy = ground(px, pz);
+    const gy = path?heightAt(px,pz):ground(px, pz);
     position[i * 3] = px; position[i * 3 + 1] = gy + (kind ? 0.08 : 0.22); position[i * 3 + 2] = pz;
     floor[i] = gy;
     const carry = e.speed * (kind ? 0.45 : 0.16);
@@ -717,7 +746,7 @@ function createDust(scene) {
   return {
     emit(dt, e) {
       const av = Math.abs(e.speed);
-      const w = isPass ? null : landscape(-e.z);
+      const w = isPass ? null : landscape(e.s);
       mat.uniforms.snow.value = e.surface.snow;
       mat.uniforms.daylight.value=1-0.92*(e.sky?.night??0);
       const kick = smooth(0.4,14,av);

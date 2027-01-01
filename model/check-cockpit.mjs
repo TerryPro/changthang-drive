@@ -5,7 +5,7 @@ import {chromium} from 'playwright';
 import {pathToFileURL} from 'node:url';
 import {resolve} from 'node:path';
 import {serveSource} from './dev.mjs';
-const html=resolve(process.env.CHANGTHANG_OUT||'.','羌塘无人区-V5.1写实版.html');
+const html=resolve(process.env.CHANGTHANG_OUT||'.','羌塘无人区-V6.0写实版.html');
 const direct=process.argv.includes('--source');
 const browser=await chromium.launch({channel:'chrome',args:direct?['--enable-gpu']:['--enable-unsafe-swiftshader']});
 let host;
@@ -16,7 +16,7 @@ try{
   p.on('console',m=>{if(m.type()==='error')errors.push(m.text().slice(0,300));});
   p.setDefaultTimeout(130000);
   if(direct)host=await serveSource({local:true});
-  await p.goto((host?.url||pathToFileURL(html).href)+'?test&alignment=highlights&route=g219&time=day&weather=clear&quality=high&optics=film');
+  await p.goto((host?.url||pathToFileURL(html).href)+'?test&alignment='+(direct?'scenic':'highlights')+'&route=g219&time=day&weather=clear&quality=high&optics=film');
   await p.waitForFunction(()=>!!window.game);
   await p.evaluate(()=>{game.reset(13440);game.action('driver');game.step(7);});
   for(let i=0;i<3;i++)await p.keyboard.press('i');

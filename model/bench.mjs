@@ -15,6 +15,7 @@ const rounds=Number(process.env.ROUNDS||2);
 const views=modes.length?modes:['chase','cabin'];
 if(views.some(v=>!['chase','cabin','passenger'].includes(v)))throw Error('Expected chase, cabin or passenger');
 if(![width,height,sampleCount,rounds].every(n=>Number.isInteger(n)&&n>0))throw Error('Invalid benchmark size');
+const alignment=process.env.ALIGNMENT||'scenic';
 const quality=process.env.QUALITY||'high';
 await mkdir(out,{recursive:true});
 const host=await serveSource({local:process.env.LOCAL_TANK!=='0',source:process.env.SOURCE,port:0});
@@ -26,7 +27,7 @@ try{
   page.on('pageerror',e=>{errors.push(e.message);console.error(e.message.slice(0,350))});
   page.on('console',m=>{if(m.type()==='error'){console.log('ERROR',m.text().slice(0,520));errors.push(m.text().slice(0,220));}});
   page.on('response',r=>{if(r.status()>=400)console.log('ERR',r.url().slice(0,130))});
-  const url=host.url+'?test&route='+route+'&alignment=highlights&car=tank300&weather=clear&time=day&resolution=fixed&quality='+quality+'&optics=film';
+  const url=host.url+'?test&route='+route+'&alignment='+alignment+'&car=tank300&weather=clear&time=day&resolution=fixed&quality='+quality+'&optics=film';
   const start=performance.now();
   await page.goto(url);
   await page.waitForFunction(()=>window.game||document.querySelector('#loader.failed'));

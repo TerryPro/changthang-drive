@@ -265,10 +265,15 @@ export function tankDisplay(music) {
     }
     for(const [path,color,width] of [[spurX,accent,7],[roadX,theme.silver,21],[roadX,'#458bdf',12]]){
       const points=[];
-      for(let s=Math.max(0,d.s-130);s<=Math.min(LENGTH,d.s+250);s+=3)points.push([px(path(s)),py(s)]);
+      for(let s=Math.max(0,d.s-130);s<=Math.min(LENGTH,d.s+250);s+=3){
+        if(route.path){
+          const p=route.path.point(s,path(s)),eye=route.path.point(d.s,d.x);
+          points.push([620+(p.x-eye.x)*.88,198+(p.z-eye.z)*.88]);
+        }else points.push([px(path(s)),py(s)]);
+      }
       line(points,color,width);
     }
-    c.translate(620,232);c.rotate(d.heading);
+    c.translate(620,route.path?198:232);c.rotate(d.heading);
     line([[0,-29],[20,18],[0,11],[-20,18]],'#14376b',0,true);
     line([[0,-22],[14,13],[0,7],[-14,13]],'#fff',0,true);
     c.restore();
@@ -297,7 +302,7 @@ export function tankDisplay(music) {
     last=key;dirty=false;
     const meters=route.distanceAt(s),total=route.distanceAt(LENGTH);
     const d={power:drive.power,s,x,checking,sweep:checking?sweep:null,surface:drive.surface,kmh,gear,rpm,clock,brake,lamps,branch,heading,meters,total,
-      remaining:((total-meters)/1000).toFixed(2)+' km',alt:Math.round(route.baseAltitude+roadY(s)),
+      remaining:((total-meters)/1000).toFixed(2)+' km',alt:Math.round(route.altitude?.(s)??route.baseAltitude+roadY(s)),
       stage:(branch&&spurAt(s)?.name)||stages[stageAt(s)].name};
     theme=night?dark:light;
     rect(0,0,W,H,grad(0,H,['#171b22','#040509','#101117']));

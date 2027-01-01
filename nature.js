@@ -1,7 +1,7 @@
 import * as T from 'three';
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
 import {atmosphere} from './atmosphere.js';
-import {roadX, isGlacier, isPass, spurOffset, onDeck, stageAt} from './route.js';
+import {path,waterLevel,roadX, isGlacier, isPass, spurOffset, onDeck, stageAt} from './route.js';
 import {heightAt} from './terrain.js';
 
 // Four indexed meshes, each with its own vertex colours. Instancing keeps
@@ -91,7 +91,9 @@ export async function createNature(scene,assets) {
           const yaw=random()*6.283, seedColor=random();
           const dist=Math.hypot(at-tile*12,d-bank*14);
           if(dist>(rocky?101:53)*detail || Math.abs(d)<5+size || Math.abs(d-spurOffset(at))<5)continue;
-          const x=roadX(at)+d, z=-at, y=heightAt(x,z);
+          const frame=path?.point(at,d);
+          const x=frame?.x??roadX(at)+d, z=frame?.z??-at, y=heightAt(x,z);
+          if(path&&(y<waterLevel+.25||Math.abs(path.nearest(x,z)?.d??99)<5+size))continue;
           if(onDeck(at,x,size)||(!isPass&&y<.14) || (!rocky && stageAt(at)===7))continue;
           const mesh=batches[rocky?(dist<26*detail && size>.22?0:1):(dist<17*detail && i<5?2:3)];
           if(mesh.count>=mesh.instanceMatrix.count)continue;

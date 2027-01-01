@@ -1,6 +1,6 @@
 import * as T from 'three';
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js';
-import {roadX,spurs,spurX} from './route.js';
+import {path,roadX,spurs,spurX} from './route.js';
 import {heightAt} from './terrain.js';
 
 export const sites=spurs.map((spur,index)=>{
@@ -27,9 +27,10 @@ export function createOutposts(scene){
   const obstacles=[],stops=[];
   for(const site of sites){
     const {x,s,spur,station}=site,side=spur.side;
-    const y=heightAt(x,-s),base=new T.Group();
-    base.position.set(x,y,-s);
-    base.rotation.y=-Math.atan((spurX(s+1)-spurX(s-1))*.5);
+    const frame=path?.point(s,x)??{x,z:-s};
+    const y=heightAt(frame.x,frame.z),base=new T.Group();
+    base.position.set(frame.x,y,frame.z);
+    base.rotation.y=-(frame.a??Math.atan((spurX(s+1)-spurX(s-1))*.5));
     base.name='驿站 · '+site.name;scene.add(base);
     const shell=[],warm=[];
     const metal=0x393f43,plank=0x916241,trim=0xf8ead3,ochre=0xe07826;
@@ -48,16 +49,16 @@ export function createOutposts(scene){
     }
     function contact(a,c,r){
       const p=base.localToWorld(new T.Vector3(a,0,c));
-      obstacles.push({x:p.x,z:p.z,r});
+      obstacles.push(path?{x:x+a,z:-s+c,r}:{x:p.x,z:p.z,r});
     }
     function board(a,b,c,angle,title,sub){
       const o=new T.Mesh(new T.PlaneGeometry(3.2,1.2),sign(title,sub,station));
       o.position.set(a,b,c);o.rotation.y=angle;base.add(o);
     }
-    const signS=spur.start-55,rx=roadX(signS)+5.9,ry=heightAt(rx,-signS);
-    const p=base.worldToLocal(new T.Vector3(rx,ry,-signS));
+    const signS=spur.start-55,rx=roadX(signS)+5.9,sp=path?.point(signS,rx)??{x:rx,z:-signS},ry=heightAt(sp.x,sp.z);
+    const p=base.worldToLocal(new T.Vector3(sp.x,ry,sp.z));
     for(const dx of [-1,1])post(.052,3.8,metal,p.x+dx,p.y+1,p.z);
-    board(p.x,p.y+2.43,p.z+.06,-base.rotation.y-Math.atan((roadX(signS+1)-roadX(signS-1))/2),
+    board(p.x,p.y+2.43,p.z+.06,-base.rotation.y-(sp.a??Math.atan((roadX(signS+1)-roadX(signS-1))/2)),
       site.name,(side>0?'↗':'↖')+(station?'　加油  /  休息':'　露营  /  停车')+'　50 m');
     obstacles.push({x:rx,z:-signS,r:.45});
     const a=side*6;

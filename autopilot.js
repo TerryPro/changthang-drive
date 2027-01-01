@@ -1,4 +1,4 @@
-import { LENGTH, isPass, stages, roadX, spurAt, spurOffset } from './route.js';
+import { path, LENGTH, isPass, stages, roadX, spurAt, spurOffset } from './route.js';
 import { crossings } from './experience.js';
 
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -22,7 +22,7 @@ function plan(branch) {
   for (let i=count-1; i>=0; --i) {
     const s=i*step;
     const slope=grade(s);
-    const bend=Math.abs(grade(s+4)-grade(s-4))/(8*Math.pow(1+slope*slope,1.5));
+    const bend=path?Math.max(Math.abs(path.curvature(s,2)),Math.abs(path.curvature(s,6))):Math.abs(grade(s+4)-grade(s-4))/(8*Math.pow(1+slope*slope,1.5));
     let cap = 100/3.6;
     if (branch && s>=branch.start && s<=branch.end) cap=9;
     if (!isPass) {
@@ -30,7 +30,7 @@ function plan(branch) {
       if (s>=16500) cap=16;
       if (crossings.some(([center,width])=>Math.abs(s-center)<width+4)) cap=7;
     }
-    limits[i]=Math.min(cap*cap, 1.95/Math.max(0.0001,bend),
+    limits[i]=Math.min(cap*cap, (path?1.75:1.95)/Math.max(0.0001,bend),
       i===count-1 ? Infinity : limits[i+1]+2*1.75*step);
   }
   return limits;
@@ -43,7 +43,7 @@ export function createAutopilot() {
   function begin(drive, heading, site=null) {
     const {s,speed,offroad}=drive;
     if (drive.engine.phase==='off') return '按 X 重新启动';
-    if (offroad || speed < -0.05 || Math.abs(heading-Math.atan(grade(s)))>0.65)
+    if (offroad || speed < -0.05 || Math.cos(heading-(path?path.heading(s):Math.atan(grade(s))))<Math.cos(.65))
       return '请先回到路面并朝向终点 · 按 R 回正';
     if (site && !drive.branch && s>site.spur.start-12) return '已过入口，请选择下一站或从入口前出发';
     if (site && drive.branch && (site.spur!==spurAt(s)||s>site.s-18))return '请先驶回主路或手动停车';
@@ -63,10 +63,22 @@ export function createAutopilot() {
     const v=Math.max(0,speed);
     // Pure pursuit on the lane ahead. Use the vehicle's actual steering
     // range, including speed-dependent grip and the current road surface.
-    const ahead=(5.5+v*0.65)/Math.hypot(1,grade(s));
-    const dx=lane(s+ahead,branch)+(drive.traffic?.offset??0)*Math.hypot(1,grade(s+ahead))-x;
-    const angle=Math.atan2(dx,ahead)-heading;
-    const curvature=2*Math.sin(angle)/Math.hypot(dx,ahead);
+    let curvature;
+    if(path){
+      const here=path.point(s,drive.lateral);
+      const ahead=Math.min(16,3.6+v*.58);
+      const angleNow=path.heading(s);
+      // Aim ahead of the front axle and correct residual lane error early.
+      const feed=path.curvature(s+1.3,3);
+      const dest=path.point(s+ahead,lane(s+ahead,branch)+(drive.traffic?.offset??0));
+      const dx=dest.x-here.x, dz=dest.z-here.z;
+      curvature=2*(dx*Math.cos(heading)+dz*Math.sin(heading))/Math.max(1,dx*dx+dz*dz)
+        +feed*.09-.035*Math.sin(heading-angleNow);
+    }else{
+      const ahead=(5.5+v*.65)/Math.hypot(1,grade(s));
+      const dx=lane(s+ahead,branch)+(drive.traffic?.offset??0)*Math.hypot(1,grade(s+ahead))-x;
+      curvature=2*Math.sin(Math.atan2(dx,ahead)-heading)/Math.hypot(dx,ahead);
+    }
     const steer=clamp(Math.atan(curvature*axle)/drive.steerLimit,-1,1);
     const t=Math.max(0,s/step), i=Math.floor(t);
     const ceiling=Math.sqrt(limits[i]+(limits[i+1]-limits[i])*(t-i));

@@ -5,7 +5,7 @@ import assets from 'game-assets';
 
 const $ = id => document.getElementById(id);
 const km = s => (route.distanceAt(s) / 1000).toFixed(2) + ' km';
-const altitude = s => Math.round(route.baseAltitude + roadY(s));
+const altitude = s => Math.round(route.altitude?.(s)??route.baseAltitude + roadY(s));
 const pad = n => String(n).padStart(2,'0');
 
 export function createNavigation(journal, jump) {
@@ -38,11 +38,11 @@ export function createNavigation(journal, jump) {
   $('destination').textContent = route.goal + '  /  ' + km(LENGTH);
 
   const heights=Array.from({length:1001},(_,i)=>altitude(i/1000*LENGTH));
-  $('elevations').textContent = '海拔  ' + Math.min(...heights) + ' – ' + Math.max(...heights) + ' m';
+  $('elevations').textContent = (route.path?'参考海拔  ':'海拔  ') + Math.min(...heights) + ' – ' + Math.max(...heights) + ' m';
   function showMap(s) {
     const stats = journal.stats;
     $('here').textContent = '当前位置  ' + km(s) + '  ·  ' + altitude(s) + ' m';
-    $('destination').textContent='游戏终点　'+route.goal;
+    $('destination').textContent=route.path?route.goal+'　·　全程 '+route.total/1000+' km':'游戏终点　'+route.goal;
     $('odometer').textContent = (stats.meters/1000).toFixed(2) + ' km';
     $('peak').textContent = stats.peak ? stats.peak + ' m' : '—';
     const t = Math.floor(stats.seconds);
@@ -53,26 +53,33 @@ export function createNavigation(journal, jump) {
   }
 
   // 小地图保持车头朝上，实际道路和车辆使用同一尺度。只在位置或朝向变化时重画。
+  let etaKey;
   let prevS = -Infinity, prevX = 0, prevAngle = 0;
-  function mini(s, carX, heading) {
+  function mini(s, carX, heading,lateral) {
     if (Math.abs(prevS-s)<0.4 && Math.abs(prevX-carX)<0.25 && Math.abs(prevAngle-heading)<0.004) return;
     prevS = s; prevX = carX; prevAngle = heading;
     g.clearRect(0,0,320,224);
     g.save();
     g.translate(160,152);
     g.rotate(-heading);
+    function project(t,d){
+      if(!route.path)return [d-carX,s-t];
+      const p=route.path.point(t,d);
+      return [p.x-carX,p.z-centerZ];
+    }
+    const centerZ=route.path?.point(s,lateral).z;
     g.lineCap = 'round';
     g.lineJoin = 'round';
     for (const spur of spurs) {
       if (s < spur.start-280 || s > spur.end+280) continue;
       g.beginPath();
-      for (let p=spur.start; p<=spur.end; p+=3) g.lineTo(spurX(p)-carX,s-p);
+      for (let p=spur.start; p<=spur.end; p+=3) g.lineTo(...project(p,spurX(p)));
       g.lineWidth = 7; g.strokeStyle = '#75e1cb'; g.stroke();
     }
     g.beginPath();
     const start = Math.max(0,s-280), end = Math.min(LENGTH,s+280);
-    for (let p=start; p<end; p+=4) g.lineTo(roadX(p)-carX,s-p);
-    g.lineTo(roadX(end)-carX,s-end);
+    for (let p=start; p<end; p+=4) g.lineTo(...project(p,roadX(p)));
+    g.lineTo(...project(end,roadX(end)));
     for (const [width, color] of [[18,'#0a1723'], [11,'#fff1d6'], [6,'#edaa55']]) {
       g.lineWidth = width; g.strokeStyle = color; g.stroke();
     }
@@ -90,7 +97,15 @@ export function createNavigation(journal, jump) {
       $('atlas').scrollTop=0;showMap(s);panorama(s);
     }
     if (overlay || state.hidden) return;
-    mini(s, state.x, state.heading);
+    mini(s, state.x, state.heading,state.lateral);
+    if(route.path){
+      const key=Math.floor(s/40)+'/'+state.target+'/'+state.autopilot;
+      if(etaKey!==key){
+        etaKey=key;
+        const minutes=route.path.eta(s,state.autopilot?state.target:50);
+        $('arrival-time').textContent=minutes?'约 '+minutes+' 分钟':'即将抵达';
+      }
+    }
     if (target.textContent !== String(state.target)) target.textContent = state.target;
     const active = state.autopilot;
     const seated = active && state.cockpit && !state.detail;

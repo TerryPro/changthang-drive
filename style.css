@@ -1059,3 +1059,27 @@ kbd {
   #atlas .panorama-block button{padding:6px;font-size:12px}
   .map-key{font-size:10px;gap:7px}#map-selection{font-size:12px;flex-wrap:wrap}
 }
+
+/* V6: a compact route clock stays separate from physical speed. */
+#journey-strip {display:flex;justify-content:space-between;gap:9px;align-items:center;
+ font-size:12px;font-weight:600;letter-spacing:.025em;color:#effaf7;margin:0 0 9px}
+#journey-strip span:first-child {color:#9ce9d3}
+#ui[data-expedition] .route {background:linear-gradient(115deg,rgba(7,21,29,.79),rgba(14,30,39,.6));
+ border:1px solid #ffffff30;box-shadow:0 5px 22px #04121b20;
+ width:286px;padding:15px 17px 17px;border-radius:14px}
+#ui[data-expedition] .goal h2{letter-spacing:.075em}
+#ui[data-expedition] .turn{margin:4px 0 12px;color:#ffce85}
+#ui[data-expedition] #stage{margin-bottom:10px}
+#ui[data-expedition] #stage span{font-size:11px}
+#mode-description{font-size:13px;color:#b6d7cc;line-height:1.6;margin:10px auto}
+#mode-description:empty{display:none}
+#line-family{max-width:740px}
+@media(max-width:700px),(max-height:540px){
+ #ui[data-expedition] .route{width:213px;padding:9px 10px 13px}
+ #journey-strip{font-size:10px;margin-bottom:5px}
+ #ui[data-expedition] #stage span {display:none}
+ #ui[data-expedition] .goal h2 {font-size:11px;letter-spacing:0}
+ #ui[data-expedition] .goal b {font-size:17px}
+ #line-family div {flex-wrap:wrap}
+ #line-family button {flex:1 0 29%; font-size:12px;white-space:nowrap}
+}

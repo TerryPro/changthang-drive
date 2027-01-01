@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { atmosphere } from './atmosphere.js';
-import { LENGTH, stages, isPass, lineup } from './route.js';
+import { route, path, LENGTH, stages, isPass, lineup } from './route.js';
 import { preference } from './journal.js';
 import { climate } from './experience.js';
 
@@ -15,7 +15,7 @@ export const options = {
   resolution:{label:'分辨率',values:{auto:'自适应',fixed:'固定'}},
   paint:{label:'车漆',values:{orange:'熔岩橙',white:'雪白',black:'曜黑',grey:'岩灰'}},
   quality: { label: '画质', values: { low: '低', medium: '中', high: '高', ultra: '极致' } },
-  alignment: { label:'线路', values:{ highlights:'精华 20 km', classic:'经典原创', geo:'地理改编' } },
+  alignment: { label:'线路', values:{ scenic:'精华驾驶', original:'原长驾驶', highlights:'V5 风景线', classic:'经典原创', geo:'地理改编' } },
   stops: { label:'观景', values:{ slow:'自动减速', park:'停留 12 秒', off:'不停留' } },
   guide: { label:'导览', values:{ off:'关闭', text:'字幕', voice:'语音与字幕' } },
   windows: { label:'车窗', values:{ closed:'关闭', open:'降下' } },
@@ -25,7 +25,7 @@ export const settings = {};
 const localTank = typeof __LOCAL_TANK__ !== 'undefined' && __LOCAL_TANK__;
 if (localTank) options.car.values.tank300 = '坦克 300 · 写实版';
 for (const [key, { values }] of Object.entries(options)) {
-  settings[key] = key==='alignment'?lineup:preference(key, values,key==='life'&&lineup!=='highlights'?'ambient': key === 'car' && localTank ? 'tank300' : key === 'quality' ? 'high' : Object.keys(values)[0]);
+  settings[key] = key==='alignment'?lineup:preference(key, values,key==='life'&&['classic','geo'].includes(lineup)?'ambient': key === 'car' && localTank ? 'tank300' : key === 'quality' ? 'high' : Object.keys(values)[0]);
 }
 
 export const skyUniforms = {
@@ -138,7 +138,7 @@ export function environment(scene, sun, fill, car, land) {
   const haze = new THREE.Color(0xbcc9d2);
   const twilight = new THREE.Color(0x91b9ff), sunrise = new THREE.Color(0xffcf95);
   const nightFog = new THREE.Color(0x192940), dawnFog = new THREE.Color(0xe3c5b6);
-  const clearDensity = isPass ? 0.00125 : 0.0011;
+  const clearDensity = path ? .00074 : isPass ? 0.00125 : 0.0011;
   return (dt, drive, vehicle) => {
     const sky = drive.sky = climate(drive.elapsed,settings.weather,settings.time,
       THREE.MathUtils.smoothstep(drive.s, stages[6].s, LENGTH-300),drive.s/LENGTH);
@@ -163,8 +163,15 @@ export function environment(scene, sun, fill, car, land) {
     // Keep the sun, terrain shadow, cloud field and specular reflections in phase.
     const hour=sky.minutes/60, angle=(hour-12)*Math.PI/13;
     const altitude=.09+.74*Math.max(0,Math.cos(angle));
-    atmosphere.solar.value.set(-Math.sin(angle),altitude,-.52+.6*Math.cos(angle))
-      .normalize().lerp(moonDirection,night).normalize();
+    if(path){
+      // Mid-summer plateau light. Preset times denote local solar time.
+      const lat=route.sheet.center[1]*Math.PI/180,decl=.30,ha=(hour-12)*Math.PI/12;
+      const cos=Math.cos(ha)*Math.cos(decl);
+      atmosphere.solar.value.set(-Math.sin(ha)*Math.cos(decl),
+        Math.max(.04,Math.sin(lat)*Math.sin(decl)+Math.cos(lat)*cos),
+        Math.sin(lat)*cos-Math.cos(lat)*Math.sin(decl));
+    }else atmosphere.solar.value.set(-Math.sin(angle),altitude,-.52+.6*Math.cos(angle));
+    atmosphere.solar.value.normalize().lerp(moonDirection,night).normalize();
     atmosphere.cover.value = clouds;
     atmosphere.golden.value = Math.max(+dawn, dusk) * (1-clouds);
     skyUniforms.dusk.value = dusk;
@@ -201,7 +208,7 @@ export function environment(scene, sun, fill, car, land) {
       light.target.position.set(side * (high ? 2.1 : fog ? 8 : 3.4), high ? 0.0 : fog ? -3.8 : -1.35, -49);
     }
     reverse.intensity = drive.speed < -0.3 ? (dark ? 10 : 2.8) : 0;
-    vehicle.setConditions(lamps,wipers,wet,dark,drive.s,car.position.x,drive.branch,drive);
+    vehicle.setConditions(lamps,wipers,wet,dark,drive.s,path?drive.lateral:car.position.x,drive.branch,drive);
     drive.night = dark;
     drive.grip = 1-0.27*Math.max(snow,drive.snowpack)-.16*drive.dampness-.08*sky.hail-.11*sky.dust;
     drive.precipitation = snow>0.05 ? 'snow' : wet ? 'rain' : '';

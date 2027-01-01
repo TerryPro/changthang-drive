@@ -1,6 +1,6 @@
 import * as T from 'three';
 import {heightAt} from './terrain.js';
-import {roadX,spurX,waterLevel} from './route.js';
+import {path,roadX,spurX,waterLevel} from './route.js';
 import {model} from './plateau.js';
 
 // A compact campsite can be pitched at the walker’s position away from traffic.
@@ -83,7 +83,8 @@ export function createCamp(scene,drive,walk,car,obstacles,{record,morning,photo}
     // Choose a flat clearing beside the player, keeping the tent out of the lane.
     for(const r of [4,6,9,12,16])for(let i=0;i<12;i++){
       const a=x+r*Math.cos(i*Math.PI/6),b=z+r*Math.sin(i*Math.PI/6),y=heightAt(a,b);
-      if(Math.min(Math.abs(a-roadX(-b)),Math.abs(a-spurX(-b)))<8.6||y<=waterLevel+.14||
+      const n=path?.nearest(a,b);
+      if((path?(n&&Math.min(Math.abs(n.d),Math.abs(n.d-spurX(n.s)))<8.6):Math.min(Math.abs(a-roadX(-b)),Math.abs(a-spurX(-b)))<8.6)||y<=waterLevel+.14||
         Math.hypot(car.position.x-a,car.position.z-b)<6||obstacles.some(o=>Math.abs(o.z-b)<8+o.r&&Math.hypot(o.x-a,o.z-b)<4.4+o.r))continue;
       if([[-3,2],[2,2],[2,-3],[-3,-3]].some(([dx,dz])=>Math.abs(y-heightAt(a+dx,b+dz))>.59))continue;
       base.position.set(a,y+.055,b);base.visible=true;drive.camp=true;pose='chair';lit=true;

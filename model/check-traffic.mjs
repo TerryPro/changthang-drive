@@ -10,7 +10,7 @@ if(!id){
     assert.equal(r.status,0,name);
   }
 }else{
-  globalThis.location={search:'?test&route='+id+'&alignment=highlights'};
+  globalThis.location={search:'?test&route='+id+'&alignment='+(process.env.ALIGNMENT||'highlights')};
   const {LENGTH,route}=await import('../route.js');
   const {createJourney}=await import('../journey.js');
   const {createRoadLife}=await import('../roadlife.js');
@@ -23,7 +23,7 @@ if(!id){
   const heading=()=>{axis.set(0,0,-1).applyQuaternion(car.quaternion);return Math.atan2(axis.x,-axis.z)};
   assert(!pilot.begin(drive,heading()));
   const notices=new Set();
-  for(let i=0;i<60*3150&&drive.s<LENGTH-2;i++){
+  for(let i=0;i<60*(LENGTH/7+450)&&drive.s<LENGTH-2;i++){
     if(i%10===0){
       drive.sky=climate(drive.elapsed,'regional','cycle',0,drive.s/LENGTH);
       drive.grip=1-.27*drive.sky.snow-.16*drive.sky.rain;

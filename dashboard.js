@@ -73,7 +73,12 @@ export function digitalDashboard(navInset = 0) {
     }
     for (const [path,color,width] of [[spurX,amber,6],[roadX,'#082039',21],[roadX,ice,11]]) {
       ctx.beginPath();
-      for (let t=Math.max(0,s-145); t<=Math.min(LENGTH,s+295); t+=3) ctx.lineTo(px(path(t)),py(t));
+      for (let t=Math.max(0,s-145); t<=Math.min(LENGTH,s+295); t+=3) {
+        if(route.path){
+          const p=route.path.point(t,path(t)),car=route.path.point(s,x),a=car.a;
+          ctx.lineTo(1327+.73*((p.x-car.x)*Math.cos(a)+(p.z-car.z)*Math.sin(a)),205+.73*((p.z-car.z)*Math.cos(a)-(p.x-car.x)*Math.sin(a)));
+        }else ctx.lineTo(px(path(t)),py(t));
+      }
       ctx.strokeStyle = color;
       ctx.lineWidth = width;
       ctx.stroke();
@@ -87,7 +92,7 @@ export function digitalDashboard(navInset = 0) {
     ctx.translate(navInset,0);
     text(route.title,830,55,34,ice,'left');
     text((branch && spurAt(s)?.name) || stages[stageAt(s)].name,830,122,43,white,'left',264);
-    text('海拔  ' + Math.round(route.baseAltitude + roadY(s)) + ' m',830,190,30,white,'left');
+    text('海拔  ' + Math.round(route.altitude?.(s)??route.baseAltitude + roadY(s)) + ' m',830,190,30,white,'left');
     text('剩余  ' + ((route.distanceAt(LENGTH)-route.distanceAt(s))/1000).toFixed(2)+' km',830,249,29,amber,'left');
     ctx.restore();
   }

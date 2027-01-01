@@ -18,7 +18,7 @@ export async function serveSource({local=false,source=root,port=0}={}){
   for(const file of await readdir(source)){
     if(/^[\w-]+\.(js|css)$/.test(file))mount(file,path.join(source,file));
   }
-  for(const file of ['atlas','highlights','roads'])mount('data/'+file+'.json','data/'+file+'.json');
+  for(const file of ['atlas','highlights','roads','expeditions'])mount('data/'+file+'.json','data/'+file+'.json');
   for(const file of Object.keys(JSON.parse(await readFile(path.join(root,'free-assets.json'),'utf8')))){
     if(file==='tank-parts.glb'&&local)continue;
     if(file==='nature.bin')asset(file,'media/nature.meshopt','hd/nature.meshopt');
@@ -59,6 +59,6 @@ export async function serveSource({local=false,source=root,port=0}={}){
   return {url:'http://127.0.0.1:'+server.address().port+'/',close:()=>server.close()};
 }
 if(path.resolve(process.argv[1]||'')===fileURLToPath(import.meta.url)){
-  const {url}=await serveSource({port:Number(process.env.PORT||51851),local:process.argv.includes('--local-tank')});
+  const {url}=await serveSource({port:Number(process.env.PORT||51860),local:process.argv.includes('--local-tank')});
   console.log(url);
 }

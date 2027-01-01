@@ -56,7 +56,10 @@ export function createGuide(settings,state,test,tuning) {
     if(paused || state.finished || state.muted || settings.guide!=='voice')cancel();
     if(!paused && !state.finished && settings.guide!=='off' && (previous!==i || mode!==settings.guide)){
       previous=i; mode=settings.guide;
-      const text=notes[route.id][i];
+      const text=route.path
+        ? (route.id==='namco'?['从谷地出发。沿公路向北，山口还在前方。','前方连续回头弯，弯心之前先把速度慢下来。','道路继续上升。抬头看看坡顶的山脊线。','翻过那根拉山口，下坡要注意连续急弯。','公路逐渐下到纳木湖镇一带。','高原草场在道路两侧展开。','沿湖盆行驶，水面与路面的距离还会变化。','前方路线转向，留意侧窗外的湖湾。','公路逐渐靠近湖岸，这段旅程即将抵达终点。'][i]:
+          '进入'+stages[i].name+'。距终点还有约'+((route.total-route.distanceAt(s))/1000).toFixed(1)+'公里。')
+        : notes[route.id][i];
       caption.textContent=stages[i].name+'　'+text;
       remaining=11;
       if(!test && !state.muted && mode==='voice' && speech){

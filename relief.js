@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { boundsFor } from './visibility.js';
+import { createHorizon } from './survey.js';
 import { isGlacier, isPass, geoMode, route, waterLevel } from './route.js';
 import { cloudGLSL } from './atmosphere.js';
 import { skyUniforms } from './conditions.js';
@@ -9,7 +10,7 @@ const index=isGlacier?2:isPass?1:0;
 
 // Preserve actual sight lines and parallax, remap only depth to reserve the
 // first 2.6 km of the camera frustum for the high resolution drivable terrain.
-export async function createRelief(scene, assets, rock) {
+export async function createRelief(scene, assets, rock, surveyDEM) {
   const bytes=new Uint8Array(await (await fetch(assets[route.highlight?'ridge-'+route.id+'.bin':'relief.bin'])).arrayBuffer(),route.highlight?0:index*W*H*4,W*H*4);
   const xyz=new Float32Array(W*H*3), data=new Float32Array(W*H*3);
   const datum=geoMode ? route.baseAltitude : [4730,5000,3860][index];
@@ -103,6 +104,7 @@ export async function createRelief(scene, assets, rock) {
         #include <colorspace_fragment>
       }`,
   });
+  if(surveyDEM)return createHorizon(scene,surveyDEM,material);
   // Preserve the original full-grid normals across all strip boundaries.
   const ridge=new T.Group();
   ridge.name='Copernicus DEM · '+route.id;

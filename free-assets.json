@@ -35,5 +35,19 @@
   "north-glacier.webp": "10ba5662b8bfcc10935d8fd088248a5b732f6987cb4eecbb772a4c394a0d0ca1",
   "north-lake-geo.webp": "d0620143e1702191afb6a2eb05744d7efd64e8ea3e74bab2ddf0aa2c452bff69",
   "north-tanggula-geo.webp": "7f7cd6d5c190967cf1981878e0ad75350b7503c1ac89f3fba955a3778f6ee003",
-  "north-glacier-geo.webp": "ef53bceb5e93493d0403b2c313ae2fc5953be8a2211ca9a7aeb54e7f8e1e15e0"
+  "north-glacier-geo.webp": "ef53bceb5e93493d0403b2c313ae2fc5953be8a2211ca9a7aeb54e7f8e1e15e0",
+  "survey-wild.bin": "fd8382d544210992c7df68d388d2c3e1851010451bac5ceedb852fd1c1df3e67",
+  "survey-g109.bin": "9a6b0b8066f0fc4896b6237d983f832d284212b8a56bf83e8d49db0bdf447bff",
+  "survey-g318.bin": "1ed0018e87460f58c338c0955efb4bd3b935b440a5c17c458e024c176738e6ca",
+  "survey-g219.bin": "2a131131f36764a2fc999c399bcbb2faad7a5b9258700c5858e301b5f8977ec9",
+  "survey-namco.bin": "db55797843996a89ce774a55bfae590e14a85f020917a94f94fc19d84b8db083",
+  "survey-everest.bin": "e59b8b5a45ed1cc3f17a6e2ff6ef282803db033ed13cbc7b833a70e8ebf8496b",
+  "survey-kailash.bin": "c2af156e700112532654b824203e667f458305ee9b3e7034ddc6363a36f6430d",
+  "expedition-wild.webp": "3899e3337995b551f20063956576dd62d5333dd26efe3dc0b18cd881eb7ca3e2",
+  "expedition-g109.webp": "1aaea17e7d4466afef09538b6759943f4a42b50fa2c153182552626f1dae32aa",
+  "expedition-g318.webp": "20f0ed8427d950d8533042a6db197ff279303494d0fb3b5b717b099da016acd0",
+  "expedition-g219.webp": "be704142c2bb88bad36f2773e6b1bf9911741caecb20a208763d8b649ee57eed",
+  "expedition-namco.webp": "a6dc90c56ec2acad9a975fd729fb7efd4cfbaa1125c968bdd32c6362b4f071a5",
+  "expedition-everest.webp": "deb79c20c426a01dd1a4546129ad3827f169b0d03ac9e83e32f593a780f46a1a",
+  "expedition-kailash.webp": "26a3fa40d9cf8456ece31a962acdf3cf7790d2d8e0d0c4c6e89a968307c56073"
 }

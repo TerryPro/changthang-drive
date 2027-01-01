@@ -50,3 +50,11 @@
 运行时依赖 Three.js 使用 MIT 许可，须保留版权及许可声明。构建脚本将其和本项目声明写入 HTML，二次分发时请保留。
 
 更新素材须先核对商业使用、修改、网页交付和源文件再分发权限，记录来源并更新 `free-assets.json` 的 SHA-256。仅允许成品使用的素材不能提交到这里。
+
+## V6.0 路线与地形资料
+
+- `data/expeditions.json` 含源道路编号、图册范围、参考轨迹、里程对照及驾驶中心线。道路、铁路、水体与地点 © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright)，摘录来源为 Geofabrik Tibet / Qinghai，与 data/atlas-sources.txt 相同。OSM 衍生数据库按 [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) 提供。
+- `assets/survey-*.bin` 含 641 × 641 个按 200 米间距重采样的远景高程点、精华及原长的局部高度场。水体参考 OSM，标高为 [Copernicus DEM GLO-90](https://registry.opendata.aws/copernicus-dem/) 衍生地表值。Produced using Copernicus WorldDEM-90 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.
+- `assets/expedition-*.webp` 北向卫星图使用 ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2020, 2021) processed by ESA WorldCover consortium, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)。影像经过裁切、重采样、调色和对比度调整，缺测处以高程晕渲补充。[公开数据](https://registry.opendata.aws/esa-worldcover-vito-composites/)。
+- 使用 Python 3.12、numpy、scipy、tifffile、imagecodecs、pyproj、shapely、Pillow 复现。先按旧版步骤在 NORTH 准备两地的 OSM jsonl。CHANGTHANG_CACHE 指向 GLO-90 GeoTIFF 瓦片目录，SURVEY_EXTRA 可提供缺少的外围瓦片，本次包含 N27E086、N27E087、N34E088、N34E089、N30E080、N31E080、N36E093 和 N32E079。运行 `python model/bake-v6.py` 后运行 `python model/expedition-atlas.py`。后者按需读取 Sentinel-2 的公开 COG 瓦片。这两步更新衍生数据及 free-assets.json。日常运行直接使用已提交的离线数据。
+- V6.0 的公用数据不包含本地 3D66 车模和私人音乐。对外分发前需独立核对车模、品牌、音频和地理资料的授权范围。

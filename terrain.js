@@ -1,3 +1,4 @@
+import { loadSurvey, createSurveyWorld } from './survey.js';
 import { boundsFor, trimSpans, detailFilter } from './visibility.js';
 import { crossings } from './experience.js';
 // 高原地貌：湖岸砂石路与唐古拉雪谷公路。
@@ -15,7 +16,7 @@ import * as THREE from 'three';
 import { atmosphere, cloudGLSL, skyGLSL } from './atmosphere.js';
 import { skyUniforms } from './conditions.js';
 import {KTX2Loader} from 'three/addons/loaders/KTX2Loader.js';
-import { sector, highlighted, lakeRoad, roadX, roadY, waterLevel, LENGTH, isPass, isGlacier, landscape, stages, spurs, RAMP, WIDTH, spurOffset, onDeck } from './route.js';
+import { path, sector, highlighted, lakeRoad, roadX, roadY, waterLevel, LENGTH, isPass, isGlacier, landscape, stages, spurs, RAMP, WIDTH, spurOffset, onDeck } from './route.js';
 
 /* ------------------------------------------------------------------ 噪声 */
 
@@ -447,6 +448,11 @@ function gridHeight(x, z) {
 
 /** 世界坐标处的实际地面高度（湖区返回湖床高度，< 0） */
 export function heightAt(x, z) {
+  if(path){
+    if(path.height)return path.height(x,z);
+    const near=path.nearest(x,z);
+    return near?path.surface(near.s,near.d):0;
+  }
   return gridHeight(x, z);
 }
 
@@ -567,7 +573,7 @@ const TERRAIN_ALBEDO = /* glsl */`
   vec2 bump = vec2(0.);
   gRough = 0.96;
   // 与地形采样共用过渡带。
-  ${stages.slice(1).map(({s}, i) => `float t${i + 1} = smoothstep(${s - 180}.0, ${s + 180}.0, s);`).join('\n')}
+  ${stages.slice(1).map(({s}, i) => `float t${i + 1} = smoothstep(${(s - 180).toFixed(2)}, ${(s + 180).toFixed(2)}, s);`).join('\n')}
   #ifdef TANGGULA
   // 风吹雪在缓坡、沟槽和路肩堆积，高处雪线逐渐下降到路边。
   float a = abs(lat);
@@ -643,7 +649,7 @@ const TERRAIN_ALBEDO = /* glsl */`
   float altitude = smoothstep(120.0, 236.0, vW.y);
   float snowField = 0.32 * n1 + 0.25 * n2 + 0.21 * n3 + 0.14 * n4 + 0.08 * n5;
   snowField += 0.24 * altitude - slope * 0.56 + 0.10 * (1.0 - vData.z);
-  float snow = (t6 * 0.77 + t7 * 0.23 + frost * 0.30) * smoothstep(0.465, 0.61, snowField) * smoothstep(4.05, 5.5, a + (n4 - 0.5) * 0.8);
+  float snow = ${path?'0.0':'(t6 * 0.77 + t7 * 0.23 + frost * 0.30)'} * smoothstep(0.465, 0.61, snowField) * smoothstep(4.05, 5.5, a + (n4 - 0.5) * 0.8);
   col = mix(mix(col, vec3(lum(col)), 0.46) * vec3(0.78, 0.88, 0.98), ice, snow);
   #ifdef GLACIER
     float bank = smoothstep(4.1,7.5,a);
@@ -670,7 +676,7 @@ const TERRAIN_ALBEDO = /* glsl */`
     float repairMask = smoothstep(.57,.62,n3+.17*(n4-.5)+.1*(n5-.5));
     tar *= clamp(.48+grain*5.4,.55,1.56) * (1.-.27*repairMask);
     float seam = abs(fract((s+.52*n4+.15*n5+lat*.18)/19.8)-.5)*19.8;
-    float crack = (1.-smoothstep(.01,.032+aa,seam))*(1.-smoothstep(.018,.13,aa));
+    float crack = ${path?'smoothstep(.45,.74,n2)*.57*':''}(1.-smoothstep(.01,.032+aa,seam))*(1.-smoothstep(.018,.13,aa));
     tar *= 1.-crack*.73;
     tar = mix(tar, ice * 0.69, t7 * smoothstep(2.64,3.95,a+0.9*(n3-0.5)) * (0.54+0.43*n5));
     tar *= 1.0 - 0.28 * frost * smoothstep(0.93,1.0,sin(s*0.48+n4*1.5));
@@ -848,6 +854,17 @@ const TERRAIN_ALBEDO = /* glsl */`
     bump+=grain*.125*mask*(1.-wet*.8);
     gRough=clamp(gRough+mask*grain.y*.12,.08,1.);
   }
+  ${path&&isPass?`if(abs(lat)>3.75&&abs(offsetLane)<.1){
+    float grain=lum(texture2D(tGravel,uv/2.1).rgb/M_GRAVEL);
+    float edge=smoothstep(3.78,4.53,abs(lat)+.36*(n4-.5));
+    vec3 ballast=vec3(.23,.174,.117)*(.57+.52*grain+.24*n3);
+    ballast*=.63+.48*n4;
+    float verge=smoothstep(4.6,7.7,abs(lat)+(n2-.5)*1.5+n3+n5*.62);
+    ballast=mix(ballast,vec3(.15,.127,.064)*(.47+grain*.86),verge);
+    ballast*=1.-.38*wet;
+    ballast=mix(ballast,vec3(.72,.78,.84),coat);
+    col=mix(col,ballast,edge);
+  }`:''}
   diffuseColor.rgb = col;
   gNw = normalize(ng + vec3(bump.x, 0.0, -bump.y) * 0.85 + rockOff);
 }
@@ -882,7 +899,16 @@ reflectedLight.directSpecular *= vData.z * 0.35;
 reflectedLight.indirectDiffuse *= vData.y * vec3(1.05, 0.99, 0.92);
 reflectedLight.directDiffuse *= mix(1.0, vData.y, 0.45);`);
   };
-  m.customProgramCacheKey = () => 'ct-terrain';
+  if(path){
+    const hook=m.onBeforeCompile;
+    m.onBeforeCompile=(sh,r)=>{
+      hook(sh,r);
+      sh.vertexShader='attribute float aStation;varying float station;\n'+sh.vertexShader
+        .replace(/transformed.y -= max[\s\S]*?;/,'station=aStation;');
+      sh.fragmentShader='varying float station;\n'+sh.fragmentShader.replace('float s = -vW.z;', 'float s = station;');
+    };
+  }
+  m.customProgramCacheKey = () => path?'survey-road':'ct-terrain';
   return m;
 }
 
@@ -1549,6 +1575,18 @@ export async function createTerrain(scene, assets, panorama, renderer) {
     tNoise: { value: noiseTex }, uTime,
   };
 
+  if(path){
+    const fields=await loadSurvey(assets);
+    const road=makeTerrainMaterial(uniforms);
+    const water=makeWaterMaterial({
+      ...skyUniforms,rainfall:weather.wet,daylight:weather.daylight,tWave:{value:makeWaveTex()},tNoise:{value:noiseTex},tPano:{value:panorama},
+      uHasPano:{value:1},uTime,uSun:atmosphere.solar,reflected:{value:null},reflectPV:{value:new THREE.Matrix4()},reflectAmount:{value:0}
+    });
+    const world=createSurveyWorld(scene,fields,uniforms,road,water,noise);
+    world.boulder={geometry:rockGeometry(1,401,.84),material:makeRockMaterial(uniforms)};
+    world.tuft={geometry:tuftGeometry(9,43,2.3),material:makeGrassMaterial(uniforms)};
+    return world;
+  }
   const root = new THREE.Group();
   root.name = 'terrain';
 

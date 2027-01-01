@@ -16,7 +16,7 @@ const TOAST_MS = 3200;
 
 const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 const angleOf = (kmh) => ARC_START + (clamp(kmh, 0, MAX_KMH) / MAX_KMH) * ARC_SWEEP;
-const altitudeAt = (s) => Math.round(route.baseAltitude + roadY(s));
+const altitudeAt = (s) => Math.round(route.altitude?.(s)??route.baseAltitude + roadY(s));
 
 function polar(r, deg) {
   const a = (deg * Math.PI) / 180;
@@ -48,6 +48,7 @@ function buildDial(dial) {
 
 // 路线朝向与前方弯道。约定 roadX 增大表示向右。
 function roadHeading(s, lane = roadX) {
+  if(route.path)return route.path.heading(s)+(lane===spurX?Math.atan((lane(s+1)-lane(s-1))*.5):0);
   const a = clamp(s - 4, 0, LENGTH);
   const b = clamp(s + 4, 0, LENGTH);
   return b > a ? Math.atan2(lane(b) - lane(a), b - a) : 0;
@@ -57,7 +58,7 @@ function nextTurn(s, lane) {
   for (let d = 0; d <= 240 && s + d < LENGTH - 40; d += 10) {
     const delta = roadHeading(s + d + 45,lane) - roadHeading(s + d,lane);
     if (Math.abs(delta) > 0.15) {
-      const meters = route.distanceAt(s + d + 20) - route.distanceAt(s);
+      const meters = route.path?d+20:route.distanceAt(s + d + 20) - route.distanceAt(s);
       // 入弯前就检查同向弯心，避免到弯心才提示急弯。
       let sharp = Math.abs(delta) > 0.45;
       for (let i = 10; !sharp && i <= 50 && s + d + i < LENGTH - 40; i += 10) {
@@ -82,11 +83,11 @@ function formatTime(seconds) {
 function routeCard(r) {
   const length = r.distanceAt(r.length);
   const samples = Array.from({ length: 161 }, (_, i) => r.length * i / 160);
-  const heights = samples.map(r.roadY);
+  const heights = samples.map(r.altitude??r.roadY);
   const low = Math.min(...heights), range = Math.max(1, Math.max(...heights) - low);
   const points = samples.map((s, i) =>
     (4 + 252 * r.distanceAt(s) / length).toFixed(1) + ',' + (58 - 48 * (heights[i] - low) / range).toFixed(1));
-  const altitude = (s) => Math.round(r.baseAltitude + r.roadY(s));
+  const altitude = (s) => Math.round(r.altitude?.(s)??r.baseAltitude + r.roadY(s));
   const card = document.createElement('button');
   card.type = 'button';
   card.dataset.route = r.id;
@@ -181,7 +182,14 @@ export function createUI(action, input, settings, options, configure, journal, j
   setText(root.querySelector('.goal h2'), route.goal);
   setText($('finish-title'), route.goal);
   setText(el['loader-title'], route.title);
-  document.title = 'V5.1 · ' + route.title + ' · ' + route.goal;
+  if(route.path){
+    root.dataset.expedition=route.original?'original':'scenic';
+    $('journey-strip').hidden=false;
+    $('line-mode').textContent=(route.original?'原长驾驶':'精华驾驶')+' · '+route.total/1000+' km';
+    $('arrival-time').title='按剩余模拟路程与目标速度估算，不含停留';
+    $('mode-description').textContent=route.original?'原长驾驶　按实地参考里程行驶。切换精华驾驶可在相同地点继续。':'精华驾驶　导航显示实地里程，实际驾驶 20 km。保留重要弯道，缩短重复路段。';
+  }
+  document.title = 'V6.0 · ' + route.title + ' · ' + route.goal;
 
   // ---------- 触屏：按指针计数，支持多指 ----------
   const holds = [...root.querySelectorAll('[data-hold]')].map((button) => ({
@@ -351,7 +359,7 @@ export function createUI(action, input, settings, options, configure, journal, j
       const seconds = Math.max(0, state.seconds || 0);
       setText(el['finish-alt'], altitudeAt(LENGTH));
       setText(el['finish-time'], formatTime(seconds));
-      setText(el['finish-speed'], seconds > 0 ? Math.round(((totalMeters - state.startMeters) / seconds) * 3.6) : 0);
+      setText(el['finish-speed'], seconds > 0 ? Math.round(((route.path?LENGTH-route.station(state.startMeters):totalMeters - state.startMeters) / seconds) * 3.6) : 0);
     }
     autoHelp();
     // 焦点落在对话框本身，按住中的驾驶键不会误触按钮
@@ -400,7 +408,7 @@ export function createUI(action, input, settings, options, configure, journal, j
     if(settings.time==='cycle'||settings.weather==='dynamic') systems.push(state.sky.clock+'  '+options.weather.values[state.sky.weather]);
     const fork = spurs.find(b => s >= b.start - 145 && s < b.start + 65);
     if (fork && !state.branch) {
-      const distance = Math.max(0, Math.round(route.distanceAt(fork.start)-route.distanceAt(s)));
+      const distance = Math.max(0, Math.round(route.path?fork.start-s:route.distanceAt(fork.start)-route.distanceAt(s)));
       systems.push((fork.side===1 ? '↗ ' : '↖ ') + fork.name + (distance ? ' '+distance+' m' : ' 入口'));
     }
     if (state.drone) systems.push(['', '空中跟拍', '环绕航拍', '高空俯瞰'][state.drone]);
@@ -450,7 +458,7 @@ export function createUI(action, input, settings, options, configure, journal, j
       const turn = nextTurn(s, state.branch ? spurX : roadX);
       el.turn.hidden = !turn;
       if (turn) {
-        const where = turn.d < 40 ? '前方' : `${turn.d} m`;
+        const where = route.path ? (turn.d<35?'进入':'前方') : turn.d < 40 ? '前方' : `${turn.d} m`;
         setText(el['turn-text'], `${where} ${turn.right ? '右' : '左'}${turn.sharp ? '急弯' : '弯'}`);
         el.turn.classList.toggle('left', !turn.right);
       }

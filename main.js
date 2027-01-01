@@ -18,10 +18,11 @@ import { createTour } from './tour.js';
 import { createWalk } from './walk.js';
 import { createRig } from './controls.js';
 import { modes } from './powertrain.js';
-import { LENGTH, isPass, route, roadX, stages, stageAt } from './route.js';
+import { path, survey, LENGTH, isPass, route, roadX, stages, stageAt } from './route.js';
 import { createJourney } from './journey.js';
 import { createNature, createTracks } from './nature.js';
 import { createTerrain, heightAt } from './terrain.js';
+import {createPassDetails} from './road-furniture.js';
 import { createLandmarks } from './landmarks.js';
 import { createVehicle } from './vehicle.js';
 import { loadLocalTank, createLocalTank } from './local-tank.js';
@@ -159,7 +160,9 @@ function configure(key, value) {
   const url = new URL(location.href);
   if (key === 'alignment') {
     url.searchParams.set(key, value);
-    if(value==='highlights'||route.highlight)url.searchParams.set('route',value==='highlights'?'wild':'lake');
+    const nextWorld=['scenic','original','highlights'].includes(value);
+    url.searchParams.set('route',nextWorld===!!route.highlight?route.id:nextWorld?'namco':'lake');
+    if(survey&&['scenic','original'].includes(value))url.searchParams.set('resumeAt',String(Math.round(route.distanceAt(drive.s))));
     location.assign(url.href);
     return;
   }
@@ -817,11 +820,11 @@ function updateCamera(dt, exterior = false) {
     const assist=detail||settings.motion==='off'?0:(1-weight)*(settings.motion==='mild'?.35:1);
     const speed=Math.abs(drive.speed);
     const focusS=drive.s+Math.min(38,7+speed);
-    const bend=wrapAngle(Math.atan((roadX(focusS+2)-roadX(focusS-2))/4)-carHeading());
+    const bend=wrapAngle((path?path.heading(focusS):Math.atan((roadX(focusS+2)-roadX(focusS-2))/4))-carHeading());
     let lead=drive.branch||drive.offroad||state.passenger?0:-clamp(bend*.38,-.13,.13)*Math.min(1,speed/7);
     if(state.passenger && (state.film||tour?.cfg.style==='tour')){
       const i=stageAt(drive.s),d=drive.s-stages[i].s-(i?390:315);
-      lead=[1,-1,1,-1,-1,1,-1,1][i]*.84*Math.exp(-((d/75)**2));
+      lead=[1,-1,1,-1,-1,1,-1,1,-1][i]*.84*Math.exp(-((d/75)**2));
     }
     if(Math.abs(view.yaw)>.05||drag.id!==null)lead=0;
     view.lead=approach(view.lead||0,lead,2.1,dt);
@@ -1042,7 +1045,7 @@ function step(dt) {
 function updateUI() {
   if (!state.ready) return;
   ui.update({
-    s: drive.s, x: chassis.position.x, startMeters: state.startMeters,
+    s: drive.s, x: chassis.position.x, lateral:drive.lateral, startMeters: state.startMeters,
     photo: state.photo, atlas: state.atlas, drone: state.drone, target: state.target, cruise: state.cruise,
     speed: drive.speed, engine:drive.engine, sky:drive.sky, surface:drive.surface.label,
     offroad: drive.offroad, branch: drive.branch,
@@ -1068,7 +1071,8 @@ function updateUI() {
 function render() {
   outposts.update(drive);
   journey.update(drive,QUALITY[settings.quality].detail);
-  nature(-camera.position.z,QUALITY[settings.quality].detail,drive,state.walking?camera.position.x:chassis.position.x);
+  relief.update?.(drive.s);
+  nature(path?drive.s:-camera.position.z,QUALITY[settings.quality].detail,drive,path?drive.lateral:state.walking?camera.position.x:chassis.position.x);
   if (state.photo) return photo.render();
   vehicle.weathering(0,drive,state.cockpit);
   equipment.update(0,settings,state,vehicle);
@@ -1132,12 +1136,12 @@ async function boot() {
   cinema=createCinema(renderer,scene,camera,sun);
 
   land = await createTerrain(scene, assets, panorama,renderer);
-  relief = await createRelief(scene,assets,land.rock);
+  relief = await createRelief(scene,assets,land.rock,land.dem);
   reflectLake = lakeReflection(sky,relief.ridge,land.water);
   nature = await createNature(scene,assets);
   tracks = createTracks(scene,chassis);
   journey = createJourney(scene);
-  props = createLandmarks(scene, land.rock);
+  props = path ? createPassDetails(scene,land) : createLandmarks(scene, land.rock);
   attachVehicle();
   scene.add(chassis);
   updateEnvironment = environment(scene, sun, fill, chassis, land);
@@ -1146,7 +1150,8 @@ async function boot() {
   const obstacles=[...roadLife.obstacles,...outposts.obstacles,...(land.obstacles ?? []), ...(props.obstacles ?? []), ...journey.obstacles];
   drive=createDrive(scene,chassis,obstacles,assets['motor.wav']);
   equipment=createEquipment(scene,chassis,drive,renderer);
-  walk=createWalk(chassis,obstacles,()=>action('walk'));
+  const outdoor=path?obstacles.map(o=>({...path.point(-o.z,o.x),r:o.r})):obstacles;
+  walk=createWalk(chassis,outdoor,()=>action('walk'));
 
   album=memories(journal,state,drive,save,ui.toast);
   const morning=()=>{
@@ -1154,7 +1159,7 @@ async function boot() {
     else {drive.elapsed+=240;configure('time','dawn');}
     settle();
   };
-  camp=createCamp(scene,drive,walk,chassis,obstacles,{record:msg=>tour.log(msg),morning,
+  camp=createCamp(scene,drive,walk,chassis,outdoor,{record:msg=>tour.log(msg),morning,
     photo:()=>{render();album.capture(canvas);}});
   tour=createTour({drive,car:chassis,state,journal,settings,save,film:filmMode,album,walk:()=>action('walk'),
     toast:ui.toast,close:()=>action('tour'),refresh:()=>{stopAutopilot();drive.reset(drive.s,drive.branch);settle();},
@@ -1189,6 +1194,12 @@ async function boot() {
   });
   canvas.addEventListener('webglcontextlost', () => fail(new Error('图形上下文丢失，请重新载入页面')));
 
+  const entered = new URL(location.href);
+  if(path&&entered.searchParams.has('resumeAt')){
+    const m=Number(entered.searchParams.get('resumeAt'));
+    if(Number.isFinite(m))Object.assign(journal.resume,{s:route.station(clamp(m,0,route.total)),branch:false,start:m,seconds:0});
+    entered.searchParams.delete('resumeAt');history.replaceState(null,'',entered);
+  }
   restart(journal.resume.s, journal.resume.branch, journal.resume.world);
   state.seconds = journal.resume.seconds;
   state.started = state.seconds > 0;

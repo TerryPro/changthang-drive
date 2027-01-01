@@ -101,14 +101,14 @@ function surface(material, rock, ice) {
 
 // Lulang firs use individual boughs. The serrated silhouette is shared by
 // all instances, their azimuth and branch heights vary independently.
-function firTree(){
+export function firTree(count=134){
   const p=[],c=[],uv=[];
   const vertex=(v,t,col)=>{
     p.push(...v);uv.push(...t);c.push(col.r,col.g,col.b);
   };
   const up=new THREE.Color(0x557748),low=new THREE.Color(0x163829);
-  for(let j=0;j<134;j++){
-    const t=j/134,theta=j*2.39996,dx=Math.cos(theta),dz=Math.sin(theta);
+  for(let j=0;j<count;j++){
+    const t=j/count,theta=j*2.39996,dx=Math.cos(theta),dz=Math.sin(theta);
     const y=1.9+t*9.2,span=(2.44-2.17*t)*(.82+.23*Math.sin(17.72*j));
     const at=(a,w,drop)=>[dx*span*a+dz*span*w,y+span*drop,dz*span*a-dx*span*w];
     const tint=low.clone().lerp(up,.17+t*.53+.11*Math.sin(j*2));
@@ -132,8 +132,7 @@ function firTree(){
   return mergeGeometries([trunk,g]);
 }
 
-function glacierValley(group, random, sites, rock) {
-  const tree = sector==='g318'?firTree():createCedar();
+export function firMaterial(){
   const bark = new THREE.MeshStandardMaterial({vertexColors:true, side:THREE.DoubleSide});
   if(sector==='g318'){
     // Instanced branchlets share a needle mask instead of solid triangular edges.
@@ -158,6 +157,12 @@ function glacierValley(group, random, sites, rock) {
     bark.map=new THREE.CanvasTexture(c);
     bark.map.colorSpace=THREE.SRGBColorSpace;bark.alphaTest=.32;
   }
+  return bark;
+}
+
+function glacierValley(group, random, sites, rock) {
+  const tree = sector==='g318'?firTree():createCedar();
+  const bark=firMaterial();
   const ice = new THREE.MeshStandardMaterial({vertexColors:true, roughness:0.43});
   surface(ice, rock, true);
   // 棱柱上缘变窄，冰裂隙的深青色沿高度渐变为雪白。

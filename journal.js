@@ -18,7 +18,7 @@ const valid = (value, max = 1e10) => Number.isFinite(value) && value >= 0 && val
 
 export function createJournal(route, settings) {
   if(!saved.tour || typeof saved.tour!=='object' || Array.isArray(saved.tour))saved.tour={};
-  const slot = route.geo ? route.id + '-geo' : route.id;
+  const slot = route.path ? route.id+'-v6-'+settings.alignment : route.geo ? route.id + '-geo' : route.id;
   const previous = saved[slot];
   const distance = s => route.distanceAt(Math.min(route.length, Math.max(0, s)));
   // 每 20 米记录一次实际穿过的中点。掉头、重走、直接选段均不会重复计入。
@@ -58,7 +58,7 @@ export function createJournal(route, settings) {
     if (Math.abs(drive.speed) > 0.2) {
       stats.seconds += dt;
       stats.meters += Math.abs(drive.speed) * dt;
-      stats.peak = Math.max(stats.peak, Math.round(route.baseAltitude + route.roadY(drive.s)));
+      stats.peak = Math.max(stats.peak, Math.round(route.altitude?.(drive.s)??route.baseAltitude + route.roadY(drive.s)));
       const a = Math.round(distance(from) / 20), b = Math.round(distance(drive.s) / 20);
       for (let i = Math.min(a,b); i < Math.max(a,b); ++i) visited[i] = 1;
     }

@@ -16,16 +16,17 @@ const ranges={steering:['转向响应',.7,1.45],damping:['悬挂阻尼',.65,1.45
   motor:['动力音量',0,1],world:['环境音量',0,1],voice:['导览音量',0,1],
   dead:['轴死区',0,.3],vibration:['手柄震动',0,1]};
 function terrainProfile(s){
-  const data=Array.from({length:161},(_,i)=>route.roadY(i/160*LENGTH));
+  const data=Array.from({length:161},(_,i)=>route.path?route.altitude(route.station(i/160*route.total)):route.roadY(i/160*LENGTH));
   const low=Math.min(...data),span=Math.max(...data)-low||1;
   const xy=i=>[i*4,86-(data[i]-low)/span*67];
   const path='M'+data.map((_,i)=>xy(i).join(',')).join('L');
-  const pos=Math.round(160*Math.min(1,Math.max(0,s/LENGTH)));
+  const ratio=d=>route.path?route.distanceAt(d)/route.total:d/LENGTH;
+  const pos=Math.round(160*Math.min(1,Math.max(0,ratio(s))));
   const [x,y]=xy(pos);
   return `<svg class="transect" viewBox="-8 0 656 100" role="img" aria-label="当前路段海拔剖面及三个停靠点">
     <defs><linearGradient id="ridgeFill" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#86c5bd" stop-opacity=".4"/><stop offset="1" stop-color="#86c5bd" stop-opacity="0"/></linearGradient></defs>
     <path d="${path}V99H0Z" fill="url(#ridgeFill)" stroke="none"/><path d="${path}" stroke="#8abbb3" stroke-width="1.5"/>
-    ${sites.map(a=>{const [sx,sy]=xy(Math.round(a.s/LENGTH*160));return `<path d="M${sx} 8V96" stroke="#fff3" stroke-dasharray="3 4"/><circle cx="${sx}" cy="${sy}" r="4" fill="#14232a" stroke="#efd9ae" stroke-width="2"/>`}).join('')}
+    ${sites.map(a=>{const [sx,sy]=xy(Math.round(ratio(a.s)*160));return `<path d="M${sx} 8V96" stroke="#fff3" stroke-dasharray="3 4"/><circle cx="${sx}" cy="${sy}" r="4" fill="#14232a" stroke="#efd9ae" stroke-width="2"/>`}).join('')}
     <path d="M${x} 8V98" stroke="#ffb657"/><circle cx="${x}" cy="${y}" r="6" fill="#ffb657" stroke="#14232a" stroke-width="2"/></svg>`;
 }
 
@@ -51,7 +52,7 @@ export function createTour({drive,state,car,journal,settings,save,close,toast,na
   p.tune=cfg;p.descent=cfg.hdc;drive.explore=cfg.roam;
   p.locked=cfg.fuel===0;
   let page=0,countdown=0,resume=null,stop=null,previous=-1;
-  const here=()=>nearSite(drive,car.position.x);
+  const here=()=>nearSite(drive,drive.lateral??car.position.x);
   function log(message){
     cfg.log.unshift([drive.sky.clock,route.title,km(drive.s)+' km',message].join(' · '));
     cfg.log.length=Math.min(120,cfg.log.length);
@@ -86,10 +87,10 @@ export function createTour({drive,state,car,journal,settings,save,close,toast,na
       return Object.entries(obj).map(([k,v])=>`<button data-${attr}="${k}" aria-pressed="${k===value}">${v.name||v}</button>`).join('');
     }
     if(n===0){
-      content.innerHTML=`<div class="v4row belt"><b>${cfg.legs?'跨图连驾 · 后续 '+cfg.legs+' 站':'单程 · 20 km'}</b>
+      content.innerHTML=`<div class="v4row belt"><b>${cfg.legs?'跨图连驾 · 后续 '+cfg.legs+' 站':'单程 · '+km(LENGTH)+' km'}</b>
         <button id="link-roads" ${route.highlight?'hidden':''} aria-pressed="${!!cfg.legs}">${cfg.legs?'取消连驾':'连驾三条路线'}</button>
         <button id="roam" aria-pressed="${cfg.roam}">自由探索 ${cfg.roam?'开':'关'}</button></div>
-        <p>${route.highlight?route.description+'　·　20 公里终点停车': [0,1,2].slice(0,cfg.legs?1+cfg.legs:3).map(i=>routes[(i+order)%routes.length].title).join('　→　')+'　·　分段加载'}</p>
+        <p>${route.highlight?route.description+'　·　'+(route.path?(route.original?'原长驾驶':'精华驾驶'):'20 公里终点停车'): [0,1,2].slice(0,cfg.legs?1+cfg.legs:3).map(i=>routes[(i+order)%routes.length].title).join('　→　')+'　·　分段加载'}</p>
         ${terrainProfile(s)}
         <div class="stations">${sites.map(a=>{
           const passed=drive.branch?s<a.spur.start||s>a.s-18:s>a.spur.start-12;
