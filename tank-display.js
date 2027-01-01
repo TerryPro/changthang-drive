@@ -22,7 +22,9 @@ const dark={
 export function tankDisplay(music) {
   const canvas=document.createElement('canvas');
   canvas.width=W; canvas.height=H;
-  const c=canvas.getContext('2d',{alpha:false});
+  // This canvas is a texture source. Keep it CPU-backed so Chromium can
+  // upload it without stalling the 3D queue for a canvas GPU readback.
+  const c=canvas.getContext('2d',{alpha:false,willReadFrequently:true});
   const map=new T.CanvasTexture(canvas);
   map.colorSpace=T.SRGBColorSpace;
   map.anisotropy=4;

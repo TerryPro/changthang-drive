@@ -91,6 +91,23 @@ const pilot = createAutopilot();
 const guide = createGuide(settings,state,testMode,journal.tour);
 let photo, tour, outposts, walk, cinema, equipment, roadLife, camp, album;
 let resolution=1,frameCost=0,frames=0;
+const performanceReadout = document.getElementById('performance-readout');
+let sampleStart = 0, sampleFrames = 0;
+
+function reportFrame(now) {
+  if (!sampleStart || document.hidden) {
+    sampleStart = now;
+    sampleFrames = 0;
+    return;
+  }
+  sampleFrames++;
+  const ms = now - sampleStart;
+  if (ms < 1000) return;
+  performanceReadout.textContent = `${(1000 * sampleFrames / ms).toFixed(1)} FPS   ${canvas.width} × ${canvas.height}`;
+  sampleStart = now;
+  sampleFrames = 0;
+}
+document.addEventListener('visibilitychange', () => { sampleStart = 0; });
 const rig=createRig();
 const frozen = () => state.touring || state.paused || state.choosing || state.atlas || state.photo;
 function save() {
@@ -118,7 +135,13 @@ function attachVehicle() {
   if (vehicle) chassis.remove(vehicle.root);
   if (!models.has(settings.car)) {
     const tank = settings.car === 'tank300';
-    models.set(settings.car, __LOCAL_TANK__ && tank ? createLocalTank(scene, tankParts, music) : createVehicle(tank, scene, tankParts));
+    const model = __LOCAL_TANK__ && tank ? createLocalTank(scene, tankParts, music) : createVehicle(tank, scene, tankParts);
+    // Write the cabin/body depth before expensive terrain fragments. Keep
+    // glass, overlays and explicitly ordered surfaces in their original passes.
+    model.root.traverse(obj => {
+      if (obj.isMesh && obj.renderOrder === 0 && obj.material?.depthWrite && !obj.material.transparent) obj.renderOrder = -1;
+    });
+    models.set(settings.car, model);
   }
   vehicle = models.get(settings.car);
   chassis.add(vehicle.root);
@@ -197,6 +220,15 @@ window.addEventListener('pointerup', unlockAudio, true);
 
 window.addEventListener('keydown', (e) => {
   if (e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.code === 'F3') {
+    e.preventDefault();
+    if (!e.repeat) {
+      performanceReadout.hidden = !performanceReadout.hidden;
+      performanceReadout.textContent = '测量帧率…';
+      sampleStart = 0;
+    }
+    return;
+  }
   if(state.touring)return;
   if(state.film&&['Escape','KeyC','KeyJ','KeyZ','KeyG','KeyH','KeyL','Tab','KeyN','KeyO'].includes(e.code)){
     e.preventDefault();if(!e.repeat)endFilm();return;
@@ -1078,6 +1110,8 @@ async function boot() {
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
   scene = new THREE.Scene();
+  // The world root never moves. Dynamic descendants still update normally.
+  scene.matrixAutoUpdate = false;
   scene.fog = isPass ? new THREE.FogExp2(0xc2d4e5, 0.00125) : new THREE.FogExp2(0xb5b5b2, 0.0011);
   camera = new THREE.PerspectiveCamera(46, 1, CHASE_NEAR, FAR);
   // Layer 1 contains sub-pixel details omitted from the mirror cameras.
@@ -1183,6 +1217,7 @@ async function boot() {
   let last = performance.now();
   const frame = (now) => {
     if (failed) return;
+    if (!performanceReadout.hidden) reportFrame(now);
     const dt = clamp((now - last) / 1000, 0, 0.1);
     last = now;
     try {

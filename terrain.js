@@ -1,3 +1,4 @@
+import { boundsFor, trimSpans, detailFilter } from './visibility.js';
 import { crossings } from './experience.js';
 // 高原地貌：湖岸砂石路与唐古拉雪谷公路。
 //
@@ -562,7 +563,21 @@ const TERRAIN_ALBEDO = /* glsl */`
     float amount=(vn(uv/.13)-.5)*.038*(1.-smoothstep(8.,23.,dist))*smoothstep(3.6,5.6,abs(lat));
     uv+=vec2(sight.x,-sight.z)*amount/max(.31,abs(sight.y));
   }
-  vec3 gA = texture2D(tGround, uv / 4.6).rgb / M_GROUND;
+  vec3 col = vec3(0.), rockOff = vec3(0.), gA = vec3(0.);
+  vec2 bump = vec2(0.);
+  gRough = 0.96;
+  // 与地形采样共用过渡带。
+  ${stages.slice(1).map(({s}, i) => `float t${i + 1} = smoothstep(${s - 180}.0, ${s + 180}.0, s);`).join('\n')}
+  #ifdef TANGGULA
+  // 风吹雪在缓坡、沟槽和路肩堆积，高处雪线逐渐下降到路边。
+  float a = abs(lat);
+  float steppe = t1-t2, river = t2-t3, canyon = t3-t4, frost = t4-t5, meadow = t5-t6;
+  vec3 ice = vec3(0.71, 0.83, 0.97) * (0.83 + 0.18 * n3 + 0.1 * n5);
+  // Inside the lane paving is identically 1.0, so asphalt replaces every
+  // soil channel. Leave a guard band for derivatives and retain outcrops.
+  if (a > 3.45 || vData.w > 0.0) {
+  #endif
+  gA = texture2D(tGround, uv / 4.6).rgb / M_GROUND;
   vec3 gB = texture2D(tGround, rot(uv) / 7.9 + 0.37).rgb / M_GROUND;
   vec3 sA = texture2D(tSand, rot(uv) / 3.1).rgb / M_SAND;
   vec3 soil = mix(gA, gB, smoothstep(0.38, 0.62, n2));
@@ -570,7 +585,7 @@ const TERRAIN_ALBEDO = /* glsl */`
   float macro = lum(texture2D(tGround, uv / 53.0).rgb / M_GROUND);
   vec3 tint = mix(vec3(0.37, 0.205, 0.084), vec3(0.50, 0.33, 0.162), smoothstep(0.34, 0.68, n1b));
   tint = mix(tint, vec3(0.29, 0.128, 0.058), smoothstep(0.55, 0.8, n1) * 0.8);
-  vec3 col = soil * tint * mix(1.0, clamp(macro, 0.6, 1.35), 0.55) * (0.86 + 0.28 * n3);
+  col = soil * tint * mix(1.0, clamp(macro, 0.6, 1.35), 0.55) * (0.86 + 0.28 * n3);
 
   // ---- 暗色碎石坡
   float screeW = smoothstep(0.6, 0.76, vn(uv / 29.0 + 71.0) * 0.8 + slope * 0.9 + (n3 - 0.5) * 0.25);
@@ -579,8 +594,7 @@ const TERRAIN_ALBEDO = /* glsl */`
 
   vec2 gn = texture2D(tGroundN, uv / 4.6).xy * 2.0 - 1.0;
   vec2 gn2 = texture2D(tGroundN, rot(uv) / 1.3).xy * 2.0 - 1.0;
-  vec2 bump = gn * 0.9 + vec2(0.8 * gn2.x + 0.6 * gn2.y, -0.6 * gn2.x + 0.8 * gn2.y) * 0.45 * (1.0 - smoothstep(12.0, 45.0, dist));
-  gRough = 0.96;
+  bump = gn * 0.9 + vec2(0.8 * gn2.x + 0.6 * gn2.y, -0.6 * gn2.x + 0.8 * gn2.y) * 0.45 * (1.0 - smoothstep(12.0, 45.0, dist));
 
   // ---- 远处干草斑（近处由真实草簇承担）
   float gp = smoothstep(0.47, 0.7, vn(uv / 24.0 + 5.0) * 0.6 + vn(uv / 6.5) * 0.4) * (1.0 - smoothstep(0.12, 0.3, slope));
@@ -597,7 +611,6 @@ const TERRAIN_ALBEDO = /* glsl */`
   float layW = smoothstep(0.05, 0.2, slope) * smoothstep(7.0, 14.0, abs(lat));
   col *= mix(vec3(1.0), vec3(1.34, 1.18, 0.98), smoothstep(0.58, 0.7, lay) * layW);
   col *= mix(vec3(1.0), vec3(0.72, 0.6, 0.55), smoothstep(0.42, 0.3, lay) * layW);
-  vec3 rockOff = vec3(0.0);
   if (rockW > 0.001) {
     vec3 bw = pow(abs(ng), vec3(4.0));
     bw /= bw.x + bw.y + bw.z;
@@ -617,12 +630,7 @@ const TERRAIN_ALBEDO = /* glsl */`
     bump *= 1.0 - rockW * 0.5;
   }
 
-  // 与地形采样共用过渡带。
-  ${stages.slice(1).map(({s}, i) => `float t${i + 1} = smoothstep(${s - 180}.0, ${s + 180}.0, s);`).join('\n')}
   #ifdef TANGGULA
-  // 风吹雪在缓坡、沟槽和路肩堆积，高处雪线逐渐下降到路边。
-  float a = abs(lat);
-  float steppe = t1-t2, river = t2-t3, canyon = t3-t4, frost = t4-t5, meadow = t5-t6;
   float strata = 0.5 + 0.5 * sin(vW.y * 1.54 + uv.x * 0.13 + n2 * 4.0 + n3 * 1.7);
   col *= mix(vec3(1.0), vec3(1.23, 0.98, 0.74), 1.0-t1);
   col *= mix(vec3(1.0), mix(vec3(1.15,0.44,0.25), vec3(1.75,0.94,0.54),strata), canyon);
@@ -636,7 +644,6 @@ const TERRAIN_ALBEDO = /* glsl */`
   float snowField = 0.32 * n1 + 0.25 * n2 + 0.21 * n3 + 0.14 * n4 + 0.08 * n5;
   snowField += 0.24 * altitude - slope * 0.56 + 0.10 * (1.0 - vData.z);
   float snow = (t6 * 0.77 + t7 * 0.23 + frost * 0.30) * smoothstep(0.465, 0.61, snowField) * smoothstep(4.05, 5.5, a + (n4 - 0.5) * 0.8);
-  vec3 ice = vec3(0.71, 0.83, 0.97) * (0.83 + 0.18 * n3 + 0.1 * n5);
   col = mix(mix(col, vec3(lum(col)), 0.46) * vec3(0.78, 0.88, 0.98), ice, snow);
   #ifdef GLACIER
     float bank = smoothstep(4.1,7.5,a);
@@ -648,6 +655,8 @@ const TERRAIN_ALBEDO = /* glsl */`
   #endif
   bump *= 1.0 - 0.81 * snow;
   rockOff *= 1.0 - snow;
+
+  }
 
   // 铺装路与褪色标线，按像素宽度给远处细线抗锯齿。
   float aa = max(0.012, fwidth(lat) * 0.55);
@@ -989,10 +998,19 @@ function chunkGeometry(st, i0, i1) {
     normal: new THREE.BufferAttribute(nor, 3),
     aData: new THREE.BufferAttribute(data, 4),
   };
+  const spans = [];
   const make = (stride) => {
     const idx = new Uint16Array((rows - 1) * (nc - 1) * 6);
     let c = 0;
     for (let r = 0; r < rows - 1; r += stride) {
+      if (st.name !== 'fine' && (r * ds) % CHUNK === 0) {
+        // Four adjacent strips can share a draw. Keep the original 128 m
+        // visibility boundary, including underwater holes in the index stream.
+        const box = new THREE.Box3(), v = new THREE.Vector3();
+        const end = (r + CHUNK / ds + 1) * nc;
+        for (let j = r * nc; j < end; j++) box.expandByPoint(v.fromArray(pos, 3 * j));
+        spans.push({start:c, box:box.expandByScalar(.1)});
+      }
       const r2 = Math.min(rows - 1, r + stride);
       for (let j = 0; j < nc - 1; j++) {
         const a = r * nc + j, b = a + 1, d = r2 * nc + j, e = d + 1;
@@ -1003,12 +1021,13 @@ function chunkGeometry(st, i0, i1) {
       }
     }
     const g = new THREE.BufferGeometry();
+    for (let i=0;i<spans.length;i++)spans[i].end=spans[i+1]?.start ?? c;
     for (const key in attrs) g.setAttribute(key, attrs[key]);
     g.setIndex(new THREE.BufferAttribute(idx.slice(0, c), 1));
     g.computeBoundingSphere();
     return g;
   };
-  return { full: make(1), half: st.name === 'fine' ? make(2) : null,
+  return { spans, full: make(1), half: st.name === 'fine' ? make(2) : null,
     distant: st.name === 'fine' ? make(4) : null };
 }
 
@@ -1083,7 +1102,7 @@ diffuseColor.rgb *= mix(0.5, 1.0, smoothstep(-0.35, 0.2, vBase));`)
 
 function tuftGeometry(blades, seed, widthMul) {
   const r = mulberry32(seed);
-  const pos = [], nor = [], col = [];
+  const pos = [], nor = [], col = [], indices = [];
   const base = new THREE.Color().setRGB(0.13, 0.085, 0.032), tip = new THREE.Color().setRGB(0.72, 0.52, 0.19);
   const c = new THREE.Color();
   for (let b = 0; b < blades; b++) {
@@ -1108,13 +1127,17 @@ function tuftGeometry(blades, seed, widthMul) {
       c.copy(base).lerp(tip, Math.pow(q.t, 0.7)).multiplyScalar(shade);
       col.push(c.r, c.g, c.b);
     };
+    const start = pos.length / 3;
     for (let i = 0; i < 3; i++) {
-      const p0 = pts[i], p1 = pts[i + 1];
-      push(p0, -1); push(p0, 1); push(p1, -1);
-      if (i < 2) { push(p1, -1); push(p0, 1); push(p1, 1); }
+      push(pts[i], -1); push(pts[i], 1);
+      const v = start + 2 * i;
+      indices.push(v, v + 1, v + 2);
+      if (i < 2) indices.push(v + 2, v + 1, v + 3);
     }
+    push(pts[3], -1);
   }
   const g = new THREE.BufferGeometry();
+  g.setIndex(indices);
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
   g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
   g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
@@ -1447,7 +1470,7 @@ void main() {
   });
 }
 
-function buildWater(material) {
+function buildWater(material, surfaces) {
   const group = new THREE.Group();
   group.name = 'lake';
   const offs = graded([[0, 36, 2], [36, 110, 3.5], [110, 260, 8], [260, 520, 16], [520, 1240, 36]]);
@@ -1469,13 +1492,23 @@ function buildWater(material) {
         depth[k] = waterLevel-gridHeight(x, -s);
       }
     }
-    const idx = [];
-    for (let i = 0; i < rows - 1; i++) {
-      for (let j = 0; j < nc - 1; j++) {
-        const a = i * nc + j, b = a + 1, d = a + nc, e = d + 1;
-        if (depth[a] < -0.6 && depth[b] < -0.6 && depth[d] < -0.6 && depth[e] < -0.6) continue;
-        idx.push(a, b, d, d, b, e);
+    // A lake strip is over 2 km wide. Its sphere includes dry land and
+    // overlaps many cameras that see only a sliver of water, or none at all.
+    const idx = [], spans = [], point = new THREE.Vector3();
+    for (let band = 0; band < nc - 1; band += 8) {
+      const box = new THREE.Box3(), start = idx.length;
+      for (let i = 0; i < rows - 1; i++) {
+        for (let j = band; j < Math.min(band + 8, nc - 1); j++) {
+          const a = i * nc + j, b = a + 1, d = a + nc, e = d + 1;
+          if (depth[a] < -0.6 && depth[b] < -0.6 && depth[d] < -0.6 && depth[e] < -0.6) continue;
+          idx.push(a, b, d, d, b, e);
+          box.expandByPoint(point.fromArray(pos, a * 3));
+          box.expandByPoint(point.fromArray(pos, b * 3));
+          box.expandByPoint(point.fromArray(pos, d * 3));
+          box.expandByPoint(point.fromArray(pos, e * 3));
+        }
       }
+      if (idx.length > start) spans.push({ start, end:idx.length, box:box.expandByScalar(.1) });
     }
     if (!idx.length) continue;
     const g = new THREE.BufferGeometry();
@@ -1484,6 +1517,7 @@ function buildWater(material) {
     g.setIndex(idx);
     g.computeBoundingSphere();
     const m = new THREE.Mesh(g, material);
+    surfaces.push({mesh:m, spans, near:0, far:spans.length-1});
     m.matrixAutoUpdate = false;
     group.add(m);
   }
@@ -1529,17 +1563,20 @@ export async function createTerrain(scene, assets, panorama, renderer) {
 
   // 地面分块
   const terrainMat = makeTerrainMaterial(uniforms);
-  const chunks = [];
+  const chunks = [], surfaces = [];
   for (const st of Object.values(g)) {
     const per = CHUNK / st.ds;
-    for (let c = 0; c < NCHUNK; c++) {
-      const geo = chunkGeometry(st, c * per, (c + 1) * per);
+    const batch = st.name === 'fine' ? 1 : 4;
+    for (let c = 0; c < NCHUNK; c += batch) {
+      const geo = chunkGeometry(st, c * per, Math.min(c + batch, NCHUNK) * per);
       const mesh = new THREE.Mesh(geo.full, terrainMat);
       mesh.name = `${st.name}-${c}`;
       mesh.receiveShadow = true;
       mesh.matrixAutoUpdate = false;
       root.add(mesh);
-      chunks.push({ mesh, geo, s: S0 + (c + 0.5) * CHUNK });
+      const item = { mesh, geo, spans:geo.spans, s: S0 + (c + 0.5) * CHUNK };
+      chunks.push(item);
+      if (geo.spans.length) surfaces.push(item);
     }
     // 投影和法线已写进渲染网格，只保留轮胎采样用的高度条带。
     st.nor = st.ao = st.sun = null;
@@ -1570,7 +1607,9 @@ export async function createTerrain(scene, assets, panorama, renderer) {
     mesh.castShadow = kind === 'block' || kind === 'boulder' || kind === 'stone';
     const sphere = mesh.boundingSphere;
     root.add(mesh);
-    return { mesh, kind, geo, coarse:distantRocks[kind]?.[+e.kind.slice(-1)], x: sphere.center.x, z: sphere.center.z, range: RANGE[kind] };
+    const filter = kind === 'grass' ? detailFilter(mesh, [grassNear, grassFar], .11)
+      : kind === 'pebble' ? detailFilter(mesh, [geo]) : null;
+    return { mesh, kind, geo, filter, coarse:distantRocks[kind]?.[+e.kind.slice(-1)], x: sphere.center.x, z: sphere.center.z, range: RANGE[kind] };
   }
   const blocks = Array.from(out.map.values(), detailMesh);
   let lastChunk = null;
@@ -1603,9 +1642,12 @@ export async function createTerrain(scene, assets, panorama, renderer) {
       ...skyUniforms, rainfall:weather.wet, daylight: weather.daylight, tWave: { value: makeWaveTex() }, tNoise: { value: noiseTex }, tPano: { value: pano },
       uHasPano: { value: pano ? 1 : 0 }, uTime, uSun: atmosphere.solar,
       reflected: {value:null}, reflectPV:{value:new THREE.Matrix4()}, reflectAmount:{value:0},
-    }));
+    }), surfaces);
     root.add(water);
   }
+  // These transforms are all identity. Streaming changes geometry and
+  // instances in world coordinates, never the transform of this subtree.
+  root.traverse(object => { object.matrixAutoUpdate = false; });
   root.updateMatrixWorld(true);
   scene.add(root);
 
@@ -1616,6 +1658,13 @@ export async function createTerrain(scene, assets, panorama, renderer) {
     camera.getWorldPosition(camPos);
     const cs = -camPos.z;
     for (const f of chunks) {
+      if (f.spans.length) {
+        f.near = 0;
+        f.far = f.spans.length - 1;
+        while (f.near <= f.far && Math.abs(f.s + f.near * CHUNK - cs) >= 2450) f.near++;
+        while (f.near <= f.far && Math.abs(f.s + f.far * CHUNK - cs) >= 2450) f.far--;
+        continue;
+      }
       const dist = Math.abs(f.s - cs);
       f.mesh.visible = dist < 2450;
       if (!f.mesh.visible || !f.geo.half) continue;
@@ -1645,6 +1694,19 @@ export async function createTerrain(scene, assets, panorama, renderer) {
       }
     }
   }
+
+  // This hook runs after the camera update but before Three uploads instance
+  // buffers. Mirrors and reflection probes do not render layer 1.
+  scene.onBeforeRender = (_renderer, _scene, camera) => {
+    const volume = boundsFor(camera);
+    for (const {mesh, spans, near, far} of surfaces) {
+      mesh.visible = trimSpans(mesh.geometry, spans, volume, near, far);
+    }
+    if (!camera.layers.isEnabled(1)) return;
+    for (const batch of details.values()) {
+      for (const item of batch) if (item.filter && item.mesh.visible) item.filter(volume);
+    }
+  };
 
   // 首帧前按起点初始化可见性
   const init = new THREE.PerspectiveCamera();

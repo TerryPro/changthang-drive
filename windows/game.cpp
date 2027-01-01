@@ -21,7 +21,7 @@ struct Asset { int id; const wchar_t* name; const wchar_t* mime; };
 
 namespace {
 constexpr wchar_t origin[]=L"https://changthang.invalid/";
-constexpr wchar_t title[]=L"羌塘无人区 · Changthang Drive 5.0";
+constexpr wchar_t title[]=L"羌塘无人区 · Changthang Drive 5.1";
 HWND window{};
 ComPtr<ICoreWebView2Environment> environment;
 ComPtr<ICoreWebView2Controller> controller;

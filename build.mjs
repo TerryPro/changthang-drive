@@ -12,7 +12,7 @@ await mkdir(outputRoot,{recursive:true});
 const out=(...p)=>path.join(outputRoot,...p);
 const at = (...p) => path.join(root, ...p);
 const localTank = process.argv.includes('--local-tank');
-const OUT = localTank ? '羌塘无人区-V5.0写实版.html' : '羌塘无人区.html';
+const OUT = localTank ? '羌塘无人区-V5.1写实版.html' : '羌塘无人区.html';
 // --web：输出 dist/（JS 外置，便于 CDN 缓存），不改写离线版
 const WEB = process.argv.includes('--web');
 const FULL=process.argv.includes('--full');
@@ -157,7 +157,7 @@ const parts = {
   STYLE: safeStyle(css.outputFiles[0].text),
 };
 let page = template;
-if (localTank) page = page.replace('<title>羌塘无人区', '<title>羌塘无人区 V5.0 写实版（本地）');
+if (localTank) page = page.replace('<title>羌塘无人区', '<title>羌塘无人区 V5.1 写实版（本地）');
 let jsName;
 if (WEB) {
   const tag = '<script>/*BUNDLE*/</script>';

@@ -1039,19 +1039,23 @@ export function createLandmarks(scene, rock) {
   }
 
   // 贴地接触 AO
-  const aoGeoms = aoSpots.map(({ x, z, r }) => {
+  const contactSections = new Map();
+  for (const { x, z, r } of aoSpots) {
     const size = r * 3.1;
     const g = new THREE.PlaneGeometry(size, size, 8, 8);
     g.rotateX(-Math.PI / 2);
     g.translate(x, 0, z);
     const p = g.attributes.position;
     for (let i = 0; i < p.count; i++) p.setY(i, heightAt(p.getX(i), p.getZ(i)) + 0.035);
-    return g;
+    const section = Math.floor(-z / 1024);
+    if (!contactSections.has(section)) contactSections.set(section, []);
+    contactSections.get(section).push(g);
+  }
+  const contactMaterial = new THREE.MeshBasicMaterial({
+    map: makeAOTexture(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4,
   });
-  if (aoGeoms.length) {
-    const mesh = add(new THREE.Mesh(mergeGeometries(aoGeoms, false), new THREE.MeshBasicMaterial({
-      map: makeAOTexture(), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4,
-    })), 'contact-ao', false, false);
+  for (const aoGeoms of contactSections.values()) {
+    const mesh = add(new THREE.Mesh(mergeGeometries(aoGeoms, false), contactMaterial), 'contact-ao', false, false);
     mesh.userData.noAO = true;
     aoGeoms.forEach((g) => g.dispose());
   }

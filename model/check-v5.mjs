@@ -4,17 +4,22 @@ import {pathToFileURL} from 'node:url';
 import {spawn} from 'node:child_process';
 import {once} from 'node:events';
 import {mkdir} from 'node:fs/promises';
+import {serveSource} from './dev.mjs';
 import {featureNames} from '../highlights.js';
 const local=process.argv.includes('--local-tank'),full=process.argv.includes('--full');
 const dir=process.env.CHANGTHANG_OUT||process.cwd();
 const out=process.env.CHANGTHANG_QA||'.tools/v5';
 await mkdir(out,{recursive:true});
-let source=pathToFileURL(dir+'/'+(local?'羌塘无人区-V5.0写实版.html':'羌塘无人区.html')).href;
-let server;
+let source=pathToFileURL(dir+'/'+(local?'羌塘无人区-V5.1写实版.html':'羌塘无人区.html')).href;
+let server,host;
 const errors=[];
-const browser=await chromium.launch({channel:'chrome',args:['--enable-unsafe-swiftshader']});
+const direct=process.argv.includes('--source');
+const browser=await chromium.launch({channel:'chrome',args:direct?['--enable-gpu']:['--enable-unsafe-swiftshader']});
 try{
-  if(full){
+  if(direct){
+    host=await serveSource({local});
+    source=host.url;
+  }else if(full){
     server=spawn(process.execPath,[dir+(local?'/full-local':'/full')+'/serve.mjs','--headless'],{env:{...process.env,PORT:local?'51876':'51877'},windowsHide:true});
     source=String((await once(server.stdout,'data'))[0]).trim();
   }
@@ -103,4 +108,4 @@ try{
     }
   }
   assert.deepEqual(errors,[]);console.log('PASS highlights',local,full);
-}finally{await browser.close();server?.kill()}
+}finally{await browser.close();server?.kill();host?.close()}

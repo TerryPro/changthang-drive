@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { boundsFor } from './visibility.js';
 import { isGlacier, isPass, geoMode, route, waterLevel } from './route.js';
 import { cloudGLSL } from './atmosphere.js';
 import { skyUniforms } from './conditions.js';
@@ -102,12 +103,66 @@ export async function createRelief(scene, assets, rock) {
         #include <colorspace_fragment>
       }`,
   });
-  const ridge=new T.Mesh(geometry,material);
+  // Preserve the original full-grid normals across all strip boundaries.
+  const ridge=new T.Group();
   ridge.name='Copernicus DEM · '+route.id;
-  ridge.frustumCulled=false;
-  ridge.renderOrder=9990;
+  const strips=levels.map(level=>horizonStrips(level.array));
+  let detail=0;
+  for(let i=0;i<strips[0].length;i++){
+    const g=new T.BufferGeometry();
+    for(const [name,attr] of Object.entries(geometry.attributes))g.setAttribute(name,attr);
+    g.setIndex(strips[0][i].index);
+    const mesh=new T.Mesh(g,material);
+    mesh.frustumCulled=false;
+    mesh.renderOrder=9990;
+    mesh.onBeforeRender=(_renderer,_scene,camera)=>trimHorizon(g,strips[detail][i].tiles,camera);
+    ridge.add(mesh);
+  }
   scene.add(ridge);
-  return {ridge, setDetail(scale){ geometry.setIndex(levels[scale<.7?2:scale<1?1:0]); }};
+  return {ridge,setDetail(scale){
+    detail=scale<.7?2:scale<1?1:0;
+    ridge.children.forEach((m,i)=>m.geometry.setIndex(strips[detail][i].index));
+  }};
+}
+
+// Group whole cells into 4 km strips with 2 km column tiles. No new
+// vertices, reduced sampling, or per-frame index buffer uploads.
+function horizonStrips(ids) {
+  const strips=Array.from({length:(H-1)/40},()=>Array.from({length:(W-1)/20},()=>[]));
+  for(let i=0;i<ids.length;i+=6){
+    const a=ids[i], tile=strips[Math.floor(a/(W*40))][Math.floor((a%W)/20)];
+    for(let j=i;j<i+6;j++)tile.push(ids[j]);
+  }
+  return strips.map((columns,row)=>{
+    const packed=new Uint32Array(columns.reduce((n,c)=>n+c.length,0));
+    let offset=0;
+    const tiles=columns.map((column,x)=>{
+      const start=offset;
+      packed.set(column,start);offset+=column.length;
+      return {start,end:offset,x:x*2000-19000,z:10000-row*4000};
+    });
+    return {index:new T.BufferAttribute(packed,1),tiles};
+  });
+}
+
+// The vertex shader compresses height, then normalizes the ray. For a
+// perspective camera only the four angular planes matter here. Every vertex
+// in the tile has |ray.y| <= .52 * range. Include a rounding margin.
+function trimHorizon(geometry,tiles,camera) {
+  if(!camera.isPerspectiveCamera){geometry.setDrawRange(0,Infinity);return;}
+  const eye=camera.matrixWorld.elements, planes=boundsFor(camera).planes;
+  let first=-1,end=0;
+  tile:for(const t of tiles){
+    const x=t.x-eye[12],z=t.z-eye[14];
+    const maxY=.52*Math.hypot(Math.abs(x)+1000,Math.abs(z)+2000);
+    for(let i=0;i<4;i++){
+      const n=planes[i].normal;
+      if(n.x*x+n.z*z+1000*Math.abs(n.x)+2000*Math.abs(n.z)+maxY*Math.abs(n.y)<-2)continue tile;
+    }
+    if(first<0)first=t.start;
+    end=t.end;
+  }
+  geometry.setDrawRange(Math.max(first,0),first<0?0:end-first);
 }
 
 // A second camera renders the two infinite layers into a small linear target.
@@ -117,7 +172,11 @@ export function lakeReflection(sky,ridge,water) {
   const scene=new T.Scene();
   const reflectedSky=sky.clone();
   reflectedSky.onBeforeRender=()=>{};
-  scene.add(reflectedSky,ridge.clone());
+  const reflectedRidge=ridge.clone();
+  // Object3D.clone does not copy callbacks. Re-evaluate each shared buffer
+  // against this camera, even on frames with several passes.
+  reflectedRidge.children.forEach((m,i)=>m.onBeforeRender=ridge.children[i].onBeforeRender);
+  scene.add(reflectedSky,reflectedRidge);
   const mirror=new T.PerspectiveCamera(), look=new T.Vector3();
   const frustum=new T.Frustum(), pv=new T.Matrix4();
   const uniforms=water.children[0]?.material.uniforms;

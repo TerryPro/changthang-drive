@@ -204,12 +204,22 @@ export function createPassRoadside(group, { roadPoint, solid, canvasTexture }) {
     label('海拔 ' + Math.round(route.baseAltitude + roadY(LENGTH)) + ' 米', 0.5, 0.72, 0.177, '#4b3c36');
   });
 
-  const instances = new THREE.InstancedMesh(new THREE.BoxGeometry(), new THREE.MeshStandardMaterial(), boxes.length);
-  instances.name = 'pass-roadside';
-  instances.castShadow = instances.receiveShadow = true;
-  boxes.forEach(({ m, color }, i) => {
-    instances.setMatrixAt(i, m);
-    instances.setColorAt(i, new THREE.Color(color));
-  });
-  group.add(instances);
+  // The sun, mirrors and driving camera each see different road sections.
+  const sections = new Map(), geometry = new THREE.BoxGeometry(), material = new THREE.MeshStandardMaterial();
+  for (const box of boxes) {
+    const section = Math.floor(-box.m.elements[14] / 1024);
+    if (!sections.has(section)) sections.set(section, []);
+    sections.get(section).push(box);
+  }
+  for (const list of sections.values()) {
+    const instances = new THREE.InstancedMesh(geometry, material, list.length);
+    instances.name = 'pass-roadside';
+    instances.castShadow = instances.receiveShadow = true;
+    list.forEach(({ m, color }, i) => {
+      instances.setMatrixAt(i, m);
+      instances.setColorAt(i, new THREE.Color(color));
+    });
+    instances.computeBoundingSphere();
+    group.add(instances);
+  }
 }

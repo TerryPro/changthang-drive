@@ -83,10 +83,14 @@ export function createMirrors(root, rearview, geometry, layout = sideMirror) {
     const old = renderer.getRenderTarget(), face = renderer.getActiveCubeFace(), mip = renderer.getActiveMipmapLevel();
     const shadows = renderer.shadowMap, autoUpdate = shadows.autoUpdate, needsUpdate = shadows.needsUpdate;
     const { calls, triangles, points, lines } = renderer.info.render;
+    const updateWorld = scene.matrixWorldAutoUpdate;
     root.getWorldQuaternion(rotation);
     try {
       // 仅隐藏发光镜片，保留车门、后轮眉和路肩的相对位置。
       for (const m of mirrors) m.mesh.visible = false;
+      // All scene transforms are current from the main pass. Cameras and
+      // the sky update independently, including when filling all three mirrors.
+      scene.matrixWorldAutoUpdate = false;
       shadows.autoUpdate = shadows.needsUpdate = false;
       for (const m of due) {
         if (first && m.ready) continue;
@@ -101,6 +105,7 @@ export function createMirrors(root, rearview, geometry, layout = sideMirror) {
       }
     } finally {
       for (const m of mirrors) m.mesh.visible = m.ready;
+      scene.matrixWorldAutoUpdate = updateWorld;
       shadows.autoUpdate = autoUpdate;
       shadows.needsUpdate = needsUpdate;
       renderer.setRenderTarget(old, face, mip);

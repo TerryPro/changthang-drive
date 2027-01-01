@@ -4,15 +4,19 @@ import assert from 'node:assert/strict';
 import {chromium} from 'playwright';
 import {pathToFileURL} from 'node:url';
 import {resolve} from 'node:path';
-const html=resolve(process.env.CHANGTHANG_OUT||'.','羌塘无人区-V5.0写实版.html');
-const browser=await chromium.launch({channel:'chrome',args:['--enable-unsafe-swiftshader']});
+import {serveSource} from './dev.mjs';
+const html=resolve(process.env.CHANGTHANG_OUT||'.','羌塘无人区-V5.1写实版.html');
+const direct=process.argv.includes('--source');
+const browser=await chromium.launch({channel:'chrome',args:direct?['--enable-gpu']:['--enable-unsafe-swiftshader']});
+let host;
 try{
   const p=await browser.newPage({viewport:{width:960,height:470}});
   const errors=[];
   p.on('pageerror',e=>errors.push(e.message));
   p.on('console',m=>{if(m.type()==='error')errors.push(m.text().slice(0,300));});
   p.setDefaultTimeout(130000);
-  await p.goto(pathToFileURL(html).href+'?test&alignment=highlights&route=g219&time=day&weather=clear&quality=high&optics=film');
+  if(direct)host=await serveSource({local:true});
+  await p.goto((host?.url||pathToFileURL(html).href)+'?test&alignment=highlights&route=g219&time=day&weather=clear&quality=high&optics=film');
   await p.waitForFunction(()=>!!window.game);
   await p.evaluate(()=>{game.reset(13440);game.action('driver');game.step(7);});
   for(let i=0;i<3;i++)await p.keyboard.press('i');
@@ -48,4 +52,4 @@ try{
   assert(result.distance>2 && result.moving.mean<2.6,'driving reprojection');
   assert.equal(result.gl,0);
   assert.deepEqual(errors,[]);
-}finally{await browser.close()}
+}finally{host?.close();await browser.close()}
