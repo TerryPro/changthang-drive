@@ -40,6 +40,32 @@ export async function loadLocalTank(assets) {
   return {parts, maps};
 }
 
+// Part 40 is the curved sunroof insert. The source UVs collapse to a single
+// point, so project the ceramic border onto the glass in vehicle coordinates.
+function sunroofMaterial(geometry,envMap) {
+  const {position,uv}=geometry.attributes;
+  geometry.computeBoundingBox();
+  const {min,max}=geometry.boundingBox;
+  for(let i=0;i<position.count;i++) {
+    uv.setXY(i,(position.getX(i)-min.x)/(max.x-min.x),(position.getZ(i)-min.z)/(max.z-min.z));
+  }
+  const canvas=document.createElement('canvas');
+  canvas.width=512;
+  canvas.height=256;
+  const ctx=canvas.getContext('2d');
+  ctx.fillStyle='#191b1e';
+  ctx.fillRect(0,0,512,256);
+  ctx.fillStyle='#53585c';
+  ctx.beginPath();
+  ctx.roundRect(20,19,472,218,27);
+  ctx.fill();
+  const map=new T.CanvasTexture(canvas);
+  map.colorSpace=T.SRGBColorSpace;
+  map.anisotropy=4;
+  return new T.MeshPhysicalMaterial({map,envMap,roughness:0.19,metalness:0.1,
+    clearcoat:1,clearcoatRoughness:0.12});
+}
+
 function materials(maps, envMap) {
   const surface = (color,roughness,metalness=0,props={}) =>
     new T.MeshStandardMaterial({color,roughness,metalness,...props});
@@ -57,7 +83,8 @@ function materials(maps, envMap) {
       clearcoat:1,clearcoatRoughness:0.1,envMap}),
     rubber:surface(0x25262a,0.52,0.05),
     glass:surface(0x364854,0.09,0.52,{envMap,transparent:true,opacity:0.59,depthWrite:false,side:T.DoubleSide}),
-    roof:surface(0x13191e,0.1,0.48), liner:surface(0xe8dcd4,0.86),
+    roofRails:surface(0xe4e6e8,0.29,0.54,{envMap}),
+    liner:surface(0xe8dcd4,0.86),
     satin:surface(0x72757a,0.33,0.72,{envMap}), chrome, hub:chrome, badge:chrome,
     seats:surface(0xffffff,0.67,0,{map:maps[3],side:T.DoubleSide,emissive:0x2b0807,emissiveIntensity:0}),
     trim, steer:trim, cowl:surface(0x181a1c,0.69),
@@ -133,6 +160,7 @@ export function createLocalTank(scene,{parts,maps},music) {
   root.userData.localTank=true;
   const eye=new T.Vector3(-0.366,1.469,0.151);
   const M=materials(maps,scene.environment);
+  M.roof=sunroofMaterial(parts.get('roof'),scene.environment);
   const display=tankDisplay(music);
   M.display=display.material;
   remapDisplay(parts.get('display'));
@@ -233,7 +261,9 @@ export function createLocalTank(scene,{parts,maps},music) {
     const level=scene.environmentIntensity;
     M.paint.envMapIntensity=level*(wet?4:2.5);
     M.glass.envMapIntensity=level*3.8;
-    for (const mat of [M.satin,M.chrome,M.reflector,M.lens,M.rim]) mat.envMapIntensity=level*3.35;
+    M.roof.envMapIntensity=level*3.8;
+    M.roof.clearcoatRoughness=wet?0.045:0.12;
+    for (const mat of [M.satin,M.chrome,M.roofRails,M.reflector,M.lens,M.rim]) mat.envMapIntensity=level*3.35;
   }
   function update(dt=0,speed=0,steer=0,brake=false,cockpit=false,travel=null) {
     time+=dt;

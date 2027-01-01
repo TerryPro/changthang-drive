@@ -83,7 +83,7 @@
 
 1. 用 Blender 导入上述 MAX 场景，将保留原始零件编号和变换的 105 个网格另存为 `.tools/tank-study.blend`。转换脚本专用于这个场景。
 2. 在仓库根目录运行 `blender --background --factory-startup --disable-autoexec .tools/tank-study.blend --python-exit-code 1 --python model/prepare-local.py -- "贴图所在目录"`。脚本以米为单位生成 `.tools/local-tank/vehicle.glb`，并复制所需的五张贴图。原始场景不变。
-3. 已生成上述文件时，运行 `npm run build:local` 即可重新打包。执行 `npm run test:local` 用 Chrome 检查三条路线的车内外视角、车轮、灯光和切车，截图写入 `.tools/`。
+3. 如果沿用缺少车顶的旧版 `vehicle.glb`，先重新执行第 2 步，恢复 37 号车顶外板并分离 10 号银色导轨。运行 `npm run build:local` 打包。执行 `npm run test:local` 检查车顶、天窗和行李架的覆盖范围，以及三条路线的车内外视角、车轮、灯光和切车，截图写入 `.tools/`。
 
 写实版只供本地使用。分发前应核对具体素材授权。基础版仍使用下方的自制模型，执行 `npm run build` 或 `node build.mjs --web` 即可构建。
 

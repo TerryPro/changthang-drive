@@ -21,15 +21,17 @@ if set(objects) != set(range(1, 106)):
     raise ValueError('Expected 105 meshes in the original imported 24328785 scene')
 world = {k: ob.matrix_world.copy() for k, ob in objects.items()}
 roles = {
-    'paint': [38, 73, 78, 88, 99, 100],
+    # 37 is the stamped roof skin with a cutout for the separate sunroof (40).
+    'paint': [37, 38, 73, 78, 88, 99, 100],
     'rubber': [3, 5, 7, 11, 16, 17, 18, 29, 34, 35, 67, 71, 72, 75, 76, 77, 82, 83, 85, 87, 89, 91, 92, 95, 96, 98, 101, 103, 105],
-    'satin': [1, 2, 4, 10, 12, 13, 31, 32, 33, 65, 70, 81, 93],
+    'satin': [1, 2, 4, 12, 13, 31, 32, 33, 65, 70, 81, 93],
+    'roofRails': [10],
     'glass': [36, 69, 74, 86, 97, 102],
     'roof': [40], 'seats': [19], 'trim': [21, 23, 24], 'door': [79, 84, 94, 104],
     'liner': [22, 39], 'spare': [68], 'lens': [28], 'reflector': [26, 27],
     'stop': [66], 'staticMirror': [80, 90], 'hub': [30], 'lighting': [25],
     # The source includes duplicate seat shells, A pillar and windscreen borders.
-    'skip': [6, 8, 9, 14, 15, 20, 37],
+    'skip': [6, 8, 9, 14, 15, 20],
 }
 role = {i: key for key, ids in roles.items() for i in ids}
 for i, side in enumerate(('FL', 'RL', 'FR', 'RR')):

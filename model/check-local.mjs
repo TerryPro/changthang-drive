@@ -2,7 +2,31 @@
 import assert from 'node:assert/strict';
 import { pathToFileURL } from 'node:url';
 import { chromium } from 'playwright';
-import { writeFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
+import { Raycaster, Vector3 } from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+
+// An intact headliner can disguise a missing exterior panel at close range.
+// Probe the actual exported surfaces from above, including the sunroof cutout.
+async function checkRoof() {
+  const bytes=await readFile('.tools/local-tank/vehicle.glb');
+  const {scene}=await new GLTFLoader().parseAsync(
+    bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength),'');
+  scene.updateMatrixWorld(true);
+  const ray=new Raycaster(new Vector3(),new Vector3(0,-1,0));
+  for(const [x,z,material] of [
+    [0,-0.30,'paint'], [-0.52,0.1,'paint'], [0.52,0.1,'paint'],
+    [0,0.55,'paint'], [-0.22,1.1,'paint'], [0.22,1.55,'paint'],
+    [0,0.1,'roof'], [-0.59,0.78,'roofRails'], [0.59,0.78,'roofRails'],
+  ]) {
+    ray.ray.origin.set(x,3,z);
+    const hit=ray.intersectObject(scene,true)[0];
+    assert.equal(hit?.object.material.name,material,`roof at x=${x}, z=${z}`);
+    assert(hit.point.y>1.70 && hit.face.normal.y>0,'roof must face upwards');
+  }
+  console.log('PASS roof skin, sunroof and both rails');
+}
+await checkRoof();
 
 const browser=await chromium.launch({channel:'chrome',args:['--enable-unsafe-swiftshader']});
 const errors=[];
@@ -35,7 +59,7 @@ try {
     }),'model, texture or wheelbase');
     await shot(route+'-chase');
     if(route==='lake'){
-      for(const [name,x,y,z] of [['front',-4.05,1.48,-6.85],['rear',-4.75,1.56,6.7]]) {
+      for(const [name,x,y,z] of [['front',-4.05,1.48,-6.85],['rear',-4.75,1.56,6.7],['roof',9.3,5.9,2.75]]) {
         await page.evaluate(([x,y,z])=>{
           const {camera,car}=game;
           camera.position.set(x,y,z).applyMatrix4(car.matrixWorld);
@@ -49,6 +73,11 @@ try {
       await step(8);
       await page.evaluate(()=>game.render());
       assert(await page.evaluate(()=>!game.car.getObjectByName('cockpitDetail').visible),'distant level');
+      assert(await page.evaluate(()=>{
+        const visible=new Set();
+        game.car.traverseVisible(obj=>visible.add(obj.name));
+        return ['paint','roof','roofRails'].every(name=>visible.has(name));
+      }),'roof exterior must survive cockpit LOD culling');
       await action('drone');
       await action('drone');
       await action('drone');
