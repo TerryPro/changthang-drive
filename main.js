@@ -22,6 +22,8 @@ import { path, survey, waterLevel, LENGTH, isPass, route, roadX, stages, stageAt
 import { createJourney } from './journey.js';
 import { createNature, createTracks } from './nature.js';
 import { createTerrain, heightAt } from './terrain.js';
+import {rangeLandmarks} from './range-landmarks.js';
+import {rangeView} from './range-reference.js';
 import {referenceView} from './namco-views.js';
 import {createNamcoLandmarks} from './namco-landmarks.js';
 import {createPassDetails} from './road-furniture.js';
@@ -1148,10 +1150,13 @@ function leaveReference(){
   sky.position.copy(camera.position);sky.updateMatrixWorld();followSun();
   land.update(0,camera);props.update(0,drive.s);relief.update(drive.s);render();
 }
-function renderReference(photo,spot,output,fromCamera){
-  const {eye,target,s,fov,label,detail,yaw,pitch,altitude}=referenceView(photo,spot,fromCamera);
+function renderReference(photo,spot,output,fromCamera,north=false){
+  const {eye,target,s,fov,label,detail,yaw,pitch,altitude}=route.sheet.ranges?
+    rangeView(photo,fromCamera,north):referenceView(photo,spot,fromCamera);
   const aspect=clamp(photo.aspect??4/3,.66,2.45);
-  const cam=new THREE.PerspectiveCamera(fov,aspect,.18,FAR);
+  const cam=north?new THREE.OrthographicCamera(-960,960,960,-960,.18,8000):new THREE.PerspectiveCamera(fov,aspect,.18,FAR);
+  if(north)cam.up.set(0,0,-1);
+  const fog=scene.fog.density,skyVisible=sky.visible,ridgeVisible=relief.ridge.visible;
   cam.layers.enable(1);cam.position.copy(eye);cam.lookAt(target);cam.updateMatrixWorld();
   const w=Math.min(Math.floor(canvas.height*aspect),canvas.width,mobile?720:1056);
   const h=Math.floor(w/aspect),dpr=renderer.getPixelRatio();
@@ -1159,7 +1164,8 @@ function renderReference(photo,spot,output,fromCamera){
   const buffer=renderer.getRenderTarget(),visible=chassis.visible;
   try{
     chassis.visible=false;
-    land.update(0,cam);props.update(0,s);relief.update(s);
+    if(north){scene.fog.density=0;sky.visible=relief.ridge.visible=false;}
+    land.update(0,north?{position:target}:cam);props.update(0,s);relief.update(s);
     nature(s,QUALITY[settings.quality].detail,drive,0,cam);
     sky.position.copy(eye);sky.updateMatrixWorld();followSun(eye);
     renderer.setRenderTarget(null);renderer.setViewport(0,0,w/dpr,h/dpr);
@@ -1167,6 +1173,7 @@ function renderReference(photo,spot,output,fromCamera){
     output.width=w;output.height=h;
     output.getContext('2d').drawImage(canvas,0,canvas.height-h,w,h,0,0,w,h);
   }finally{
+    scene.fog.density=fog;sky.visible=skyVisible;relief.ridge.visible=ridgeVisible;
     chassis.visible=visible;renderer.setRenderTarget(buffer);renderer.setViewport(previous);
     // The driving loop is paused while this modal is open. Retain the
     // preview tiles for nearby photos and restore the road once on exit.
@@ -1237,7 +1244,7 @@ async function boot({fresh=false,seat='manual'}={}) {
   nature = await createNature(scene,assets);
   tracks = createTracks(scene,chassis);
   journey = createJourney(scene);
-  const sites=route.sheet?.namco?createNamcoLandmarks(scene,land,assets['namco-52543326.jpg']):null;
+  const sites=route.sheet?.namco?createNamcoLandmarks(scene,land,assets['namco-52543326.jpg']):rangeLandmarks(scene,assets,land);
   props = path ? createPassDetails(scene,land,sites) : createLandmarks(scene, land.rock);
   progress('正在准备座舱和驾驶系统',83);
   attachVehicle();
@@ -1310,6 +1317,8 @@ async function boot({fresh=false,seat='manual'}={}) {
   if(route.sheet?.namco){
     document.getElementById('arrive-walk').hidden=false;
     document.getElementById('walk-return').textContent='返回车辆';
+  }
+  if(route.sheet?.namco||route.sheet?.ranges){
     try{
       const {createRoutePhotos}=await import('./model/route-photos.js');
       routePhotos=await createRoutePhotos({route,action,state,jump,assets,compare:renderReference,restore:leaveReference});

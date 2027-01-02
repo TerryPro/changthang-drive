@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {inflateSync} from 'node:zlib';
 import {readFile} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import sheets from '../data/expeditions.json' with {type:'json'};
@@ -7,8 +8,9 @@ import {tireProfile} from '../road-contact.js';
 
 for(const [id,sheet] of Object.entries(sheets)){
   const name='surface-'+id+'.bin';
-  const data=await readFile(new URL('../assets/'+name,import.meta.url));
-  assert.equal(createHash('sha256').update(data).digest('hex'),manifest[name]);
+  const bytes=await readFile(new URL('../assets/'+name,import.meta.url));
+  assert.equal(createHash('sha256').update(bytes).digest('hex'),manifest[name]);
+  const data=sheet.ranges?inflateSync(bytes):bytes;
   let offset=0;
   const coverage=[];
   for(const [,,,width,height] of sheet.layouts){

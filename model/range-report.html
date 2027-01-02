@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>高原实景验收 · 羌塘驾驶 V7.1</title>
+<style>
+:root{color-scheme:dark;--l:#354d53;--g:#9de1cb;--a:#f2ce8c;--muted:#aec0c4;background:#0a191e;color:#f1f5ee;font:14px/1.55 system-ui,'Microsoft YaHei UI',sans-serif}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 0 0,#203d41,transparent 70%)}
+main{margin:auto;width:min(96vw,1640px);padding:24px 1vw}
+header,nav,section,.modes,.info,.group,.metrics,footer{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+header{margin-bottom:20px}
+h1{font:600 clamp(24px,2.2vw,38px)/1.35 SimSun,serif;letter-spacing:.08em;margin:4px 0}
+small{color:var(--a);text-transform:uppercase;letter-spacing:.17em;font:600 11px/1.5 system-ui}
+button,select{font:inherit;color:inherit;cursor:pointer;border:1px solid var(--l);border-radius:7px;background:#182f36;padding:8px 13px}
+button:focus-visible,select:focus-visible,button:hover{outline:1px solid var(--g)}
+button[aria-pressed=true]{background:var(--g);border-color:var(--g);color:#0b292a}
+button:disabled{cursor:default;opacity:.42}
+nav{border-bottom:1px solid var(--l);display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:3px}
+nav button{border:0;background:none;color:#acc3c6;text-align:left;padding:12px 13px;border-radius:7px 7px 0 0}
+nav button[aria-pressed=true]{background:#18383d;color:var(--a);box-shadow:inset 0 -2px var(--a)}
+nav b{display:block;font-size:16px}nav span{font-size:12px}
+section{margin-top:16px}
+.group{justify-content:start;gap:5px}
+#pick{width:min(34vw,340px)}
+#cnt{font-variant-numeric:tabular-nums;color:var(--muted);margin-left:5px}
+.modes{margin:12px 0}
+.modes button{font-size:12px;padding:5px 11px}
+#title{font-size:19px;font-weight:550}
+#pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;background:#081217}
+figure{margin:0;position:relative;overflow:hidden;border-radius:9px}
+figure,img{width:100%;height:clamp(280px,min(35vw,49vh),720px);object-fit:contain;display:block}
+figcaption{position:absolute;left:14px;top:14px;border-radius:5px;background:#0c232bdc;border:1px solid #8aaca344;box-shadow:0 1px 7px #06131630;padding:5px 10px;font-size:12px}
+figure+figure figcaption{left:auto;right:14px;color:#392813;background:#ffdfaa}
+#pair.layer{grid-template-columns:1fr}#pair.layer figure{grid-area:1/1}#pair.layer #b{opacity:var(--opacity,.5)}
+#fade:not([hidden]){display:flex;justify-content:center;align-items:center;gap:12px;padding:9px}
+input{accent-color:var(--g);width:min(50vw,480px)}
+.info{align-items:flex-start;margin:13px 0}
+.info>div{max-width:54%}.info>div:nth-child(2){text-align:right;max-width:43%}
+p{font-size:12px;color:var(--muted);margin:4px 0}
+a{color:var(--a);text-underline-offset:4px}#warn{color:var(--a)}
+.metrics{gap:25px;margin-bottom:4px}.metrics b{font-size:20px;margin-right:4px;color:var(--g)}
+.metrics div{color:var(--muted)}
+details{margin:16px 0;border:1px solid var(--l);background:#13292f;border-radius:10px;padding:12px 17px}
+summary{color:var(--a);cursor:pointer}
+.scroll{overflow:auto}
+table{width:100%;font-variant-numeric:tabular-nums;border-collapse:collapse;text-align:left;white-space:nowrap;margin:13px 0}
+th,td{padding:8px 12px;border-bottom:1px solid #30454d}
+th{font-weight:400;color:var(--muted);font-size:12px}
+.ok{color:var(--g)}.no{color:var(--a)}
+footer{color:var(--muted);font-size:11px;margin-top:12px}
+[hidden]{display:none!important}
+@media(max-width:920px){nav{grid-template-columns:repeat(3,1fr)}nav span{display:none}.group{gap:4px}
+nav b{font-size:14px}nav button{padding:8px}.info>div,.info>div:nth-child(2){max-width:100%;text-align:left}
+.metrics{gap:12px}.metrics b{font-size:17px}#pick{width:min(57vw,300px)}button,select{font-size:12px;padding:7px 8px}
+main{padding:14px 1.2vw}}
+@media(max-width:650px){#pair{grid-template-columns:1fr}figure,img{height:64vw}#title{width:100%;font-size:17px}
+.modes,.info{margin:8px 0}figcaption{top:6px;font-size:11px}#cnt{font-size:11px}.metrics{font-size:12px}}
+</style></head>
+<body><main>
+<header><div><small>Changthang Drive　 /　 V7.1　·　实景探索</small><h1>六条线路 · 实景验收</h1></div>
+<div class="metrics"><div><b>120</b>固定地点</div><div><b>960</b>光照画面</div><div><b id="near"></b>沿线实拍</div><div><b id="region"></b>区域参考</div></div></header>
+<nav></nav>
+<section><div id="type" class="group"><button>地标与实拍</button><button>北向卫星图</button><button>四种光照</button><button>区域图库</button></div>
+<div class="group"><button id="prev" aria-label="上一处">←</button><select id="pick" aria-label="选择核验点"></select><button id="next" aria-label="下一处">→</button><span id="cnt"></span></div></section>
+<div class="modes"><div id="scale" class="group"><button>精华驾驶</button><button>原长驾驶</button></div><div id="title"></div>
+<div id="tools" class="group"><button id="camera">原片机位</button><button id="layer">透明叠图</button></div><div id="lights" class="group"><button>晴天</button><button>阴天</button><button>黄昏</button><button>夜晚</button></div></div>
+<div id="pair"><figure><img id="a" alt="游戏画面"><figcaption id="one"></figcaption></figure><figure><img id="b" alt="参照图"><figcaption id="two"></figcaption></figure></div>
+<label id="fade" hidden>左图<input type="range" min="0" max="100" value="50" aria-label="右图不透明度">右图 <output>50%</output></label>
+<div class="info"><div><strong id="meters"></strong><p id="pose"></p><p id="warn"></p></div><div><strong id="gps"></strong><p id="caption"></p>
+<div id="source"><a id="url" target="_blank" rel="noreferrer">原作</a>　<a id="license" target="_blank" rel="noreferrer"></a></div></div></div>
+<details id="summary"><summary>验收记录　·　路线测量、地面照片覆盖和电脑性能</summary>
+<div class="scroll"><table><thead><tr><th>线路</th><th>参考里程</th><th>高程</th><th>最大纵坡</th><th>桥 / 隧</th><th>沿线 / 区域</th><th>有实拍的分组</th><th>电脑 FPS</th><th>P95 帧时</th><th>Mate 70</th></tr></thead><tbody></tbody></table></div>
+<p>电脑为 Chrome、1280 × 720 固定、高画质电影光影、坦克 300 主驾。每次取 10 秒行驶样本，有复测记录时列出较低的帧率及较高的帧时，目标为平均至少 45 FPS，95% 帧时不超过 33.3 毫秒。单段采样不能保证全程流畅度。手机真机未测。</p>
+<p>每条线两种模式均有 20 个固定取景点。光照测试覆盖晴天、阴天、黄昏、夜晚。游戏坐标、地面照片与卫星图在不同页面单列。距参考线超过 500 米或无坐标的照片仅用于区域外观。其余照片按距它最近的参考里程分组，分组不能证明机位重合。</p>
+<p>相机俯仰、建筑尺寸和部分物件位置为历史照片辅助估算。缺少同位置证据的地点仍待复核。成像资料来自不同季节，游戏中的模拟交通与建筑并不表示当前道路状态。</p>
+</details>
+<footer><span>© OpenStreetMap 贡献者 · Copernicus DEM GLO-30 · ESA WorldCover / Sentinel-2</span><span>左右方向键切换地点　·　同目录图片请一并保留</span></footer></main>
+<script>
+const data=/*CATALOG*/;
+const $=id=>document.getElementById(id),put=(id,s)=>$(id).textContent=s;
+const km=v=>(v/1000).toFixed(2)+' km';
+const flag=(e,v)=>e.setAttribute('aria-pressed',String(!!v));
+const paint=(p,n)=>Array.from(p.children).forEach((b,i)=>flag(b,i===n));
+let row=1,type=0,mode=0,idx=0,light=2,stack=false,exif=false,list=[];
+const all=data.flatMap(x=>x.photos);
+put('near',all.filter(p=>!p.area).length);put('region',all.filter(p=>p.area).length);
+const nav=document.querySelector('nav');
+data.forEach((r,i)=>{
+  const b=document.createElement('button');
+  const name=document.createElement('b'),sub=document.createElement('span');
+  name.textContent=r.code+'　'+r.name;sub.textContent=r.subtitle;b.append(name,sub);nav.append(b);
+  b.onclick=()=>{row=i;load()};
+  const cell=document.createElement('tr');
+  const near=r.photos.filter(p=>!p.area),coverage=new Set(near.map(f=>f.spot)).size;
+  const rate=r.rate,w=r.meta.ways;
+  const columns=[r.name,r.meters/1000+' km','30 m',(100*r.meta.maxGrade).toFixed(2)+'%',
+    w.filter(p=>p.kind==='bridge').length+' / '+w.filter(p=>p.kind==='tunnel').length,
+    near.length+' / '+(r.photos.length-near.length),coverage+' / 20',rate?rate.fps.toFixed(1):'待测',
+    rate?rate.p95.toFixed(1)+' ms':'待测','待测'];
+  columns.forEach((v,j)=>{const td=document.createElement('td');td.textContent=v;if(j===7||j===8)td.className=rate?.pass?'ok':'no';
+    if(j===6||j===9)td.className='no';cell.append(td)});
+  document.querySelector('tbody').append(cell);
+});
+function load(){
+  const r=data[row],near=r.photos.filter(p=>!p.area);
+  $('type').children[0].disabled=!near.length;
+  if(!near.length&&!type)type=1;
+  list=type===0?near:type===3?r.photos.filter(p=>p.area):r.stops;
+  if(type===0)list.sort((a,b)=>a.meters-b.meters);
+  idx=type===0?Math.max(0,list.findIndex(p=>p.id===r.first)):0;
+  stack=false;exif=false;
+  $('pick').replaceChildren(...list.map((p,i)=>new Option((type===3?'':km(p.meters)+'　')+p.name,String(i))));
+  draw();
+}
+function draw(){
+  idx=(idx+list.length)%list.length;
+  const r=data[row],p=list[idx],layout=mode?'original':'scenic',controls=type===1||type===2;
+  const head=(kind,preset='clear_day')=>[layout,r.id,kind,preset,controls?p.n:p.id].join('_')+'.jpg';
+  $('pick').value=String(idx);put('cnt',(idx+1)+' / '+list.length);
+  paint(nav,row);paint($('type'),type);paint($('scale'),mode);paint($('lights'),light);
+  $('camera').hidden=type!==0||!r.frames[head('exif')];flag($('camera'),exif);
+  $('scale').hidden=type===3;$('lights').hidden=type!==2;$('tools').hidden=type===2||type===3;
+  $('source').hidden=controls;put('title',p.name);
+  let a,b,ca,cb;
+  if(type===0){
+    a=head(exif?'exif':'ground');b='photos/'+p.id+'.jpg';ca=exif?'原片机位 · 游戏':'游戏取景';cb='沿线实拍';
+  }else if(type===1){
+    a=head('north');b=r.id+'_'+p.n+'.png';ca='游戏俯视 · 北向上';cb='Sentinel-2 卫星合成';
+  }else if(type===2){
+    a=head('road');ca='晴天 · 基准';b=head('road',['clear_day','cloud_day','clear_dusk','clear_night'][light]);cb=['晴天','阴天','黄昏','夜晚'][light];
+  }else{
+    a='photos/'+p.id+'.jpg';b='photos/'+list[(idx+1)%list.length].id+'.jpg';ca='区域参考';cb='下一张 · 点击切换';
+  }
+  $('a').src=a;$('b').src=b;put('one',ca);put('two',cb);
+  $('pair').classList.toggle('layer',stack);$('fade').hidden=!stack;flag($('layer'),stack);
+  put('meters',type===3?r.subtitle:'实地参考 '+km(p.meters)+'　·　精华驾驶 '+km(p.drive));
+  put('pose',type===3?p.area:r.frames[a]);
+  put('warn',type===0?([152958641,59619785].includes(p.id)?
+    '碑面采用原照局部贴图，裁切后的碑面沿用原作许可。周围地貌及机位为近似复原。':'历史机位与模型有偏差，原片中的季节与天气可能不同。'):
+    type===1?((r.id==='wild'?'本段无近线地面照片。':'')+(mode?'原长模式按参考里程定位，卫星影像边长 1.92 km。':'精华模式已压缩弯道距离，核对地理位置建议切换原长。')):
+    type===3?'此区只供外观参考。右图为下一张预览，点击可查看其资料。':'各时段均使用相同的游戏机位。');
+  put('gps',Number.isFinite(p.lat)?p.lat.toFixed(5)+'° N　'+p.lon.toFixed(5)+'° E'+(Number.isFinite(p.offset)?'　·　距线 '+p.offset+' m':''):'未提供位置');
+  put('caption',controls?(type===1?'ESA WorldCover　·　2021 / 2020　·　CC BY 4.0':r.subtitle):p.author+'　·　'+p.date);
+  if(!controls){$('url').href=p.source;$('license').href=p.terms;put('license',p.license)}
+}
+Array.from($('type').children).forEach((b,i)=>b.onclick=()=>{type=i;load()});
+Array.from($('scale').children).forEach((b,i)=>b.onclick=()=>{mode=i;draw()});
+Array.from($('lights').children).forEach((b,i)=>b.onclick=()=>{light=i;draw()});
+$('pick').onchange=e=>{idx=+e.target.value;exif=false;draw()};
+$('layer').onclick=()=>{stack=!stack;draw()};$('camera').onclick=()=>{exif=!exif;draw()};
+$('b').onclick=()=>{if(type===3){idx++;draw()}};
+$('fade').querySelector('input').oninput=e=>{$('pair').style.setProperty('--opacity',e.target.value/100);document.querySelector('output').textContent=e.target.value+'%'};
+$('prev').onclick=()=>{idx--;exif=false;draw()};$('next').onclick=()=>{idx++;exif=false;draw()};
+document.onkeydown=e=>{if(!e.target.matches('input,select')&&['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();$(e.key==='ArrowLeft'?'prev':'next').click()}};
+load();
+</script></body></html>

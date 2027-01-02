@@ -9,32 +9,14 @@ import numpy as np
 from scipy.ndimage import gaussian_filter
 from scipy.spatial import cKDTree
 from pyproj import Transformer
-from ground_field import namco_source
+from ground_field import namco_source, corridor_source, reflectance
+import zlib
 
 root = Path(__file__).resolve().parents[1]
 cache = Path(os.environ['NORTH'])
 routes = json.loads((root/'data/expeditions.json').read_text('utf8'))
 manifest = root/'free-assets.json'
 hashes = json.loads(manifest.read_text('utf8'))
-
-
-def reflectance(lon, lat, level):
-    res = 12000 >> level
-    e, n = np.floor(lon).astype(int), np.floor(lat).astype(int)
-    u = ((lon-e)*res).astype(int)
-    v = np.minimum(res-1, ((n+1-lat)*res).astype(int))
-    key = (n*1000+e)*10000+u//1024*100+v//1024
-    out = np.zeros((len(v), 4), np.float32)
-    for k in np.unique(key):
-        ii = np.flatnonzero(key == k)
-        name = f'N{k//10000000:02}E{k//10000%1000:03}-{level}-{k//100%100}-{k%100}.npy'
-        for prefix in ('', 'old-'):
-            tile = cache/(prefix+name)
-            if not tile.is_file() or not len(ii):
-                continue
-            out[ii] = np.load(tile, mmap_mode='r')[v[ii]%1024, u[ii]%1024]
-            ii = ii[out[ii].max(axis=1) == 0]
-    return out
 
 
 def unpack_grid(r, original, key):
@@ -50,6 +32,8 @@ def unpack_grid(r, original, key):
         road = a[:, 7]-a[:, 7].min()+28
         data = r['namco']
         return namco_source(q, en, base, road, a[:, 3], nearest, data['levels'][0]-data['datum'])[0]
+    if r.get('ranges'):
+        return corridor_source(q, a, False)[0]
     # Same inverse as the V6 40 m relief grid.
     d, k = cKDTree(base[::6]).query(q, k=12)
     wt = 1/(300**2+d*d)**1.6
@@ -60,13 +44,14 @@ def unpack_grid(r, original, key):
 for sector, route in routes.items():
     lon0, lat0 = route['center']
     pr = Transformer.from_crs(4326, f'+proj=aeqd +lat_0={lat0} +lon_0={lon0} +datum=WGS84 +units=m', always_xy=True)
-    dem = np.fromfile(root/f'assets/survey-{sector}.bin', '<i2')
+    raw = (root/f'assets/survey-{sector}.bin').read_bytes()
+    dem = np.frombuffer(zlib.decompress(raw) if route.get('ranges') else raw, '<i2')
     packed, cursor = [], 641**2
     for mode, (_, _, spacing, width, height) in enumerate(route['layouts']):
         source = unpack_grid(route, mode, sector)
         ll = pr.transform(*source.T, direction='INVERSE')
         resolution = 0 if sector == 'namco' else (2 if route['width'] > 38000 else 1)
-        red, green, blue, nir = reflectance(*ll, resolution).T
+        red, green, blue, nir = reflectance(*ll, resolution, cache).T
         valid = (red+nir) > 0
         # Material signals, not baked lighting or a stretched map. Suppress
         # cast shadows and cloud highlights and estimate concavity separately.
@@ -88,6 +73,7 @@ for sector, route in routes.items():
         assert valid.mean() > .60
         packed.append(data.tobytes())
     target = root/f'assets/surface-{sector}.bin'
-    target.write_bytes(b''.join(packed))
+    data = b''.join(packed)
+    target.write_bytes(zlib.compress(data, 6) if route.get('ranges') else data)
     hashes[target.name] = hashlib.sha256(target.read_bytes()).hexdigest()
 manifest.write_text(json.dumps(hashes, indent=2, ensure_ascii=False)+'\n', encoding='utf8', newline='\n')

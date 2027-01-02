@@ -1,5 +1,6 @@
 import * as T from 'three';
 import {path,route,sector,roadY,spurOffset,waterLevel,spurs,LENGTH,isPass} from './route.js';
+import {districtPad} from './range-sites.js';
 import {makeAccess} from './namco-site.js';
 import {clamp} from './expedition.js';
 import {boundsFor} from './visibility.js';
@@ -16,17 +17,39 @@ function sampler(a,[x0,z0,step,w,h]){
   };
 }
 
+// V7.1 tiles are losslessly packed per route. Limit the inflated count to the
+// selected layout pair and never try to interpret a truncated stream.
+async function fieldBytes(response,packed){
+  if(!packed)return response.arrayBuffer();
+  if(!globalThis.DecompressionStream)throw Error('请更新到支持解压高程数据的浏览器');
+  return new Response(response.body.pipeThrough(new DecompressionStream('deflate'))).arrayBuffer();
+}
+
 // Reference DEM and the road-registered near field are packed together.
 // Each has an independent scale. Negative DEM heights denote mapped water.
 export async function loadSurvey(assets){
   const response=await fetch(assets['survey-'+sector+'.bin']);
   if(!response.ok)throw Error('线路高程数据不可用');
-  const fields=route.sheet.layouts,raw=new Int16Array(await response.arrayBuffer());
+  const {layouts:fields,ranges}=route.sheet;
+  const raw=new Int16Array(await fieldBytes(response,ranges));
   const cells=fields.reduce((sum,f)=>sum+f[3]*f[4],0);
-  if(raw.length!==N*N+cells*(route.sheet.namco?2:1))throw Error('线路高程长度错误');
+  const hydro=ranges?.lakes.length>0;
+  const extra=ranges?.peaks.reduce((sum,p)=>sum+(p.span/25+1)**2,0)??0;
+  const header=N*N+cells*(route.sheet.namco||hydro?2:1);
+  if(raw.length!==header+extra)throw Error('线路高程长度错误');
   const start=N*N+(route.original?fields[0][3]*fields[0][4]:0);
   const terrain=sampler(raw.subarray(start),fields[+route.original]);
   const dem=raw.subarray(0,N*N);
+  if(ranges){
+    let cursor=header;
+    dem.insets=ranges.peaks.map(p=>{
+      const count=p.span/25+1,post=raw.subarray(cursor,cursor+count*count);
+      cursor+=count*count;
+      const [x0,x1,z0,z1]=[p.cx-p.span,p.cx+p.span,p.cz-p.span,p.cz+p.span];
+      return {...p,post,count,x0:Math.ceil(x0/400)*400,x1:Math.floor(x1/400)*400,
+        z0:Math.ceil(z0/400)*400,z1:Math.floor(z1/400)*400};
+    });
+  }
   if(route.sheet.namco){
     const layout=fields[+route.original],count=layout[3]*layout[4];
     const bytes=new Uint8Array(raw.buffer,(start+cells)*2,2*count);
@@ -35,9 +58,17 @@ export async function loadSurvey(assets){
     path.groundCover=(x,z)=>ndvi(x,z)/255;
   }
   const layout=fields[+route.original],samples=layout[3]*layout[4];
+  if(hydro){
+    const bytes=new Uint8Array(raw.buffer,(start+cells)*2,2*samples);
+    const coast=sampler(bytes,layout);
+    const [x0,z0,step,w,h]=layout;
+    const levels=ranges.lakes.map(l=>l.levels[+route.original]);
+    path.shoreDistance=(x,z)=>(coast(x,z)-128)*2;
+    path.lakeAt=(x,z)=>levels[bytes[samples+clamp(Math.round((z-z0)/step),0,h-1)*w+clamp(Math.round((x-x0)/step),0,w-1)]-1];
+  }
   const map=await fetch(assets['surface-'+sector+'.bin']);
   if(!map.ok)throw Error('地表影像采样不可用');
-  const packed=new Uint16Array(await map.arrayBuffer());
+  const packed=new Uint16Array(await fieldBytes(map,ranges));
   if(packed.length!==cells)throw Error('地表影像长度错误');
   const offset=start-N*N;
   const rgba=new Uint8Array(samples*4),plants=new Uint8Array(samples);
@@ -75,7 +106,8 @@ export function createHorizon(scene,dem,material){
     .replace('world-cameraPosition','world-surveyEye')
     .replace('cloudShade(world)','cloudShade(world-surveyEye+cameraPosition)')
     .replace('fog=max(fog,smoothstep(.32,.89,cover));','fog=max(fog,smoothstep(.32,.89,cover)); fog=mix(.79,fog,smoothstep(900.,3400.,range));')
-    .replace('.000043+.00018*cover',route.sheet.namco?'.000008+.00018*cover':'.000018+.00018*cover')
+    .replace('.000043+.00018*cover',route.sheet.namco?'.000008+.00018*cover':
+      dem.insets?.length?'.000008+.00014*cover':'.000018+.00018*cover')
     .replace('vec3 color=albedo*','if(info.y<-.5)albedo=vec3(.018,.235,.32);\nvec3 color=albedo*');
   if(route.sheet.namco)mat.fragmentShader=mat.fragmentShader
     .replace('.000008+.00018*cover','.000005+.00011*cover')
@@ -83,6 +115,10 @@ export function createHorizon(scene,dem,material){
     .replace('vec3 color=albedo*',`
         if(info.y>=-.5)albedo=mix(albedo,vec3(.88,.93,1.)*(.68+.38*grain),smoothstep(4990.,5460.,info.x)*.46);
         vec3 color=albedo*`);
+  if(dem.insets?.length)mat.fragmentShader=mat.fragmentShader.replace('vec3 albedo=mix(stone*grain,',`
+        float ridges=smoothstep(.12,.58,1.-normal.y+.16*(1.-grain));
+        snow*=1.-ridges*(.39+.51*clamp(1.-normal.z,0.,1.));
+        vec3 albedo=mix(stone*grain,`);
   const geometry=new T.BufferGeometry(),xyz=[],biome=[],indices=[];
   // Denser sampling near the road, every second DEM post at the periphery.
   const rows=[];
@@ -96,6 +132,9 @@ export function createHorizon(scene,dem,material){
     biome.push(h,v<0?-1:clamp(.5+.35*dx,0,1),clamp(.74+.35*(dx+dz),.24,1));
     if(i&&j&&h){
       const a=j*count+i;
+      // Both edges of every inset coincide with existing base posts.
+      const x=xyz[a*3],z=xyz[a*3+2];
+      if(dem.insets?.some(p=>x>p.x0&&x<=p.x1&&z>p.z0&&z<=p.z1))continue;
       if(xyz[3*(a-count-1)+1]&&xyz[3*(a-1)+1]&&xyz[3*(a-count)+1])
         indices.push(a-count-1,a-1,a-count,a-count,a-1,a);
     }
@@ -153,6 +192,7 @@ export function createHorizon(scene,dem,material){
     };
     ridge.add(mesh);
   }
+  for(const inset of dem.insets??[])mountainInset(ridge,mat,inset,dem);
   scene.add(ridge);
   let at=-Infinity;
   const update=s=>{
@@ -166,10 +206,10 @@ export function createHorizon(scene,dem,material){
 }
 
 const palettes={
-  wild:[0x997654,0xb29868,0x787674],g109:[0x988162,0x949356,0x756d62],
-  g318:[0x675947,0x687943,0x575755],g219:[0xbe805a,0xae9466,0x955646],
-  namco:[0x937f64,0x607334,0x655650],everest:[0xad805f,0xa69368,0x8b7668],
-  kailash:[0xaf8761,0xa29a63,0x7c6864]
+  wild:[0x958474,0x938768,0x77736e],g109:[0x8b816f,0x89884c,0x756d62],
+  g318:[0x675947,0x687943,0x575755],g219:[0x998778,0x968860,0x827572],
+  namco:[0x937f64,0x607334,0x655650],everest:[0x9b8677,0xa69368,0x897568],
+  kailash:[0xa28b71,0x908755,0x7c726c]
 };
 
 function groundMaterial(uniforms,access){
@@ -279,6 +319,7 @@ export function createSurveyWorld(scene,fields,uniforms,roadMat,waterMat,noise){
   const beach=new T.Color(0xa09080),shale=new T.Color(0x796d64);
   const key=(a,b)=>a*65536+b;
   const fill=(x,z)=>terrain(x,z)*.25;
+  const shelves=sector==='everest'||sector==='g318';
   const terrainAt=(x,z,cut)=>{
     const raw=fill(x,z),near=path.nearest(x,z);
     const t=noise(x/57,z/57),q=noise(x/17,z/17);
@@ -286,22 +327,40 @@ export function createSurveyWorld(scene,fields,uniforms,roadMat,waterMat,noise){
     const relief=coast==null?smooth(waterLevel,waterLevel+9,raw):smooth(0,140,coast)*.55;
     const land=raw+(t*2.6+q*.65+noise(x/5,z/5)*.26)*relief;
     if(!near||near.distance>96)return land;
-    const {d,s}=near,b=spurOffset(s),lat=Math.min(Math.abs(d),Math.abs(d-b));
+    const {d,s}=near,b=spurOffset(s);
+    let lat=Math.min(Math.abs(d),Math.abs(d-b));
     const y=path.surface(s,d);
-    if(near.distance>Math.abs(d)+2)return land;
-    if(!cut&&lat<5.5)return y;
-    const roadbed=roadY(s)-(path.groundCover ? .29 : .42)+q*.06;
+    if(shelves){
+      const local=Math.sqrt(lat*lat+Math.max(0,near.distance**2-d*d));
+      // Far from the lane, the discrete nearest distance is continuous at
+      // the route ends, where a tangent projection can extend past a road.
+      lat=mix(local,near.postDistance,smooth(12,28,local)*(1-smooth(0,3,Math.abs(b))));
+    }
+    else if(near.distance>Math.abs(d)+2)return land;
+    // Two neighbouring arms at the tightest pass are only 12.5 m
+    // apart. Keep the 3.8 m paved lane intact and grade from its edge.
+    if(!cut&&lat<(shelves?4.15:5.5))return y;
+    let grade=roadY(s);
+    if(shelves&&lat>4.15&&lat<72)grade=mix(grade,path.gradedHeight(x,z,grade),smooth(4.15,5.72,lat));
+    const roadbed=grade-(path.groundCover ? .29 : .42)+q*.06;
     const extent=b?12:8;
     const blend=smooth(extent,path.groundCover?39:54,lat);
     const shoulder=roadbed+smooth(7,17,lat)*noise(x/5,z/5)*.45;
-    const verge=mix(shoulder,land,blend);
-    return cut?verge:mix(y,verge,smooth(5.5,8,lat));
+    // In stacked hairpins the closest DSM sample can belong to a second
+    // shelf. Taper only that excess near the grading line. Beyond 72 m
+    // the measured cross-section is unchanged.
+    const rise=land-shoulder;
+    const limit=Math.max(2,lat*.96);
+    const excess=rise-clamp(rise,-limit,limit);
+    const adjust=(sector==='everest'||sector==='g318')?excess*(1-smooth(30,72,lat)):0;
+    const verge=mix(shoulder,land-adjust,blend);
+    return cut?verge:mix(y,verge,shelves?smooth(4.15,5.72,lat):smooth(5.5,8,lat));
   };
-  const height=access?(x,z,cut=false)=>access.pad(x,z,terrainAt(x,z,cut)):terrainAt;
+  const height=access?(x,z,cut=false)=>access.pad(x,z,terrainAt(x,z,cut)):districtPad(sector,route,terrainAt);
   path.height=height;
   const pavement=path.surface;
   path.driveSurface=(s,d)=>{
-    if(Math.min(Math.abs(d),Math.abs(d-spurOffset(s)))<5.5)return pavement(s,d);
+    if(Math.min(Math.abs(d),Math.abs(d-spurOffset(s)))<(shelves?4.15:5.5))return pavement(s,d);
     const v=path.point(s,d);return height(v.x,v.z);
   };
   for(let s=-80;s<=LENGTH+80;s+=16){
@@ -343,7 +402,8 @@ export function createSurveyWorld(scene,fields,uniforms,roadMat,waterMat,noise){
         tint.lerp(beach,(1-smooth(5,140,coast))*(.86+.13*a));
       }
       tint.toArray(colors,k*3);
-      depth[k]=coast==null?waterLevel-h:Math.min(waterLevel-h,-coast*.14);
+      const level=path.lakeAt?.(x,z)??waterLevel;
+      depth[k]=coast==null?level-h:Math.min(level-h,-coast*.14);
       if(i&&j){
         const l=k-rows-1,r=k-rows;
         ids.push(l,k-1,r,r,k-1,k);
@@ -403,7 +463,7 @@ export function createSurveyWorld(scene,fields,uniforms,roadMat,waterMat,noise){
     };
     if(lake){
       const geo=new T.BufferGeometry(),pos=xyz.slice(0,count*3);
-      for(let i=1;i<pos.length;i+=3)pos[i]=waterLevel;
+      for(let i=1;i<pos.length;i+=3)pos[i]=path.lakeAt?.(pos[i-1],pos[i+1])??waterLevel;
       geo.setAttribute('position',new T.BufferAttribute(pos,3));geo.setAttribute('aDepth',new T.BufferAttribute(depth,1));
       geo.setIndex(wet);geo.computeBoundingSphere();add(geo,waterMat,water);
     }
@@ -482,4 +542,48 @@ export function createSurveyWorld(scene,fields,uniforms,roadMat,waterMat,noise){
   return {water,update,weather:uniforms,rock:uniforms.tRock.value,dem:fields.dem,obstacles:[],
     stream:()=>({active:tiles.size,pending:pending.length}),
     setDetail(v){scale=v;priorX=null}};
+}
+
+// 50 m posts resampled from GLO-30. Stitch the outer row to the same
+// 200/400 m samples used by the wide-angle horizon, including its LOD seam.
+function mountainInset(group,material,p,base){
+  const xyz=[],color=[],indices=[],columns=(p.x1-p.x0)/50+1;
+  function edge(x,z,axis){
+    const v=axis?x:z,step=Math.abs(v)<20000?200:400;
+    const a=Math.floor(v/step)*step;
+    const at=d=>Math.abs(base[(320+(axis?z:d)/200)*N+320+(axis?d:x)/200]);
+    return mix(at(a),at(a+step),(v-a)/step);
+  }
+  for(let z=p.z0,j=0;z<=p.z1;z+=50,j++)for(let x=p.x0,i=0;x<=p.x1;x+=50,i++){
+    const t=(z-p.cz+p.span)/50*p.count+(x-p.cx+p.span)/50;
+    let h=p.post[t];
+    if(x===p.x0||x===p.x1)h=edge(x,z,false);
+    if(z===p.z0||z===p.z1)h=edge(x,z,true);
+    const k = xyz.length/3;
+    xyz.push(x,h,z);
+    if(i&&j)indices.push(k-columns-1,k-1,k-columns,k-columns,k-1,k);
+  }
+  const geo=new T.BufferGeometry();
+  geo.setAttribute('position',new T.Float32BufferAttribute(xyz,3));geo.setIndex(indices);geo.computeVertexNormals();
+  const normal=geo.getAttribute('normal');
+  for(let i=0;i<normal.count;i++){
+    const nx=normal.getX(i),nz=normal.getZ(i);
+    color.push(xyz[i*3+1],clamp(.5-.62*nx,.02,1),clamp(.74-.4*nx-.26*nz,.24,1));
+  }
+  geo.setAttribute('biome',new T.Float32BufferAttribute(color,3));
+  const mesh=new T.Mesh(geo,material);
+  mesh.name=p.name+' · GLO-30';mesh.frustumCulled=false;mesh.renderOrder=9989;
+  geo.computeBoundingBox();
+  mesh.onBeforeRender=(_r,_s,camera)=>{
+    const eye=material.uniforms.surveyEye.value;
+    const planes=boundsFor(camera).planes;
+    const {min,max}=geo.boundingBox;
+    for(let i=0;i<4;i++){
+      const v=planes[i].normal;
+      if(v.x*((v.x>0?max.x:min.x)-eye.x)+v.z*((v.z>0?max.z:min.z)-eye.z)+
+         v.y*((v.y>0?max.y:min.y-1700)-eye.y)<-2){geo.setDrawRange(0,0);return}
+    }
+    geo.setDrawRange(0,Infinity);
+  };
+  group.add(mesh);
 }

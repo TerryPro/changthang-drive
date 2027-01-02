@@ -185,3 +185,9 @@
   #field-dialog p,#field-dialog .field-credit{font-size:11px;line-height:1.48}
   #field-dialog .field-pair.field-layer :is(img,canvas){height:clamp(169px,calc(92dvh - 372px),382px)}
 }
+
+#field-dialog .field-aerial{font-size:12px;padding:5px 13px;background:#163947;color:#b7efdf}
+#field-dialog .field-aerial[aria-pressed=true]{color:#152934;background:#9ee4d2}
+#field-dialog .field-focus button:disabled{opacity:.52;cursor:default}
+#field-dialog .field-chooser select{max-width:min(100%,360px)}
+#field-dialog .field-body nav small{letter-spacing:0;font-size:11px}

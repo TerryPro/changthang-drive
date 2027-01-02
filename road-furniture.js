@@ -5,11 +5,14 @@ import {heightAt} from './terrain.js';
 
 // All rigid details are registered in the metre frame, independent of the
 // reference map ratio. Group by short sections for shadow and mirror culling.
-export function createPassDetails(scene,land,namco){
+export function createPassDetails(scene,land,sites){
+  const spans=(route.sheet.ranges?.ways??[]).filter(w=>w.kind!=='road').map(w=>[route.station(w.start),route.station(w.end)]);
   const root=new T.Group();root.name='沿途设施';scene.add(root);
   const obstacles=[],batches=[];
   const cube=new T.BoxGeometry(),forest=sector==='g318';
   const canopy=forest?firTree(98):null,farTree=forest?firTree(33):null,bark=forest?firMaterial():null;
+  const intermediate=forest?firTree(58):null;
+  const distant=forest?treeSilhouette(canopy):null;
   const stone=land.boulder.geometry;
   const matAO=new T.MeshBasicMaterial({transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1});
   const c=document.createElement('canvas');c.width=c.height=64;
@@ -35,7 +38,11 @@ export function createPassDetails(scene,land,namco){
     let seed=from+493;
     const rand=()=>((seed=(1664525*seed+1013904223)>>>0)/4294967296);
     function piece(geo,p,y,w,h,d,col,yaw=0,pitch=0,mat=material){
-      const id=geo.id+'-'+mat.id;
+      // Dense spruce draws used to include 300 m of forest on both sides
+      // of the road in every mirror and shadow pass. Split only the trees
+      // into spatial cells. Keep the same branch meshes, seeds and LOD.
+      const cell=forest&&mat===bark?'/'+Math.floor(p.x/94)+'/'+Math.floor(p.z/94):'';
+      const id=geo.id+'-'+mat.id+cell;
       if(!bucket.has(id))bucket.set(id,{geo,mat,transforms:[],colors:[]});
       const b=bucket.get(id);
       matrix.position.set(p.x,y,p.z);matrix.rotation.set(pitch,yaw,0,'YXZ');
@@ -44,6 +51,7 @@ export function createPassDetails(scene,land,namco){
     }
     for(let s=from;s<Math.min(from+300,LENGTH);s+=6){
       const k=path.curvature(s,11),turn=Math.sign(k);
+      if(spans.some(([a,b])=>s>a-5&&s<b+3))continue;
       for(const side of [-1,1]){
         const p=path.point(s,4.56*side),y=roadY(s);
         const fork=spurOffset(s);
@@ -74,7 +82,7 @@ export function createPassDetails(scene,land,namco){
         if(!near||Math.abs(near.d)<8||Math.abs(near.d-spurOffset(near.s))<7)continue;
         const y=heightAt(p.x,p.z);if(belowWater(p.x,p.z,y,.2))continue;
         if(path.groundCover&&(at>LENGTH-12||rand()>(at>route.station(31500)?.12:.48)))continue;
-        if(forest&&route.altitude(at)<4370&&rand()<.8){
+        if(forest&&route.altitude(at)<4370&&rand()<.30+.64*(path.sward?.(p.x,p.z)??.8)){
           const h=.58+rand()*.92,width=h*(.82+rand()*.48);
           piece(canopy,p,y-.34,width,h,width,[0xc6d0c3,0xfffcec,0xdadeb3][i%3],rand()*6.28,(rand()-.5)*.1,bark);
         }else{
@@ -89,20 +97,38 @@ export function createPassDetails(scene,land,namco){
       const m=new T.InstancedMesh(b.geo,b.mat,b.colors.length/3);
       m.instanceMatrix.array.set(b.transforms);m.instanceColor=new T.InstancedBufferAttribute(new Float32Array(b.colors),3);
       m.matrixAutoUpdate=false;m.receiveShadow=b.mat!==matAO;m.frustumCulled=true;m.computeBoundingSphere();
+      if(forest&&b.mat===bark){
+        // Also cover the sparse LOD's slightly different branch tip extents.
+        m.boundingSphere.radius+=1.4;
+        m.name='鲁朗林区 · 云杉';
+        m.userData.firCell=true;
+      }
       root.add(m);meshes.push(m);
     }
     batches.push({s:from+150,meshes});
   }
   const verge=grasses(root,land.tuft);
   const markers=scenicSigns(root,land.boulder);
-  if(namco)obstacles.push(...namco.obstacles);
+  if(sites)obstacles.push(...sites.obstacles);
   return {obstacles,update(dt,station){
-    markers(dt,station);verge(station);namco?.update(dt,station);
+    markers(dt,station);verge(station);sites?.update(dt,station);
+    const here=forest?path.point(station):null;
     for(const b of batches)for(const m of b.meshes){
       const dist=Math.abs(b.s-station);
       m.visible=dist<(m.geometry===stone?480:sector==='g318'?1200:880);
-      if(forest&&m.material===bark)m.geometry=dist<250?canopy:farTree;
-      m.castShadow=dist<220&&m.material!==matAO;
+      if(m.userData.firCell){
+        // The limit is beyond the detailed shadow zone. A tight hairpin
+        // still keeps close trees at full detail even at a long chainage.
+        const center=m.boundingSphere.center;
+        const dx=here.x-center.x,dz=here.z-center.z;
+        // LOD follows the nearest possible tree in this cell, rather than
+        // a 300 m section midpoint. Highly detailed branches stay close.
+        const distance=Math.max(0,Math.hypot(dx,dz)-m.boundingSphere.radius);
+        const far=distance>390;
+        m.geometry=far?distant.geo:distance<85?canopy:distance<176?intermediate:farTree;
+        m.material=far?distant.mat:bark;
+      }
+      m.castShadow=dist < 220&&m.material!==matAO;
     }
   }};
 }
@@ -163,6 +189,7 @@ function scenicSigns(root,boulder){
     group.name='路标 · '+Math.round(route.distanceAt(s));markers.push([s,group]);root.add(group);return group;
   }
   for(const [j,stage] of route.stages.entries()){
+    if(route.sheet.ranges&&j!==0)continue;
     if(route.sheet.namco&&j!==0&&j!==4)continue;
     const station=j===0?100:stage.s-84,roadside=place(station,5.94);
     const canvas=document.createElement('canvas');canvas.width=768;canvas.height=356;
@@ -219,4 +246,37 @@ function scenicSigns(root,boulder){
       a.needsUpdate=true;
     }
   };
+}
+
+// Rasterize the near spruce's own branch geometry once. Three azimuths at
+// distance cost six triangles per instance and retain branch and trunk colour.
+function treeSilhouette(near){
+  const canvas=document.createElement('canvas');canvas.width=384;canvas.height=256;
+  const ctx=canvas.getContext('2d'),pos=near.attributes.position,tint=near.attributes.color;
+  const points=[],uv=[],indices=[],normals=[],colours=[];
+  const color=new T.Color();
+  for(let side=0;side<3;side++){
+    const theta=side*Math.PI/3,c=Math.cos(theta),s=Math.sin(theta);
+    for(let i=0;i<pos.count;i+=3){
+      ctx.beginPath();
+      for(let j=i;j<i+3;j++){
+        const u=(pos.getX(j)*c+pos.getZ(j)*s)/6+.5;
+        ctx.lineTo(128*(side+u),256*(1-(pos.getY(j)+.5)/12));
+      }
+      color.fromBufferAttribute(tint,i+1);
+      ctx.fillStyle=color.getStyle();ctx.fill();
+    }
+    for(const [x,y] of [[0,0],[0,1],[1,0],[1,1]]){
+      points.push((x-.5)*6*c,y*12-.5,(x-.5)*6*s);
+      uv.push((side+x)/3,y);normals.push(0,1,0);colours.push(.88,.88,.88);
+    }
+    const k=side*4;
+    indices.push(k,k+1,k+2,k+1,k+3,k+2);
+  }
+  const geo=new T.BufferGeometry();
+  for(const [k,a,n] of [['position',points,3],['uv',uv,2],['normal',normals,3],['color',colours,3]])
+    geo.setAttribute(k,new T.Float32BufferAttribute(a,n));
+  geo.setIndex(indices);
+  const map=new T.CanvasTexture(canvas);map.colorSpace=T.SRGBColorSpace;
+  return {geo,mat:new T.MeshStandardMaterial({map,vertexColors:true,alphaTest:.26,side:T.DoubleSide,roughness:1})};
 }

@@ -5,7 +5,7 @@ import {chromium} from 'playwright';
 import {pathToFileURL} from 'node:url';
 import {resolve} from 'node:path';
 import {serveSource} from './dev.mjs';
-const html=resolve(process.env.CHANGTHANG_OUT||'.','羌塘无人区-V7.0写实版.html');
+const html=resolve(process.env.CHANGTHANG_OUT||'.','羌塘无人区-V7.1写实版.html');
 const direct=process.argv.includes('--source');
 const browser=await chromium.launch({channel:'chrome',args:direct?['--enable-gpu']:['--enable-unsafe-swiftshader']});
 let host;

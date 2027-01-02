@@ -320,12 +320,13 @@ export const { length: LENGTH, roadX, roadY } = route;
 
 // Horizontal water datum for the adapted river / glacial lake basin.
 export const lakeRoad=['namco','g219','kailash'].includes(sector);
-export const waterLevel=survey?(route.sheet.namco?.levels[+route.original]??(lakeRoad?19:-500)):lakeRoad?0:geoMode && isPass
+export const waterLevel=survey?(route.sheet.namco?.levels[+route.original]??route.sheet.ranges?.lakes[0]?.levels[+route.original]??(lakeRoad?19:-500)):lakeRoad?0:geoMode && isPass
   ? Math.min(...Array.from({length:55},(_,i)=>roadY(4620+i*50)))-4 : 0;
 
 // A low elevation on the southern approach is not a lake. The signed
 // shoreline field is shared by render, driving, walking and object placement.
 export function belowWater(x,z,h,clearance=0){
+  if(path?.lakeAt)return path.shoreDistance(x,z)<=0&&h<path.lakeAt(x,z)+clearance;
   return h<waterLevel+clearance && (!route.sheet?.namco || (path.shoreDistance?.(x,z)??Infinity)<=0);
 }
 

@@ -108,4 +108,29 @@ try {
   await page.waitForFunction(()=>!game.state.paused);
   assert.deepEqual(errors,[]);
   console.log('PASS mobile landmark comparison, overlay, opacity and return');
+  for(const id of ['wild','g109','g318','g219','everest','kailash']){
+    requests.length=0;
+    await page.goto('https://localhost/?test&route='+id+'&alignment=scenic&car=tank300&time=day');
+    await page.waitForFunction(()=>window.game||document.querySelector('#loader.failed'),null,{timeout:130000});
+    assert.deepEqual(errors,[]);
+    await page.locator('#loader').waitFor({state:'hidden'});
+    await page.evaluate(()=>{game.reset(game.route.length*.6);game.step(.13);game.render()});
+    assert.deepEqual(requests.filter(p=>p.startsWith('/media/survey-')),['/media/survey-'+id+'.bin']);
+    assert.deepEqual(requests.filter(p=>p.startsWith('/media/surface-')),['/media/surface-'+id+'.bin']);
+    await page.tap('#field-open');
+    await page.locator('#field-dialog figure img').waitFor({state:'visible'});
+    await page.locator('#field-dialog figure img').evaluate(i=>i.decode());
+    assert.equal(await page.locator('#field-dialog nav button').count(),20);
+    await page.tap('.field-aerial');
+    await page.waitForFunction(()=>document.querySelector('.field-chooser small').textContent.includes('北向上'));
+    assert(requests.includes('/media/control-'+id+'.bin'));
+    await page.tap('.field-stack');
+    await page.locator('.field-tuning input').first().fill('42');
+    assert.equal(await page.locator('.field-pair img').evaluate(i=>getComputedStyle(i).opacity),'0.42');
+    assert.equal(await back(),false);
+    await page.waitForFunction(()=>!game.state.paused);
+    assert.equal(await page.evaluate(()=>game.renderer.getContext().getError()),0);
+    assert.deepEqual(errors,[]);
+    console.log('PASS mobile offline',id,'orientation, overlay and return');
+  }
 }finally{await browser.close()}

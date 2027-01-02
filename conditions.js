@@ -134,7 +134,8 @@ export function environment(scene, sun, fill, car, land) {
     skyUniforms.lightning.value=sky.flash;
     const {night,dawn,dusk,clouds,rain,snow,fog:mist} = sky;
     const dark=night>0.48, wet=rain>0.05, off=drive.engine.phase==='off';
-    const auto = mist>0.45 ? 'fog' : dark && !drive.traffic?.oncoming && settings.life==='active' && !wet ? 'high' : (night>0.2 || dawn>0.5 || dusk>0.6 || wet || snow>0.1) ? 'low' : 'off';
+    const inTunnel=route.sheet?.ranges?.ways.some(w=>w.kind==='tunnel'&&drive.s>=route.station(w.start)-23&&drive.s<=route.station(w.end)+6);
+    const auto = inTunnel?'low':mist>0.45 ? 'fog' : dark && !drive.traffic?.oncoming && settings.life==='active' && !wet ? 'high' : (night>0.2 || dawn>0.5 || dusk>0.6 || wet || snow>0.1) ? 'low' : 'off';
     const lamps = off ? 'off' : settings.lights === 'auto' ? auto : settings.lights;
     const wipers = off ? 'off' : settings.wipers === 'auto' ? (wet ? (Math.abs(drive.speed)>17 && rain>0.55 ? 'fast':'slow'):'off') : settings.wipers;
     const open = Number(settings.windows==='open');

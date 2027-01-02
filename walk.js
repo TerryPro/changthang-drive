@@ -1,5 +1,5 @@
 import {heightAt} from './terrain.js';
-import {belowWater,path} from './route.js';
+import {belowWater,path,route} from './route.js';
 import {siteCoordinates,beachViewpoint} from './namco-site.js';
 
 // Short walks around the parked vehicle. Keep the road streaming window,
@@ -12,7 +12,7 @@ export function createWalk(car,obstacles,returnToCar){
   let x,z,h,yaw,pitch,phase,radius=85;
   const viewpoints=document.createElement('div');viewpoints.id='arrival-views';viewpoints.hidden=true;
   panel.append(viewpoints);
-  if(path?.shoreDistance){
+  if(route.sheet?.namco&&path?.shoreDistance){
     const {xy,platform}=siteCoordinates();
     const temple=xy(-469,44);
     // Pick a dry point on the south side of the peninsula. Check the actual

@@ -231,7 +231,7 @@ export const skyGLSL = /* glsl */`
     vec3 t=(vec3(.735,.719,.702)-arc)*96.;
     litSky+=exp(-t*t)*bow*.42;
     vec3 result = mix(peaks,litSky,above);
-    ${path?'above=1.; result=mix(haze*mix(vec3(.64,.81,1.07),vec3(1.),max(night,cover)),litSky,smoothstep(.005,.234,dir.y));':''}
+    ${path?'above=1.; result=mix(haze*mix(vec3(.64,.81,1.07),vec3(1.),max(night,cover)),litSky,smoothstep(.064,.231,dir.y));':''}
     vec3 overcast = haze * (0.62 + 0.46*mix(luma,edge,above) + 0.14*altitude);
     float mist = (1.0-smoothstep(0.0,0.33,dir.y))*smoothstep(0.45,0.9,clouds);
     float branch=abs(dir.x-.27-.027*sin(dir.y*51.)-.008*sin(dir.y*181.));

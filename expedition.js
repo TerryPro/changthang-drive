@@ -134,7 +134,27 @@ export function expedition(id,original) {
       const dx=wx-x[k],dz=wz-z[k];
       along+=clamp(dx*Math.sin(az[k])-dz*Math.cos(az[k]),-8,8);
       const p=point(along);
-      return {s:along,d:(wx-p.x)*Math.cos(p.a)+(wz-p.z)*Math.sin(p.a),distance:Math.hypot(wx-p.x,wz-p.z)};
+      return {s:along,d:(wx-p.x)*Math.cos(p.a)+(wz-p.z)*Math.sin(p.a),distance:Math.hypot(wx-p.x,wz-p.z),postDistance:Math.sqrt(best)};
+    }
+    // In a tight pass two different shelves can be less than 50 m apart.
+    // Use the surrounding road samples only for grading the terrain between
+    // them. Tyres, navigation and station projection keep the exact road.
+    const roadPosts=new Float32Array(n);
+    for(const list of buckets.values())for(const v of list)roadPosts[v]=roadY(v*2);
+    function gradedHeight(wx,wz,base){
+      const bx=Math.floor(wx/bin),bz=Math.floor(wz/bin);
+      let weight=0,height=0;
+      for(let i=bx-1;i<=bx+1;i++)for(let j=bz-1;j<=bz+1;j++){
+        const list=buckets.get(i*65536+j);if(!list)continue;
+        for(const v of list){
+          const d2=(x[v]-wx)**2+(z[v]-wz)**2;
+          if(d2>=6400)continue;
+          const falloff=(1-d2/6400)/(d2+42);
+          const w=falloff*falloff;
+          weight+=w;height+=roadPosts[v]*w;
+        }
+      }
+      return weight>0?height/weight:base;
     }
     function surface(s,d){
       const a=Math.abs(d),h=roadY(s),edge=clamp((a-3.7)/1.35,0,1);
@@ -142,7 +162,7 @@ export function expedition(id,original) {
       const rut=id==='wild'?-.047*Math.exp(-((a-1)**2)/.11)+.016*Math.sin(.91*s+3*d):0;
       return h+.056-.013*Math.min(a,4)-bank*clamp(d,-4,4)+rut-.105*edge;
     }
-    info.path={heading,point,nearest,surface,curvature:(s,r=4)=>(heading(s+r)-heading(s-r))/(2*r),
+    info.path={heading,point,nearest,surface,gradedHeight,curvature:(s,r=4)=>(heading(s+r)-heading(s-r))/(2*r),
       origin(s){const t=index(s);return {x:read(t,0),z:-read(t,1),h:read(t,3)}},
       eta(s,v=60){
         let secs=0;

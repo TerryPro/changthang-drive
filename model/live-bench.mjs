@@ -17,12 +17,14 @@ try{
   page.on('pageerror',e=>{err.push(e.message);console.error(e.message.slice(0,160))});
   page.on('console',m=>{if(m.type()==='error')err.push(m.text().slice(0,160))});
   const alignment=process.env.ALIGNMENT||'scenic';
-  const slot=['original','scenic'].includes(alignment)?'namco-v6-'+alignment:'namco';
+  const sector=process.env.ROAD||'namco';
+  if(!/^[a-z0-9]+$/.test(sector))throw Error('Invalid route id');
+  const slot=['original','scenic'].includes(alignment)?sector+'-v6-'+alignment:sector;
   await page.addInitScript(({key,slot,s})=>localStorage.setItem(key,JSON.stringify({[slot]:{s}})),{key:local?'changthang.local.v1':'changthang.journey.v1',slot,s:Number(process.env.START||12450)});
   const resolution=process.env.RESOLUTION==='auto'?'auto':'fixed';
   const optics=process.env.OPTICS==='native'?'native':'film';
   const quality=['medium','high','ultra'].includes(process.env.QUALITY)?process.env.QUALITY:'high';
-  const url=host.url+'?drive=1&route=namco&alignment='+alignment+'&car=tank300&weather=clear&time=day&resolution='+resolution+'&quality='+quality+'&optics='+optics;
+  const url=host.url+'?drive=1&route='+sector+'&alignment='+alignment+'&car=tank300&weather=clear&time=day&resolution='+resolution+'&quality='+quality+'&optics='+optics;
   await page.goto(url,{timeout:120000});
   await page.waitForSelector('#loader.done',{state:'attached',timeout:110000});
   const run=await page.evaluate(()=>{
@@ -34,7 +36,7 @@ try{
   await page.keyboard.press('j');
   await page.waitForFunction(()=>Number(document.querySelector('#speed').innerText)>=42,undefined,{timeout:30000});
   if(resolution==='auto')await page.waitForTimeout(6200);
-  for(const mode of ['cabin','passenger','chase']){
+  for(const mode of (process.env.ONLY_DRIVER==='1'?['cabin']:['cabin','passenger','chase'])){
     if(mode==='chase')await page.keyboard.press('c');
     if(mode==='passenger')await page.keyboard.press('z');
     await page.waitForTimeout(1750);

@@ -707,6 +707,18 @@ const TERRAIN_ALBEDO = /* glsl */`
     float feather=smoothstep(${(LENGTH-9).toFixed(1)},${LENGTH.toFixed(1)},s+4.*(n4-.5)+.9*n5);
     tar=mix(matTar,vec3(.31,.255,.19)*(.39+.62*grit),feather);
     `:''}
+    ${path&&sector==='g109'?`
+      float dashed=1.-smoothstep(1.8,1.98,abs(mod(s+2.,11.)-2.));
+      float eroded=smoothstep(.37,.74,n3*.65+n5*.35);
+      tar=mix(tar,vec3(.084,.091,.101)*(.63+.52*grit),center*(1.-dashed)+edge*.33*eroded);
+      tar*=.88+.23*n2;
+    `:''}
+    ${path&&sector==='g318'?`
+      float concrete=smoothstep(${route.station(32776).toFixed(2)},${route.station(32810).toFixed(2)},s);
+      float joint=abs(mod(s,5.)-2.5);
+      tar=mix(tar,vec3(.22,.213,.197)*(.71+.37*grit+.17*n3)*(1.-.27*(1.-smoothstep(.01,.043+aa,joint))),
+              concrete*(1.-max(center,edge))*.81);
+    `:''}
     ${repairGLSL}
     col = mix(col, tar, paving);
     bump = mix(bump, (texture2D(tGroundN, uv / 0.85).xy - 0.5) * 0.42, paving);
@@ -897,6 +909,10 @@ const TERRAIN_ALBEDO = /* glsl */`
     ballast=mix(ballast,vec3(.72,.78,.84),coat);
     col=mix(col,ballast,edge);
   }`:''}
+  ${path&&sector==='g219'?route.sheet.ranges.ways.filter(w=>w.kind==='tunnel').map(w=>{
+    const lo=route.station(w.start),hi=route.station(w.end);
+    return `col*=1.-.60*smoothstep(${lo.toFixed(2)},${(lo+7).toFixed(2)},s)*(1.-smoothstep(${(hi-7).toFixed(2)},${hi.toFixed(2)},s));`;
+  }).join('\n'):''}
   diffuseColor.rgb = col;
   gNw = normalize(ng + vec3(bump.x, 0.0, -bump.y) * 0.85 + rockOff);
 }
