@@ -1,4 +1,5 @@
 import {sourceKind,sourceLink} from '../field-evidence.js';
+import {photoNotes,studies} from '../photo-notes.js';
 import fieldViews from '../data/field-views.json' with {type:'json'};
 import {landmarkPose} from '../range-sites.js';
 import {fixedViews} from '../namco-views.js';
@@ -93,15 +94,56 @@ export async function createRoutePhotos({route,state,action,jump,assets,compare,
   }
   const guide=document.createElement('a');
   guide.className='field-guide';guide.target='_blank';guide.rel='noreferrer';guide.hidden=true;
-  get('.field-credit').append(guide);
+  const fieldLinks=document.createElement('div');
+  fieldLinks.className='drive-sources';
+  get('.field-credit').append(guide,fieldLinks);
+  function references(photo){
+    const index=extra?photo.control?photo.spot:null:photo.id;
+    const groups=photoNotes[route.id]?.[index]??[];
+    fieldLinks.replaceChildren();fieldLinks.hidden=!groups.length;
+    if(!groups.length)return;
+    const next=document.createElement('button'),link=document.createElement('a');
+    link.target='_blank';link.rel='noreferrer';link.className='drive-original';
+    next.type='button';next.hidden=groups.length===1;
+    const label=document.createTextNode('自驾参考 · 机位待核　');
+    let i=0;
+    function updateReference(){
+      const [title,kind,author,fragment,n]=groups[i];
+      link.href='https://bbs.8264.com/thread-'+fragment;
+      link.textContent=title+' ↗';
+      link.title=kind+' · '+author+' · 楼内图 '+n+'，仅参考外观';
+      next.textContent='下一组 '+(i+1)+'/'+groups.length;
+    }
+    next.onclick=()=>{i=(i+1)%groups.length;updateReference()};
+    fieldLinks.append(label,link,next);updateReference();
+  }
   const stack=get('.field-stack'),tuning=get('.field-tuning'),select=get('select');
   const exif=get('.field-exif');
   const aerial=document.createElement('button');
   aerial.className='field-aerial';aerial.type='button';aerial.textContent='俯视';aerial.hidden=true;
   aerial.setAttribute('aria-pressed','false');
   exif.after(aerial);
+  const near=document.createElement('button');
+  near.type='button';near.className='field-sight';near.hidden=true;
+  aerial.after(near);
+  let study=null;
+  function clearStudy(){
+    study=null;near.textContent='近看地标';near.setAttribute('aria-pressed','false');
+  }
+  near.onclick=()=>{
+    if(study)clearStudy();
+    else{
+      study=studies[route.id]?.[current.images[index].id];
+      near.textContent='返回对照';near.setAttribute('aria-pressed','true');
+      aerial.setAttribute('aria-pressed','false');aerial.textContent='俯视';
+      exif.setAttribute('aria-pressed','false');
+      stacked=false;split.setAttribute('aria-pressed','true');
+    }
+    reset();draw();
+  };
   const aerialMode=()=>aerial.getAttribute('aria-pressed')==='true';
   aerial.onclick=()=>{
+    clearStudy();
     const active=!aerialMode();aerial.setAttribute('aria-pressed',String(active));aerial.textContent=active?'道路取景':'俯视';
     if(!active)stacked=false;
     split.setAttribute('aria-pressed','true');reset();draw();
@@ -165,13 +207,15 @@ export async function createRoutePhotos({route,state,action,jump,assets,compare,
     const sourcePose=exif.getAttribute('aria-pressed')==='true';
     const enabled=!photo.area&&photo.subject!=='detail'&&split.getAttribute('aria-pressed')==='true';
     if(photo.area&&(document.activeElement===split||document.activeElement===stack))select.focus({preventScroll:true});
-    stack.disabled=!!photo.area||photo.subject==='detail'||(!photo.control&&!photoURL(photo));
+    stack.disabled=!!study||!!photo.area||photo.subject==='detail'||(!photo.control&&!photoURL(photo));
     split.disabled=!!photo.area||photo.subject==='detail';
     const overlay=enabled&&stacked&&!stack.disabled;
     stack.setAttribute('aria-pressed',String(overlay));
     panel.classList.toggle('field-layer',overlay);
     tuning.hidden=!overlay;
     panel.classList.toggle('single',!enabled);
+    panel.classList.toggle('study',!!study);
+    get('.field-go').hidden=!!study||!!photo.area||photo.subject==='detail';
     description.hidden=!enabled;
     get('section b').textContent=aerialMode()?'游戏俯视 · 北向上':'游戏取景';
     if(!enabled){shot.style.visibility='';return;}
@@ -180,7 +224,7 @@ export async function createRoutePhotos({route,state,action,jump,assets,compare,
     request=requestAnimationFrame(()=>{
       if(!dialog.open)return;
       try{
-        const {label,detail,yaw,pitch,fov,altitude,fit}=compare(current.images[index],current,shot,sourcePose,aerialMode());
+        const {label,detail,yaw,pitch,fov,altitude,fit}=compare(current.images[index],current,shot,sourcePose,aerialMode(),study);
         if(fit)shot.dataset.fit=JSON.stringify(fit);
         description.textContent=label+'　·　'+detail+(fit?'　'+fit.count+' 点构图偏差 RMS '+fit.rms+'%（画面对角线）':'');
         get('.field-chooser small').textContent=aerialMode()?'北向上　·　边长 1.92 km　·　10 m 采样':(sourcePose?'按原片定位　':'游戏估算　')+Math.round(altitude)+' m　朝向 '+yaw.toFixed(1)+'°　仰角 '+pitch.toFixed(1)+'°　视场 '+Number(fov.toFixed(1))+'°';
@@ -189,6 +233,7 @@ export async function createRoutePhotos({route,state,action,jump,assets,compare,
     });
   }
   exif.onclick=()=>{
+    clearStudy();
     exif.setAttribute('aria-pressed',String(exif.getAttribute('aria-pressed')!=='true'));
     split.setAttribute('aria-pressed','true');reset();draw();
   };
@@ -205,10 +250,11 @@ export async function createRoutePhotos({route,state,action,jump,assets,compare,
     panel.classList.toggle('field-layer',stacked);
     tuning.hidden=!stacked;
   };
-  split.onclick=()=>{split.setAttribute('aria-pressed',String(split.getAttribute('aria-pressed')!=='true'));draw()};
+  split.onclick=()=>{clearStudy();split.setAttribute('aria-pressed',String(split.getAttribute('aria-pressed')!=='true'));draw()};
   function show(place,n){
     current=place;index=(n+place.images.length)%place.images.length;
     const photo=place.images[index];
+    clearStudy();near.hidden=!studies[route.id]?.[photo.id];
     reset();select.value=String(photo.id);
     aerial.hidden=!photo.control;
     aerial.setAttribute('aria-pressed',String(!!photo.control&&stacked));
@@ -269,6 +315,7 @@ export async function createRoutePhotos({route,state,action,jump,assets,compare,
       }
     }
     get('.field-credit span').textContent=photo.author+'　来源页 '+photo.date;
+    references(photo);
     const entry=features.get(photo.id);
     guide.hidden=true;guide.removeAttribute('href');
     if(entry?.[1]&&/^\d+(?:-\d+)?$/.test(entry[1])){

@@ -5,6 +5,7 @@ import {join} from 'node:path';
 import {serveSource} from './dev.mjs';
 import assert from 'node:assert/strict';
 import fields from '../data/field-views.json' with {type:'json'};
+import {photoNotes,studies} from '../photo-notes.js';
 import catalog from '../data/corridor.json' with {type:'json'};
 const dir=process.env.CORRIDOR_OUT||'.tools/corridor';
 const roads=process.env.ROADS?.split(',')??Object.keys(fields);
@@ -60,6 +61,56 @@ try{
       const anchor=p.locator('.field-guide');
       assert.equal(await anchor.getAttribute('href'),source?'https://www.8264.com/youji/'+source+'.html':null);
     }
+    const refs=photoNotes[id]??{},lenses=studies[id]??{};
+    const checks=await p.evaluate(async({refs,lenses,namco})=>{
+      const root=document.querySelector('#field-dialog'),select=root.querySelector('select');
+      const near=root.querySelector('.field-sight'),canvas=root.querySelector('canvas');
+      const land=game.scene.getObjectByName('沿途实拍校准');
+      const names=land.children.map(o=>o.name);
+      for(const node of land.children){
+        const pos=node.position;
+        const n=game.route.path.nearest(pos.x,pos.z);
+        if(n&&n.distance<node.userData.radius+6)throw Error(node.name+' clearance');
+        if(!Number.isFinite(pos.y)||!node.children.length)throw Error(node.name+' geometry');
+      }
+      const wait=async()=>{
+        for(let i=0;i<120;i++){
+          await new Promise(requestAnimationFrame);
+          if(canvas.style.visibility!=='hidden'&&canvas.width&&root.querySelector('.field-description').textContent!=='正在取景…')return;
+        }
+        throw Error('camera not ready');
+      };
+      const studies={},keys=[...new Set([...Object.keys(refs).map(v=>namco?v:String(-v)),...Object.keys(lenses)])];
+      let count=0;
+      for(const k of keys){
+        select.value=k;
+        if(select.value!==k)throw Error('missing option '+k);
+        select.dispatchEvent(new Event('change'));await wait();
+        const sources=refs[namco?k:-k]??[];
+        for(const source of sources){
+          const url=root.querySelector('.drive-original')?.href;
+          if(url!=='https://bbs.8264.com/thread-'+source[3])throw Error('reference mismatch '+k);
+          if(sources.length>1)root.querySelector('.drive-sources button').click();
+          count++;
+        }
+        if(!lenses[k])continue;
+        const name=lenses[k];
+        if(!names.includes(name)||near.hidden)throw Error('missing site '+name+' '+names.join(' '));
+        near.click();await wait();
+        if(!root.querySelector('.field-description').innerText.includes(name)||!root.querySelector('.field-stack').disabled||
+            !root.querySelector('.field-go').hidden||game.renderer.getContext().getError())throw Error('failed inspection '+name);
+        studies[name]=canvas.toDataURL('image/jpeg',.94).split(',')[1];
+        near.click();await wait();
+        if(root.querySelector('.field-pair').classList.contains('study'))throw Error('inspection did not exit');
+      }
+      return {count,studies};
+    },{refs,lenses,namco:id==='namco'});
+    assert.equal(checks.count,Object.values(refs).flat().length);
+    for(const [name,image] of Object.entries(checks.studies)){
+      assert(image.length>4000);
+      await writeFile(join(dir,mode+'_'+id+'_site_'+name+'.jpg'),Buffer.from(image,'base64'));
+    }
+    console.log('PHOTO',id,mode,checks.count,Object.keys(checks.studies));
     await p.keyboard.press('Escape');
     await p.waitForFunction(()=>!game.state.paused);
     assert.equal(await p.evaluate(()=>game.drive.s),at);

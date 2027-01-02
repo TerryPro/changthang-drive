@@ -191,3 +191,11 @@
 #field-dialog .field-focus button:disabled{opacity:.52;cursor:default}
 #field-dialog .field-chooser select{max-width:min(100%,360px)}
 #field-dialog .field-body nav small{letter-spacing:0;font-size:11px}
+
+#field-dialog .drive-sources{margin-top:4px;color:#e2bc80;overflow-wrap:anywhere}
+#field-dialog .drive-sources button{font:inherit;padding:2px 8px;border:1px solid #93c5b96b;background:#0c252b;color:#a4e6db;border-radius:4px;margin-left:6px}
+#field-dialog .drive-sources [hidden]{display:none}
+#field-dialog .field-pair.study{grid-template-columns:1fr}
+#field-dialog .field-pair.study figure,#field-dialog .field-sight[hidden]{display:none}
+#field-dialog .field-sight{font-size:12px;padding:5px 10px;border:1px solid #73a89d;border-radius:7px;color:#a6e9dc}
+#field-dialog .field-sight[aria-pressed=true]{color:#102d31;background:#9ae3d1}

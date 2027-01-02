@@ -692,6 +692,19 @@ const TERRAIN_ALBEDO = /* glsl */`
       center*=dashed;
       edge*=.32+.46*smoothstep(.41,.69,n3+.13*n5);
     `:''}
+    ${path?`
+    // An oxidised binder exposes the underlying light aggregate. Thin,
+    // intermittent sealant follows the joins in the old wheel tracks.
+    float ageing=patinaField.y, loose=patinaField.x;
+    float edgeLoss=smoothstep(2.82,3.89,a+.22*(n4-.5)+.11*(grit-1.));
+    float jointLine=abs(a-2.48+.094*(n3-.5)+.035*(n5-.5));
+    float seal=(1.-smoothstep(.009,.021+aa,jointLine))*(1.-smoothstep(.02,.1,aa))*smoothstep(.42,.71,n2+.15*n4);
+    float mineral=clamp(.37+.5*grit+.67*grain,.46,1.48);
+    tar=mix(tar,vec3(.154,.15,.139)*mineral,ageing*(.62-.24*wear));
+    tar*=1.-seal*.56;
+    tar=mix(tar,vec3(.272,.225,.158)*mineral,loose*edgeLoss*.7);
+    paint*=clamp(1.22-.57*ageing-.48*edgeLoss*loose+.22*(n4-.5),.42,1.);
+    `:''}
     tar = mix(tar, vec3(0.94, 0.53, 0.055), center * paint);
     tar = mix(tar, vec3(0.84, 0.88, 0.93), edge * paint);
     ${path&&sector==='namco'?`
@@ -959,6 +972,8 @@ const TERRAIN_ALBEDO = /* glsl */`
     float worn=texture2D(tNoise,(uv/1.1+7.)/256.).r;
     vec3 looseEdge=vec3(.185,.143,.106)*(.62+.43*worn)*(.59+.58*grain);
     ballast=mix(ballast,looseEdge,smoothstep(4.27,5.42,abs(lat)));
+    ballast=mix(ballast,vec3(.296,.263,.221)*(.31+.61*grain+.27*worn),patinaField.x*.78);
+    ballast*=mix(vec3(1.),vec3(.65,1.02,.59),patinaField.z*verge);
     ballast*=1.-.38*wet;
     ballast=mix(ballast,vec3(.72,.78,.84),coat);
     col=mix(col,ballast,edge);
@@ -972,6 +987,13 @@ const TERRAIN_ALBEDO = /* glsl */`
     const lo=route.station(w.start),hi=route.station(w.end);
     return `col*=1.-.60*smoothstep(${lo.toFixed(2)},${(lo+7).toFixed(2)},s)*(1.-smoothstep(${(hi-7).toFixed(2)},${hi.toFixed(2)},s));`;
   }).join('\n'):''}
+  ${path&&sector==='wild'?`
+  float core=smoothstep(1.06,3.86,abs(lat)+.62*(n2-.5));
+  float sweep=smoothstep(.28,.77,.56*n1+.27*n2+.17*n3);
+  vec3 dust=vec3(.282,.236,.183)*(.46+.57*n4+.39*n3);
+  col=mix(col,dust*(1.-.48*wet),(.16+.52*core)*patinaField.x*sweep*(1.-coat));
+  col*=mix(vec3(1.),vec3(.79,1.13,.67),core*patinaField.z*(1.-coat));
+  `:''}
   diffuseColor.rgb = col;
   gNw = normalize(ng + vec3(bump.x, 0.0, -bump.y) * 0.85 + rockOff);
 }
@@ -1010,9 +1032,9 @@ reflectedLight.directDiffuse *= mix(1.0, vData.y, 0.45);`);
     const hook=m.onBeforeCompile;
     m.onBeforeCompile=(sh,r)=>{
       hook(sh,r);
-      sh.vertexShader='attribute float aStation;varying float station;\n'+sh.vertexShader
-        .replace(/transformed.y -= max[\s\S]*?;/,'station=aStation;');
-      sh.fragmentShader='varying float station;\n'+sh.fragmentShader.replace('float s = -vW.z;', 'float s = station;');
+      sh.vertexShader='attribute vec3 aField;varying vec3 patinaField;attribute float aStation;varying float station;\n'+sh.vertexShader
+        .replace(/transformed.y -= max[\s\S]*?;/,'station=aStation;patinaField=aField;');
+      sh.fragmentShader='varying vec3 patinaField;varying float station;\n'+sh.fragmentShader.replace('float s = -vW.z;', 'float s = station;');
     };
   }
   m.customProgramCacheKey = () => path?'survey-road':'ct-terrain';
@@ -1620,6 +1642,17 @@ ${path&&['g219','namco'].includes(sector)?`
   a=max(a,smoothstep(.012,.59,depth)*.79);
   `:''}
   ${path&&sector==='g219'?'a=max(a,smoothstep(.01,.81,depth)*.89);F*=.74;':''}
+  ${path&&['namco','g219'].includes(sector)?`
+    // Clear views show a distinct cyan shelf then a cobalt basin. Overcast
+    // road photos lose most chroma even at comparable incidence angles.
+    float cloudBank=smoothstep(.16,.84,cover);
+    float shelf=smoothstep(.2,4.5,depth+1.1*(sandbar-.5)+.63*(shimmer-.5));
+    vec3 band=mix(vec3(.028,.28,.239),vec3(.006,.087,.207),shelf);
+    body=mix(body,band*(.72+.43*shimmer)*cloudShade(vW),smoothstep(.37,1.64,depth)*.71);
+    body=mix(body,vec3(.084,.106,.11)*(.83+.33*shimmer),cloudBank*.86);
+    refl*=mix(vec3(.53,.79,.97),vec3(.81,.82,.8),cloudBank);
+    F*=.78+.22*cloudBank;
+  `:''}
   float Fe = F * smoothstep(0.0, 0.12, depth);
   float alpha = 1.0 - (1.0 - a) * (1.0 - Fe);
   vec3 col = (body * a * (1.0 - Fe) + refl * Fe) / max(alpha, 0.001);

@@ -168,7 +168,7 @@ function railway(b,p,q,bridge){
   }
 }
 
-export function createCorridor(scene){
+export function createCorridor(scene,landmarks=[]){
   const spec=catalog[sector],cells=new Map(),obstacles=[];
   const root=new T.Group();root.name='沿线路网地物';scene.add(root);
   const cube=new T.BoxGeometry();
@@ -190,6 +190,7 @@ export function createCorridor(scene){
   for(const [id,m,x,z,w,d,angle,levels] of spec.buildings){
     const p=corridorAnchor([m,x,z]),r=Math.hypot(w,d)/2;
     if(!clear(p,r)||path.nearest(p.x,p.z)?.distance<r+9)continue;
+    if(landmarks.some(o=>Math.hypot(o.position.x-p.x,o.position.z-p.z)<r+o.userData.radius))continue;
     if(district&&Math.hypot(district.x-p.x,district.z-p.z)<82+r)continue;
     if(sector==='namco'&&p.s>route.length-1200)continue;
     const key=(i,j)=>i*10000+j,ix=Math.floor(p.x/80),iz=Math.floor(p.z/80);

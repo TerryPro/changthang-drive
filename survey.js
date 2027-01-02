@@ -1,6 +1,7 @@
 import * as T from 'three';
 import {path,route,sector,roadY,spurOffset,waterLevel,spurs,LENGTH,isPass} from './route.js';
 import {bridgeValleys} from './bridge-valleys.js';
+import {corridorAnchor} from './corridor.js';
 import {districtPad} from './range-sites.js';
 import {makeAccess} from './namco-site.js';
 import {clamp} from './expedition.js';
@@ -129,12 +130,32 @@ export function createHorizon(scene,dem,material){
       float seam=world.y*.083+world.x*.012+shelves*3.1+fold*4.;
       float cliff=smoothstep(.064,.41,1.-normal.y+(grain-.67)*.19);
       float slab=smoothstep(.54,.93,sin(seam))*.61+.24*sin(seam*.41)+.18;
-      float rockBand=smoothstep(5120.,5510.,world.y)*(1.-smoothstep(5980.,6280.,world.y+78.*slab));
+      float rockBand=smoothstep(4980.,5450.,world.y)*(1.-smoothstep(5880.,6280.,world.y+78.*slab));
       float cap=smoothstep(5900.,6280.,world.y-160.*cliff+93.*slab);
       stone=mix(stone,vec3(.114,.089,.099)*(.62+.67*slab)*(.52+.55*normal.y),limit*rockBand);
-      snow=mix(snow,max(cap*.96,snow*(1.-rockBand*clamp(.66+.53*cliff-.21*slab,0.,1.))),limit);
+      float strataLine=smoothstep(.43,.86,slab+.24*shelves);
+      snow=mix(snow,max(cap*(.94-.27*cliff),snow*(1.-rockBand*clamp(.92+.52*cliff-.26*strataLine,0.,1.))),limit);
+      stone*=1.-.43*limit*rockBand;
       vec3 albedo=mix(stone*grain,`).replace('float sunward=max(', 'fog*=1.-limit*.39;float sunward=max(');
   }
+  // Thin cirrus in clear weather used to white out distant relief twice.
+  // Keep real DEM silhouette and projection, grade the shaded rock separately.
+  mat.fragmentShader=mat.fragmentShader
+    .replace(/\.000(11|14|18)\*cover/g,term=>term+'*smoothstep(.09,.58,cover)')
+    .replace('vec3 air=mix(haze*vec3(.84,.94,1.06)', 'vec3 air=mix(haze*vec3(.65,.78,1.02)')
+    .replace('vec3 color=albedo*',`
+      float openSky=1.-smoothstep(.18,.71,cover);
+      float faceLight=clamp(dot(normal,normalize(vec3(-.75,.41,.63))),-.8,.85);
+      float highRock=clamp((info.x-snowline+410.)/650.,0.,1.);
+      float cut=clamp((.993-normal.y)*3.3+.46*(fold-.46),0.,1.);
+      float flute=smoothstep(.15,.6,cut+.35*abs(normal.x)-.17*grain);
+      albedo=mix(albedo,vec3(.046,.056,.082)*(.58+.65*grain),highRock*flute*.61);
+      if(info.y>-.5){
+        vec3 rib=mix(vec3(.06,.076,.12),vec3(.155,.132,.126),normal.y);
+        albedo=mix(albedo,rib*grain,highRock*cut*(1.-snow*.68)*.73);
+        albedo*=mix(1.,clamp(.74+.45*faceLight+.29*info.z,.46,1.38),openSky);
+      }
+      vec3 color=albedo*`);
   const geometry=new T.BufferGeometry(),xyz=[],biome=[],indices=[];
   // Denser sampling near the road, every second DEM post at the periphery.
   const rows=[];
@@ -223,9 +244,9 @@ export function createHorizon(scene,dem,material){
 
 const palettes={
   wild:[0x958474,0x938768,0x77736e],g109:[0x8b816f,0x89884c,0x756d62],
-  g318:[0x675947,0x687943,0x575755],g219:[0x998778,0x968860,0x827572],
-  namco:[0x937f64,0x607334,0x655650],everest:[0x9b8677,0xa69368,0x897568],
-  kailash:[0xa28b71,0x908755,0x7c726c]
+  g318:[0x70644e,0x798a44,0x585955],g219:[0xafa193,0x969365,0x827c7d],
+  namco:[0x937f64,0x607334,0x655650],everest:[0x998a6d,0x939044,0x897961],
+  kailash:[0x948267,0x8b8145,0x78787c]
 };
 
 function groundMaterial(uniforms,access){
@@ -238,13 +259,14 @@ function groundMaterial(uniforms,access){
       sh.uniforms.apronOrigin={value:access.origin};
     }
     Object.assign(sh.uniforms,uniforms);
-    const slope=sector==='everest';
+    const slope=sector==='everest'||sector==='g318';
     sh.vertexShader=(slope?'varying float valleySlope;\n':'')+'attribute float roadMeters; varying float roadDist; varying vec3 groundPos;\n'+
       sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\ngroundPos=position;roadDist=roadMeters;'+(slope?'valleySlope=1.-abs(normal.y);':''));
     sh.fragmentShader=(slope?'varying float valleySlope;\n':'')+`varying vec3 groundPos; varying float roadDist;
       uniform sampler2D tGround,tRock,tGravel,tNoise,tGroundN;
       ${access?'uniform sampler2D apron; uniform vec2 apronOrigin; uniform float lakeDatum;':''}
       uniform float wet,flurry;
+      ${sector==='everest'?'uniform vec4 plotFrame;':''}
       uniform sampler2D groundSignal;
       uniform vec4 gridRect;
       ${cloudGLSL}\n`+sh.fragmentShader.replace('#include <map_fragment>',`
@@ -306,6 +328,35 @@ function groundMaterial(uniforms,access){
         diffuseColor.rgb=mix(diffuseColor.rgb,dust*(.55+.25*mottling+2.1*gravel),smoothstep(.1,.84,accessMask));
       }
       `:''}
+      ${sector==='g109'||sector==='wild'||sector==='kailash'?`
+      // Long braided strips of alpine steppe, interrupted by gravel fans.
+      float tufts=smoothstep(.36,.65,field.g*.54+mask*.35+mottling*.33);
+      float vein=smoothstep(.47,.71,texture2D(tNoise,vec2(uv.x+.41*uv.y,uv.y)*vec2(.0029,.021)).r);
+      vec3 flats=mix(vec3(1.08,1.04,1.06),vec3(.72,.89,.56),tufts*(1.-steep));
+      diffuseColor.rgb*=flats*(.94+.15*mottling+.13*vein);
+      `:sector==='g318'?`
+      // Dense dark forest bands versus a sunlit floodplain, from the
+      // satellite vegetation channel rather than a fixed green blanket.
+      float treeMass=smoothstep(.38,.78,field.g+mask*.21)*smoothstep(.02,.33,valleySlope+.095*mottling);
+      diffuseColor.rgb*=mix(vec3(1.07,1.17,.97),vec3(.41,.64,.61),treeMass);
+      `:sector==='everest'?`
+      vec2 valleyPlot=uv-plotFrame.xy;
+      if(dot(valleyPlot,valleyPlot)<49000.){
+        vec2 plot=mat2(plotFrame.z,plotFrame.w,-plotFrame.w,plotFrame.z)*valleyPlot;
+        float arable=(1.-smoothstep(94.,158.,length(plot*vec2(.8,1.)) + 34.*(mask-.4)))*
+          smoothstep(29.,56.,length(plot))*(1.-smoothstep(.025,.155,valleySlope));
+        float stripe=(plot.y+6.4*sin(plot.x*.05)+3.7*mottling)/13.4;
+        vec2 cell=vec2(plot.x/39.+.38*floor(stripe),stripe);
+        vec2 edge=abs(fract(cell)-.5);
+        float strip=1.-smoothstep(.415,.497,max(edge.x,edge.y));
+        float crop=texture2D(tNoise,(floor(cell)+.5)/256.).r;
+        vec3 grassPlot=mix(vec3(.08,.125,.026),vec3(.307,.31,.056),crop);
+        diffuseColor.rgb=mix(diffuseColor.rgb,grassPlot*(.46+.68*mottling+.74*soil)/
+          max(vec3(.06),vColor.rgb),arable*(.34+.65*strip));
+      }
+      float ledge=smoothstep(.18,.62,valleySlope+.23*(mottling-.34));
+      diffuseColor.rgb*=mix(vec3(.96,1.055,.88),vec3(.78,.81,.84),ledge);
+      `:''}
       // Feather from road aggregate into actual turf across the soil mesh.
       // Continue the ribbon's world-aligned gravel so the triangle cut does
       // not draw a dark, saw-toothed material boundary along the shoulder.
@@ -313,7 +364,7 @@ function groundMaterial(uniforms,access){
         vec2 roadUV=vec2(uv.x,-uv.y);
         float aggregate=dot(texture2D(tGravel,roadUV/2.1).rgb/vec3(.301,.225,.152),vec3(.24,.63,.13));
         float chip=texture2D(tNoise,(roadUV/1.1+7.)/256.).r;
-        vec3 verge=vec3(.177,.126,.08)*(.62+.43*chip)*(.59+.58*aggregate);
+        vec3 verge=vec3(${sector==='g219'?'.256,.228,.181':sector==='g318'?'.133,.125,.087':sector==='everest'?'.19,.162,.121':'.202,.176,.132'})*(.62+.43*chip)*(.59+.58*aggregate);
         float blend=1.-smoothstep(6.8,11.4,roadDist+(mottling-.51)*5.1+(chip-.5)*1.2);
         diffuseColor.rgb=mix(diffuseColor.rgb,verge/max(vec3(.04),vColor.rgb),blend);
       }`:''}
@@ -349,7 +400,7 @@ export function createSurveyWorld(scene,fields,uniforms,roadMat,waterMat,noise){
   landscape.name='Highland terrain';water.name='lake';scene.add(landscape,water);
   const tiles=new Map(),ribbons=[],roadCells=new Set();
   const [dry,grass,rock]=palettes[sector].map(v=>new T.Color(v));
-  const snowline=({namco:5260,everest:5260,g318:4550,g109:5020,wild:5480,kailash:5230,g219:5660})[sector];
+  const snowline=({namco:5260,everest:5520,g318:4780,g109:5020,wild:5480,kailash:5230,g219:5660})[sector];
   const snow=new T.Color(0xdce7f0),tint=new T.Color();
   const beach=new T.Color(0xa09080),shale=new T.Color(0x796d64);
   const key=(a,b)=>a*65536+b;
@@ -360,7 +411,19 @@ export function createSurveyWorld(scene,fields,uniforms,roadMat,waterMat,noise){
     const t=noise(x/57,z/57),q=noise(x/17,z/17);
     const coast=path.shoreDistance?.(x,z);
     const relief=coast==null?smooth(waterLevel,waterLevel+9,raw):smooth(0,140,coast)*.55;
-    const land=raw+(t*2.6+q*.65+noise(x/5,z/5)*.26)*relief;
+    // Differential erosion only off the graded strip. Sharpen spurs and
+    // gullies already present in the DSM, without scaling mountain height.
+    const micro=noise(x/5,z/5);
+    const proximity=near?smooth(34,89,near.distance):1;
+    const fieldStrength=sector==='wild'?.37:sector==='g109'||sector==='kailash'?.28:.63;
+    let land=raw+(t*1.72+q*.54+micro*.19)*relief*fieldStrength;
+    if(proximity>0&&relief>0){
+      const dx=fill(x+25,z)-raw,dx0=fill(x-25,z)-raw;
+      const dz=fill(x,z+25)-raw,dz0=fill(x,z-25)-raw;
+      const incline=smooth(3,25,Math.abs(dx-dx0)+Math.abs(dz-dz0));
+      const incision=clamp(-(dx+dz+dx0+dz0)*.108,-2.4,2.4);
+      land+=proximity*relief*(incision+incline*(1.31*t+.59*q));
+    }
     if(!near||near.distance>96)return land;
     const {d,s}=near,b=spurOffset(s);
     let lat=Math.min(Math.abs(d),Math.abs(d-b));
@@ -388,7 +451,12 @@ export function createSurveyWorld(scene,fields,uniforms,roadMat,waterMat,noise){
     const limit=Math.max(2,lat*.96);
     const excess=rise-clamp(rise,-limit,limit);
     const adjust=(sector==='everest'||sector==='g318')?excess*(1-smooth(30,72,lat)):0;
-    const verge=mix(shoulder,land-adjust,blend);
+    const rockFace=path.profile(s,3);
+    // A shallow toe and ditch at the foot of an uphill cut. Limit the
+    // displacement where two neighbouring hairpin shelves approach.
+    const wedge=smooth(6.1,10.7,lat)*(1-smooth(11,25,lat));
+    const ditch=rockFace*wedge*smooth(1,8,rise)*(.18+.09*q);
+    const verge=mix(shoulder,land-adjust,blend)-ditch;
     return cut?verge:mix(y,verge,shelves?smooth(4.15,5.72,lat):smooth(5.5,8,lat));
   };
   const banks=bridgeValleys();
@@ -404,6 +472,12 @@ export function createSurveyWorld(scene,fields,uniforms,roadMat,waterMat,noise){
   }:graded;
   path.channels=banks?.channels??[];
   path.height=height;
+  if(sector==='everest'){
+    const p=corridorAnchor([39925,-2679.4,5087.2]),q=path.point(p.s);
+    const az=Math.atan2(q.x-p.x,q.z-p.z);
+    uniforms.plotFrame={value:new T.Vector4(p.x,p.z,Math.cos(az),Math.sin(az))};
+  }
+
   const pavement=path.surface;
   path.driveSurface=(s,d)=>{
     if(Math.min(Math.abs(d),Math.abs(d-spurOffset(s)))<(shelves?4.15:5.5))return pavement(s,d);
@@ -437,7 +511,15 @@ export function createSurveyWorld(scene,fields,uniforms,roadMat,waterMat,noise){
       tint.multiplyScalar(.76+.12*b+.12*a);
       const near=dist===4?path.nearest(x,z):null;
       if(near)roadMeters[k]=Math.min(24,Math.round(near.distance));
+      if(near&&near.distance<110){
+        const f=1-smooth(52,109,near.distance);
+        const growth=path.profile(near.s,2),exposed=path.profile(near.s,3);
+        const patch=clamp(.45+.46*a+.31*b,0,1);
+        tint.lerp(grass,f*growth*patch*(1-smooth(.13,.47,slope))*.62);
+        tint.lerp(rock,f*exposed*smooth(.1,.48,slope+.09*b)*.63);
+      }
       const altitude=near?route.altitude(near.s)+h-roadY(near.s):h+route.baseAltitude;
+      if(sector==='g318')tint.lerp(rock,smooth(4270,4660,altitude+44*b)*.79);
       tint.lerp(snow,smooth(snowline-65,snowline+115,altitude+68*a+26*b)*(1-smooth(.44,1,slope)));
       if(coast!=null){
         const terrace=smooth(0,85,coast)*(1-smooth(105,250,coast));
@@ -533,7 +615,7 @@ export function createSurveyWorld(scene,fields,uniforms,roadMat,waterMat,noise){
     const cols=!branch&&sector==='wild'?[-8,-6,-4.9,-4,-3.2,-2.2,-1.57,-1.23,-1.03,-.86,-.69,-.48,0,.48,.69,.86,1.03,1.23,1.57,2.2,3.2,4,4.9,6,8]:branch?[-6,-4.5,-3.3,-2,0,2,3.3,4.5,6]:[-8,-6,-4.9,-4,-3.6,-2,-1,0,1,2,3.6,4,4.9,6,8];
     const n=cols.length,rows=Math.ceil((end-start)/1.5)+1;
     const pos=new Float32Array(rows*n*3),attr=new Float32Array(rows*n*4);
-    const ids=[],station=new Float32Array(rows*n);
+    const ids=[],station=new Float32Array(rows*n),look=new Uint8Array(rows*n*3);
     for(let j=0;j<rows;j++){
       const s=mix(start,end,j/(rows-1)),offset=branch?spurOffset(s):0;
       for(let i=0;i<n;i++){
@@ -543,6 +625,7 @@ export function createSurveyWorld(scene,fields,uniforms,roadMat,waterMat,noise){
         pos[3*k]=v.x;pos[3*k+2]=v.z;
         pos[3*k+1]=pavement(s,d)-drop-(branch?.032:0);
         station[k]=s;
+        for(let channel=0;channel<3;channel++)look[3*k+channel]=Math.round(path.profile(s,channel)*255);
         attr[k*4]=d;attr[k*4+1]=1-.32*smooth(4.05,6.6,Math.abs(cols[i]));attr[k*4+2]=1;
         if(i&&j)ids.push(k-n-1,k-n,k-1,k-1,k-n,k);
       }
@@ -550,6 +633,7 @@ export function createSurveyWorld(scene,fields,uniforms,roadMat,waterMat,noise){
     const geo=new T.BufferGeometry();
     geo.setAttribute('position',new T.BufferAttribute(pos,3));
     geo.setAttribute('aData',new T.BufferAttribute(attr,4));
+    geo.setAttribute('aField',new T.BufferAttribute(look,3,true));
     geo.setAttribute('aStation',new T.BufferAttribute(station,1));
     geo.setIndex(ids);geo.computeVertexNormals();geo.computeBoundingSphere();
     const m=new T.Mesh(geo,roadMat);m.name=branch?'停靠支路':'路面';m.receiveShadow=true;

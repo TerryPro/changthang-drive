@@ -1,5 +1,6 @@
 // Survey positions are metres east/north. Rendering uses east / up / south.
 // An arc station always increases in the direction of travel, even on hairpins.
+import {createProfile} from './field-profile.js';
 import {profileOffset,frostSwell} from './corridor-road.js';
 import sheets from './data/expeditions.json' with {type:'json'};
 
@@ -157,20 +158,34 @@ export function expedition(id,original) {
       }
       return weight>0?height/weight:base;
     }
+    const profile=createProfile(id,length,distanceAt);
     const bridges=id==='g109'?sheet.ranges.ways.filter(v=>v.kind==='bridge')
       .map(v=>[station(v.start),station(v.end)]):[];
+    const work=new Float32Array(Math.ceil(length/12)+2).fill(1);
+    for(const w of sheet.ranges?.ways??[])if(w.kind!=='road'){
+      const lo=station(w.start),hi=station(w.end);
+      for(let i=Math.max(0,Math.floor(lo/12)-3);i<=Math.min(work.length-1,Math.ceil(hi/12)+3);i++)
+        work[i]=Math.min(work[i],clamp(Math.max(lo-i*12-12,i*12-hi-12)/24,0,1));
+    }
     function surface(s,d){
       const a=Math.abs(d),h=roadY(s),edge=clamp((a-3.7)/1.35,0,1);
       const bank=clamp((heading(s+12)-heading(s-12))*.07,-.04,.04);
+      const wear=profile(s,1);
       let rut=profileOffset(id,s,d);
+      if(id==='wild')rut*=.63+.74*wear;
+      else{
+        // Sub-centimetre unevenness at driving speed. Taper at structures.
+        const v=(s/12)|0;
+        rut+=(work[v]??0)*wear*(.007*Math.sin(.57*s+.28*d)+.003*Math.sin(1.39*s-.34*d));
+      }
       if(id==='g109'){
         let heave=frostSwell(s,d);
         for(const [start,end] of bridges)heave*=clamp(Math.max(start-s,s-end)/9,0,1);
-        rut+=heave;
+        rut+=heave*(.48+.84*wear);
       }
       return h+.056-.013*Math.min(a,4)-bank*clamp(d,-4,4)+rut-.105*edge;
     }
-    info.path={heading,point,nearest,surface,gradedHeight,curvature:(s,r=4)=>(heading(s+r)-heading(s-r))/(2*r),
+    info.path={profile,heading,point,nearest,surface,gradedHeight,curvature:(s,r=4)=>(heading(s+r)-heading(s-r))/(2*r),
       origin(s){const t=index(s);return {x:read(t,0),z:-read(t,1),h:read(t,3)}},
       eta(s,v=60){
         let secs=0;

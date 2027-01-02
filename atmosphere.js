@@ -112,8 +112,13 @@ export const cloudGLSL = /* glsl */`
   float cloudBase(){return ${path?'1250.0':'550.0'};}
   float vapor(vec2 p) {
     vec2 q = (p - wind) / 4200.0;
+    ${path?`
+    // Rotate the secondary octave and warp by the low-frequency vapour
+    // field so the same banks do not repeat in straight rows.
+    q=mat2(.78,.31,-.31,.78)*q;
+    `:''}
     float mass = texture2D(cloudField,q).r;
-    float edges = texture2D(cloudField,q*3.11 + wind/26000.0).r;
+    float edges = texture2D(cloudField,${path?'mat2(2.54,-1.8,1.8,2.54)*q+mass*.091':'q*3.11'} + wind/26000.0).r;
     return mass*0.76 + edges*0.24;
   }
   float cloudShade(vec3 pos) {
@@ -186,7 +191,7 @@ export const skyGLSL = /* glsl */`
     litSky += vec3(1.,.86,.63)*(3.*(1.-smoothstep(.008,.012,disc))+.68*exp(-disc*14.)+.14*exp(-disc*2.));
     litSky = mix(litSky,dark,night);
 
-    vec2 p = cameraPosition.xz + dir.xz * max(90.,cloudBase()-cameraPosition.y)/max(0.065,dir.y);
+    vec2 p = cameraPosition.xz + dir.xz * max(90.,cloudBase()-cameraPosition.y)/${path?'sqrt(.018+dir.y*dir.y)':'max(0.065,dir.y)'};
     float mass = vapor(p);
     float fringe = texture2D(cloudField,(p-wind)/204.0).r;
     // 在云底上方再取一层，堆出云团上缘的厚度。
@@ -231,7 +236,7 @@ export const skyGLSL = /* glsl */`
     vec3 t=(vec3(.735,.719,.702)-arc)*96.;
     litSky+=exp(-t*t)*bow*.42;
     vec3 result = mix(peaks,litSky,above);
-    ${path?'above=1.; result=mix(haze*mix(vec3(.64,.81,1.07),vec3(1.),max(night,cover)),litSky,smoothstep(.064,.231,dir.y));':''}
+    ${path?'above=1.; result=mix(haze*mix(vec3(.56,.76,1.05),vec3(1.),max(night,cover)),litSky,smoothstep(.064,.231,dir.y));':''}
     vec3 overcast = haze * (0.62 + 0.46*mix(luma,edge,above) + 0.14*altitude);
     float mist = (1.0-smoothstep(0.0,0.33,dir.y))*smoothstep(0.45,0.9,clouds);
     float branch=abs(dir.x-.27-.027*sin(dir.y*51.)-.008*sin(dir.y*181.));

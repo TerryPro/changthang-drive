@@ -1,4 +1,4 @@
-// V7.1.2 field verification. One fresh tab per layout. Use the actual dialog,
+// V7.1.3 field verification. One fresh tab per layout. Use the actual dialog,
 // satellite windows and renderer, not pre-rendered screenshots.
 import {chromium} from 'playwright';
 import {serveSource} from './dev.mjs';

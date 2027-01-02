@@ -2,6 +2,7 @@ import * as T from 'three';
 import {path,route,roadY,sector} from './route.js';
 import stations from './data/range-stations.json' with {type:'json'};
 import frames from './data/landmark-frames.json' with {type:'json'};
+import {corridorAnchor} from './corridor.js';
 import {landmarkPose,sitePosition} from './range-sites.js';
 
 const size=192;
@@ -83,6 +84,12 @@ export function rangeView(photo,fromCamera,north){
       target=look(eye,Math.atan2(crest.x-base.x,base.z-crest.z),
         Math.atan2(crest.height-base.h-2-depth*depth/12742000,depth)*.67);
       label=peak.name+'方向';fov=({everest:10,kailash:13,g318:15,wild:18})[sector]??25;
+    }else if(photo.control&&sector==='g109'&&photo.spot===20){
+      const h=corridorAnchor([59575,-24611.7,12751.3]);target=at(h,1.66);
+      fov=36;label='五道梁方向';
+    }else if(photo.control&&sector==='everest'&&photo.spot===20){
+      const q=path.point(route.station(39400)+21,7.6);target=at(q,2.16);
+      fov=39;label='云加村方向';
     }else if(photo.control&&sector==='g109'&&photo.spot===9){
       target=at(path.point(route.station(16290),-102),2.64);fov=36;
     }else if(photo.control&&sector==='g318'&&photo.spot===4){

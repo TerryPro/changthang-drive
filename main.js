@@ -1150,8 +1150,22 @@ function leaveReference(){
   sky.position.copy(camera.position);sky.updateMatrixWorld();followSun();
   land.update(0,camera);props.update(0,drive.s);relief.update(drive.s);render();
 }
-function renderReference(photo,spot,output,fromCamera,north=false){
-  const {eye,target,s,fov,label,detail,yaw,pitch,altitude}=route.sheet.ranges?
+function siteView(name){
+  const node=scene.getObjectByName('沿途实拍校准').children.find(n=>n.name===name);
+  if(!node)throw Error('该取景点没有可用地标');
+  const village=name==='云加村',town=name==='纳木湖镇',lake=name==='班公湖';
+  const eye=node.localToWorld(new THREE.Vector3(...(village?[39,72,117]:town?[2,2.2,10]:lake?[4,3.1,10]:[10,7,26])));
+  eye.y=Math.max(eye.y,path.height(eye.x,eye.z)+2.5);
+  const s=node.userData.station;
+  const target=node.position.clone();target.y+=town?2.3:1.65;
+  const dir=target.clone().sub(eye);
+  return {eye,target,s,label:name,fov:village?62:51,altitude:route.altitude(s)+eye.y-route.roadY(s),
+    yaw:(360+THREE.MathUtils.radToDeg(Math.atan2(dir.x,-dir.z)))%360,
+    pitch:THREE.MathUtils.radToDeg(Math.atan2(dir.y,Math.hypot(dir.x,dir.z))),
+    detail:'地图标注附近的模拟外观，建筑布局和尺寸为估算。'};
+}
+function renderReference(photo,spot,output,fromCamera,north=false,site=null){
+  const {eye,target,s,fov,label,detail,yaw,pitch,altitude}=site?siteView(site):route.sheet.ranges?
     rangeView(photo,fromCamera,north):referenceView(photo,spot,fromCamera);
   const aspect=clamp(photo.aspect??4/3,.66,2.45);
   const cam=north?new THREE.OrthographicCamera(-960,960,960,-960,.18,8000):new THREE.PerspectiveCamera(fov,aspect,.18,FAR);
@@ -1181,7 +1195,7 @@ function renderReference(photo,spot,output,fromCamera,north=false){
     // The driving loop is paused while this modal is open. Retain the
     // preview tiles for nearby photos and restore the road once on exit.
   }
-  const fit=route.sheet.ranges&&!fromCamera&&!north?measureFrame(photo,scene,cam,label):null;
+  const fit=!site&&route.sheet.ranges&&!fromCamera&&!north?measureFrame(photo,scene,cam,label):null;
   return {label,detail,yaw,pitch,fov,altitude,fit};
 }
 

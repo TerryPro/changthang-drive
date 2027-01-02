@@ -5,7 +5,7 @@ import { writeFile, readdir } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 
 const local=process.argv.includes('--local-tank');
-const url=pathToFileURL((process.env.CHANGTHANG_OUT?process.env.CHANGTHANG_OUT+'/':'')+(local?'羌塘无人区-V7.1.2写实版.html':'羌塘无人区.html'));
+const url=pathToFileURL((process.env.CHANGTHANG_OUT?process.env.CHANGTHANG_OUT+'/':'')+(local?'羌塘无人区-V7.1.3写实版.html':'羌塘无人区.html'));
 url.search='?test&car=tank300&time=day';
 const browser=await chromium.launch({channel:'chrome',args:['--enable-unsafe-swiftshader']});
 try {

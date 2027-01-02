@@ -10,7 +10,7 @@ const local=process.argv.includes('--local-tank'),full=process.argv.includes('--
 const dir=process.env.CHANGTHANG_OUT||process.cwd();
 const out=process.env.CHANGTHANG_QA||'.tools/v5';
 await mkdir(out,{recursive:true});
-let source=pathToFileURL(dir+'/'+(local?'羌塘无人区-V7.1.2写实版.html':'羌塘无人区.html')).href;
+let source=pathToFileURL(dir+'/'+(local?'羌塘无人区-V7.1.3写实版.html':'羌塘无人区.html')).href;
 let server,host;
 const errors=[];
 const direct=process.argv.includes('--source');

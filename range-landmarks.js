@@ -56,6 +56,16 @@ function reserve(group,url){
       for(let j=0;j<2;j++)box(x,.41+j*.32,-4,.112,.176,.112,red);
       if(i<6)add(new T.TubeGeometry(new T.QuadraticBezierCurve3(new T.Vector3(0,0,0),new T.Vector3(.97,-.36,0),new T.Vector3(1.94,0,0)),12,.014,4),0x876c57,x,.805,-4);
     }
+    // Narrow lattice mast visible behind the SOS station in the older views.
+    for(let j=0;j<5;j++){
+      const w=1.38-.15*j;
+      for(const k of [-1,1]){
+        box(-4.45+k*w/2,1.55+j*3.04,-9,.095,3.23,.11,0x767a7d);
+        add(new T.BoxGeometry(.064,Math.hypot(w,3.04),.07).rotateZ(k*Math.atan2(w,3.04)),0x6f7479,-4.45,1.56+j*3.04,-9);
+      }
+      box(-4.45,3.03+j*3.04,-9,w+.43,.12,.86,0x666f75);
+    }
+    box(-4.45,15.61,-9,.064,3.32,.08,ink);
     box(.8,.48,-6.6,18,1.9,3,red);
     box(-1,1.45,-13,26,4.1,6,0xb4a086);
     box(-1,3.66,-13,26.3,.66,6.6,red);

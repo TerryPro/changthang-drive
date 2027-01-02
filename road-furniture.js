@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {createPhotoSites} from './photo-sites.js';
 import {createCorridor} from './corridor.js';
 import {path,route,sector,LENGTH,isPass,spurOffset,roadY,belowWater} from './route.js';
 import {firTree,firMaterial} from './alpine.js';
@@ -10,6 +11,7 @@ import {heightAt} from './terrain.js';
 export function createPassDetails(scene,land,sites){
   const spans=(route.sheet.ranges?.ways??[]).filter(w=>w.kind!=='road').map(w=>[route.station(w.start),route.station(w.end)]);
   const root=new T.Group();root.name='沿途设施';scene.add(root);
+  const references=createPhotoSites(scene,land.rock);
   const obstacles=[],batches=[];
   const cube=new T.BoxGeometry(),forest=sector==='g318';
   const canopy=forest?firTree(98):null,farTree=forest?firTree(33):null,bark=forest?firMaterial():null;
@@ -59,7 +61,10 @@ export function createPassDetails(scene,land,sites){
         const p=path.point(s,4.56*side),y=roadY(s);
         const fork=spurOffset(s);
         if(fork*side>0&&Math.abs(fork)<11)continue;
-        const rail=isPass&&(Math.abs(k)>.008&&side===-turn||heightAt(p.x+16*side*Math.cos(p.a),p.z+16*side*Math.sin(p.a))<y-2.8);
+        const lakeGuard=sector==='g219'&&path.shoreDistance&&
+          path.shoreDistance(p.x+52*side*Math.cos(p.a),p.z+52*side*Math.sin(p.a))<35&&
+          path.shoreDistance(p.x-52*side*Math.cos(p.a),p.z-52*side*Math.sin(p.a))>55;
+        const rail=lakeGuard||isPass&&(Math.abs(k)>.008&&side===-turn||heightAt(p.x+16*side*Math.cos(p.a),p.z+16*side*Math.sin(p.a))<y-2.8);
         if(rail){
           const q=path.point(s+6,4.56*side),dy=roadY(s+6)-y,len=Math.hypot(q.x-p.x,q.z-p.z,dy);
           const ridge=sector==='everest'&&Math.abs(k)>.008;
@@ -100,20 +105,55 @@ export function createPassDetails(scene,land,sites){
           }
         }
       }
+      if(forest&&!spurOffset(s)&&!spurOffset(s+6)&&s+6<LENGTH){
+        const m=route.distanceAt(s);
+        const bend=path.heading(s+6)-path.heading(s);
+        if(Math.abs(bend)<.14)for(const side of [-1,1]){
+          // Old G318 cut walls and the low split-log fences outside Lulang.
+          // The hill, not a fixed side of the road, determines the wall side.
+          const hill=path.point(s,side*26),rise=heightAt(hill.x,hill.z)-roadY(s);
+          const wall=rise>2.4&&m<20300;
+          const meadow=m>20500&&m<32600&&Math.abs(rise)<1.7&&s%426<276;
+          if(!wall&&!meadow)continue;
+          const d=(wall?6.94:10.48)*side,p=path.point(s,d),q=path.point(s+6,d);
+          const a=heightAt(p.x,p.z),b=heightAt(q.x,q.z);
+          if(Math.abs(a-b)>1.14||belowWater(p.x,p.z,a,.24)||belowWater(q.x,q.z,b,.24))continue;
+          const center={x:(p.x+q.x)/2,z:(p.z+q.z)/2};
+          const len=Math.hypot(q.x-p.x,q.z-p.z,b-a),yaw=-Math.atan2(q.x-p.x,p.z-q.z),pitch=Math.asin((b-a)/len);
+          if(wall){
+            const h=Math.min(2.23,.47+rise*.17);
+            piece(cube,center,(a+b+h)/2-.43,.75,h+.88,len+.18,0x686765,yaw,pitch);
+            piece(cube,center,(a+b)/2+h,.86,.14,len+.11,0xb0a999,yaw,pitch);
+            for(let j=0;j<4;j++){
+              const r=path.point(s+j*1.5,d-side*.39);
+              piece(cube,r,a+(b-a)*j/4+.33,.092,.15,.175,0x444340,-r.a);
+            }
+          }else{
+            piece(cube,p,a+.43,.144,1.85,.127,0x584134,-p.a);
+            for(const h of [.45,.91])piece(cube,center,(a+b)*.5+h,.083,.108,len+.22,0x776346,yaw,pitch);
+          }
+        }
+      }
       const count=forest?11:4;
       for(let i=0;i<count;i++){
         const at=s+rand()*6,d=(rand()<.5?1:-1)*(9+rand()**1.4*(forest?146:46));
         if(Math.abs(d-spurOffset(at))<9)continue;
         const p=path.point(at,d),near=path.nearest(p.x,p.z);
+        if(references.objects.some(o=>Math.abs(at-o.userData.station)<160&&
+          (o.position.x-p.x)**2+(o.position.z-p.z)**2<(o.userData.radius+4)**2))continue;
         if(!near||Math.abs(near.d)<8||Math.abs(near.d-spurOffset(near.s))<7)continue;
         const y=heightAt(p.x,p.z);if(belowWater(p.x,p.z,y,.2))continue;
         if(path.groundCover&&(at>LENGTH-12||rand()>(at>route.station(31500)?.12:.48)))continue;
-        if(forest&&route.altitude(at)<4370&&rand()<.30+.64*(path.sward?.(p.x,p.z)??.8)){
+        const green=path.profile(at,2),rockiness=path.profile(at,3);
+        const flat=forest&&Math.abs(y-roadY(at))<.138*Math.abs(near.d);
+        const clearing=flat&&green>.68&&rockiness<.41;
+        if(forest&&route.altitude(at)<4370&&rand()<(clearing?.067:.3+.64*path.sward(p.x,p.z))){
           const h=.58+rand()*.92,width=h*(.82+rand()*.48);
           piece(canopy,p,y-.34,width,h,width,[0xc6d0c3,0xfffcec,0xdadeb3][i%3],rand()*6.28,(rand()-.5)*.1,bark);
         }else{
-          const r=.14+rand()**3*1.36;
-          piece(stone,p,y-.06,r,r*(.46+rand()*.46),r*(.6+rand()),sector==='g219'?0x905d42:[0x826b5d,0x9b8a75,0x837975][i%3],rand()*6.28,rand()*.52,land.boulder.material);
+          if(clearing||rand()>.32+.77*rockiness)continue;
+          const r=(.1+rand()**3*1.57)*(.37+.88*rockiness);
+          piece(stone,p,y-.06,r,r*(.46+rand()*.46),r*(.6+rand()),sector==='g219'?0x89796c:[0x826b5d,0x9b8a75,0x837975][i%3],rand()*6.28,rand()*.52,land.boulder.material);
           if(r>.32)piece(ao,p,y+.052,3.15*r,1,3.15*r,0xffffff,0,0,matAO);
         }
       }
@@ -145,10 +185,11 @@ export function createPassDetails(scene,land,sites){
     }
     batches.push({s:from+150,meshes});
   }
-  const verge=grasses(root,land.tuft);
+  const verge=grasses(root,land.tuft,references.objects);
   const markers=scenicSigns(root,land.boulder);
   if(sites)obstacles.push(...sites.obstacles);
-  const corridor=createCorridor(scene);
+  obstacles.push(...references.obstacles);
+  const corridor=createCorridor(scene,references.objects);
   obstacles.push(...corridor.obstacles);
   let active=-1,prior=-Infinity;
   const previous=scene.onBeforeRender;
@@ -183,7 +224,7 @@ export function createPassDetails(scene,land,sites){
     }
   };
   return {obstacles,update(dt,station){
-    markers(dt,station);verge(station);sites?.update(dt,station);corridor.update(station);
+    markers(dt,station);verge(station);sites?.update(dt,station);corridor.update(station);references.update(station);
     // The simulation runs in several substeps per displayed frame. Avoid
     // reclassifying every invisible tree cell at each physics tick.
     if(Math.abs(prior-station)<1)return;
@@ -224,7 +265,7 @@ export function createPassDetails(scene,land,sites){
 }
 
 // Seeded 36 m sectors. Keep positions fixed while the car moves or turns.
-function grasses(root,tuft){
+function grasses(root,tuft,sites){
   const tiles=new Map(),dummy=new T.Object3D(),colour=new T.Color();
   let last;
   const update=s=>{
@@ -246,14 +287,16 @@ function grasses(root,tuft){
         const at=(j+random())*36,d=(random()<.5?-1:1)*(5.15+random()**1.65*25);
         if(Math.abs(d-spurOffset(at))<4.9)continue;
         const p=path.point(at,d),near=path.nearest(p.x,p.z);
+        if(sites.some(o=>Math.abs(at-o.userData.station)<48&&
+          (o.position.x-p.x)**2+(o.position.z-p.z)**2<(o.userData.radius+2)**2))continue;
         if(!near||Math.abs(near.d)<5.05)continue;
         const y=heightAt(p.x,p.z);
         if(belowWater(p.x,p.z,y,.2))continue;
         if(path.groundCover&&(at>LENGTH-8||random()>path.groundCover(p.x,p.z)*1.2+.06))continue;
-        const size=(.52+random()*.67)*(dry?.66:1);
+        const size=(.52+random()*.67)*(dry?.76:1)*(.51+.89*path.profile(at,2));
         dummy.position.set(p.x,y-.035,p.z);dummy.rotation.set(0,random()*6.28,0);
         dummy.scale.set(size*1.8,size,size*1.4);dummy.updateMatrix();
-        colour.setRGB(.56+random()*.28,(sector==='g318'?1.22:.78)+.25*random(),.44);
+        colour.setRGB(.56+random()*.28,(.59+.61*path.profile(at,2))+.23*random(),.44);
         grass.setMatrixAt(grass.count,dummy.matrix);grass.setColorAt(grass.count++,colour);
       }
       grass.receiveShadow=true;grass.computeBoundingSphere();root.add(grass);tiles.set(j,grass);
