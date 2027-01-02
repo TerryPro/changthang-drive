@@ -1,5 +1,6 @@
 @import './tour.css';
 @import './launch.css';
+@import './model/route-photos.css';
 :root {
   --white: #f8f6f1;
   --soft: rgba(248, 246, 241, .72);

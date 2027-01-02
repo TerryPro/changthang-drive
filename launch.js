@@ -228,7 +228,7 @@ function choose(){
   const picker=createRoutePicker($('collections'),alignment,id,params.get('library')==='1',populate);
 
   if(mobile){
-    launcher.querySelector('.launch-brand b').textContent='移动版';
+    launcher.querySelector('.launch-brand b').textContent='V6.3 移动版';
     $('other-options').prepend(...['steering','haptics','limit','quality','resolution','showFPS']
       .map(key=>$('launch-'+key).parentElement));
     $('driving-guide').innerHTML=`

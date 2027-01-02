@@ -1,13 +1,11 @@
 // Optional browser check for a locally installed route photo pack.
 import {chromium} from 'playwright';
-import {readFile} from 'node:fs/promises';
-import {join} from 'node:path';
+import catalog from '../data/namco-photos.json' with {type:'json'};
 import assert from 'node:assert/strict';
 import {serveSource} from './dev.mjs';
 
 const photoDir=process.env.CHANGTHANG_PHOTOS;
-assert(photoDir,'CHANGTHANG_PHOTOS must point to the extracted Nam Co photo book.');
-const {stops,photos}=JSON.parse(await readFile(join(photoDir,'catalog.json'),'utf8'));
+const {stops,photos}=catalog;
 const host=await serveSource({local:process.argv.includes('--local-tank'),photoDir});
 const browser=await chromium.launch({channel:'chrome',args:['--enable-gpu','--mute-audio']});
 try{
@@ -22,11 +20,29 @@ try{
     await page.waitForFunction(()=>window.game||document.querySelector('#loader.failed'),null,{timeout:110000});
     await page.locator('#loader').waitFor({state:'hidden'});
     assert.deepEqual(errors,[]);
-    assert.equal(images.length,0);
+    // The only photo texture required at startup is the inscription itself.
+    assert.deepEqual(images,mode==='highlights'?[]:[host.url+'field/52543326.jpg']);
     if(mode==='highlights'){
       assert.equal(await page.locator('#field-open').count(),0);
       continue;
     }
+    const profile=await page.evaluate(()=>{
+      const r=game.route,mask=r.path.shoreDistance;
+      const level=r.sheet.namco.levels[+r.original];
+      const z=r.roadY(r.length)-level;
+      const start=r.path.point(0);
+      const drops=[];
+      for(let m=52250;m<=60000;m+=25){
+        const s=r.station(m);
+        for(const d of [-60,0,60]){
+          const p=r.path.point(s,d);
+          if(mask(p.x,p.z)<=0)throw Error('inland road submerged at '+m);
+          drops.push(r.roadY(s)-r.path.height(p.x,p.z));
+        }
+      }
+      return {z,inland:mask(start.x,start.z),maxDrop:Math.max(...drops)};
+    });
+    assert(profile.z>10&&profile.z<16&&profile.inland>0&&profile.maxDrop<15,JSON.stringify(profile));
     for(const p of stops){
       await page.evaluate(m=>{
         game.reset(game.route.station(Math.min(m,game.route.total-60)));
@@ -37,6 +53,9 @@ try{
       await page.click('.field-peek');
       assert(await page.evaluate(()=>game.state.paused));
       const photo=page.locator('#field-dialog figure img');
+      await page.waitForFunction(()=>document.querySelector('#field-dialog canvas').style.visibility!=='hidden');
+      assert(await page.evaluate(()=>document.querySelector('#field-dialog canvas').width>300));
+      assert((await page.innerText('.field-description')).length>5);
       assert.equal(await photo.getAttribute('src'),'/field/'+p.id+'.jpg');
       if(photos.filter(f=>f.spot===p.n).length>1){
         await page.keyboard.press('ArrowRight');
@@ -47,11 +66,31 @@ try{
       await waitPlaying();
     }
     await page.click('#field-open');
+    const before=await page.evaluate(()=>[game.drive.s,game.drive.speed,game.state.seconds]);
+    for(const id of [52543326,56977910,61701477,54470916,56977918,83335830,23470683]){
+      await page.click('[data-focus="'+id+'"]');
+      await page.waitForFunction(()=>document.querySelector('#field-dialog canvas').style.visibility!=='hidden');
+      await page.locator('#field-dialog figure img').evaluate(i=>i.decode());
+      assert.equal(await page.locator('#field-dialog figure img').getAttribute('src'),'/field/'+id+'.jpg');
+      assert.equal(await page.evaluate(()=>game.renderer.getContext().getError()),0);
+    }
+    assert.deepEqual(before,await page.evaluate(()=>[game.drive.s,game.drive.speed,game.state.seconds]));
     await page.locator('#field-dialog nav button').last().click();
     await page.click('.field-go');
     await waitPlaying();
     assert(await page.evaluate(()=>game.route.length-game.drive.s>495&&!game.state.finished));
-    console.log('PASS',mode,stops.length,'photo stops, viewer, pause/resume and final approach');
+    await page.evaluate(()=>{game.reset(game.route.length-.2);game.step(.3)});
+    await page.click('#arrive-walk');
+    assert(await page.evaluate(()=>game.state.finished&&game.state.walking));
+    for(const name of ['接驳站','寺前','湖滩']){
+      await page.getByRole('button',{name,exact:true}).click();
+      await page.evaluate(()=>{game.step(.1);game.render()});
+      const text=await page.innerText('#walk span output');
+      assert(parseInt(text.match(/\d+/)[0],10)>8,text);
+    }
+    await page.click('#walk-return');
+    assert(await page.evaluate(()=>game.state.finished&&!game.state.walking));
+    console.log('PASS',mode,profile,'7 photo spots, comparison, pause/resume, arrival walks');
   }
   assert.deepEqual(errors,[]);
 }finally{host.close();await browser.close()}

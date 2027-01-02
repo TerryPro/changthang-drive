@@ -1,10 +1,12 @@
 {
   "name": "changthang-drive",
-  "version": "6.0.0",
+  "version": "6.3.0",
   "description": "",
   "private": true,
   "type": "module",
   "scripts": {
+    "test:namco": "node model/check-route-photos.mjs",
+    "photos:namco": "node model/namco-pack.mjs",
     "android": "node mobile/package.mjs",
     "android:local": "node mobile/package.mjs --local-tank",
     "dev": "node model/dev.mjs",

@@ -51,7 +51,7 @@ export async function createRelief(scene, assets, rock, surveyDEM) {
   geometry.setIndex(levels[0]);
   geometry.computeVertexNormals();
   const material=new T.ShaderMaterial({
-    uniforms:{...skyUniforms, strata:{value:rock}, snowline:{value:route.highlight?({g318:4820,g219:5490,namco:5360,everest:5510,g109:5050,wild:5530,kailash:5480})[route.id]:[5320,5420,4780][index]}},
+    uniforms:{...skyUniforms, strata:{value:rock}, snowline:{value:route.highlight?({g318:4820,g219:5490,namco:5280,everest:5510,g109:5050,wild:5530,kailash:5480})[route.id]:[5320,5420,4780][index]}},
     vertexShader: /* glsl */`
       attribute vec3 biome;
       varying vec3 world, info, n;

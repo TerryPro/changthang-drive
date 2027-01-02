@@ -1,5 +1,6 @@
 // Direct ES modules in Chrome, using the same assets as the HD edition.
 // Only known game resources are accessible. No build output or installation.
+import {namcoPack} from './namco-pack.mjs';
 import http from 'node:http';
 import {readFile,readdir,stat} from 'node:fs/promises';
 import {createReadStream} from 'node:fs';
@@ -28,20 +29,10 @@ export async function serveSource({local=false,source=root,port=0,photoDir}={}){
   asset('snow','media/snow.ktx2','hd/snow_01_diff_4k.ktx2');
   for(const f of ['basis_transcoder.wasm','basis_transcoder.js'])mount('media/'+f,'node_modules/three/examples/jsm/libs/basis/'+f);
   if(local)for(const f of ['vehicle.glb','1.jpg','2.jpg','3.jpg','4.jpg','6.jpg'])asset('local/'+f,'media/private-'+f,'.tools/local-tank/'+f);
-  // Optional local preview. Expose only numeric thumbnails and catalog data,
-  // never a pack's HTML, full-size originals or other private files.
-  if(photoDir){
-    const base=path.resolve(photoDir);
-    const catalog=JSON.parse(await readFile(path.join(base,'catalog.json'),'utf8'));
-    if(catalog.route!=='namco'||!catalog.stops?.length)throw Error('请指定纳木错东岸实拍图集目录');
-    asset('routePhotos','field/route-photos.js','model/route-photos.js');
-    mount('field/card.css','model/route-photos.css');
-    mount('field/catalog.json',path.join(base,'catalog.json'));
-    for(const file of await readdir(path.join(base,'preview'),{withFileTypes:true})){
-      if(file.isFile()&&/^\d+\.jpg$/.test(file.name))
-        mount('field/'+file.name,path.join(base,'preview',file.name));
-    }
-  }
+  mount('model/route-photos.js','model/route-photos.js');
+  mount('model/route-photos.css','model/route-photos.css');
+  mount('data/namco-photos.json','data/namco-photos.json');
+  for(const {name,key,file} of await namcoPack(photoDir))asset(key,'field/'+name,file);
   const songs=!local?[]:(await readdir(path.join(root,'music'),{withFileTypes:true}).catch(()=>[]))
     .filter(f=>f.isFile()&&/\.mp3$/i.test(f.name)).map(f=>f.name).sort((a,b)=>a.localeCompare(b,'zh',{numeric:true}));
   for(const s of songs)mount('music/'+encodeURIComponent(s),'music/'+s);

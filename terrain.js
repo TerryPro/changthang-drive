@@ -16,7 +16,7 @@ import * as THREE from 'three';
 import { atmosphere, cloudGLSL, skyGLSL } from './atmosphere.js';
 import { skyUniforms } from './conditions.js';
 import {KTX2Loader} from 'three/addons/loaders/KTX2Loader.js';
-import { path, sector, highlighted, lakeRoad, roadX, roadY, waterLevel, LENGTH, isPass, isGlacier, landscape, stages, spurs, RAMP, WIDTH, spurOffset, onDeck } from './route.js';
+import { path, route, sector, highlighted, lakeRoad, roadX, roadY, waterLevel, LENGTH, isPass, isGlacier, landscape, stages, spurs, RAMP, WIDTH, spurOffset, onDeck } from './route.js';
 
 /* ------------------------------------------------------------------ 噪声 */
 
@@ -685,6 +685,27 @@ const TERRAIN_ALBEDO = /* glsl */`
     float edge = 1.0 - smoothstep(0.072 - aa, 0.072 + aa, abs(a - 3.48));
     tar = mix(tar, vec3(0.94, 0.53, 0.055), center * paint);
     tar = mix(tar, vec3(0.84, 0.88, 0.93), edge * paint);
+    ${path&&sector==='namco'?`
+    // The basin reference (Commons 61701477) shows thin weathered edges,
+    // a broken ochre centre and a granular transition to the open plain.
+    float straight=smoothstep(${route.station(37800).toFixed(1)},${route.station(40100).toFixed(1)},s)
+       *(1.-smoothstep(${route.station(45100).toFixed(1)},${route.station(47800).toFixed(1)},s));
+    float arrival=smoothstep(${(LENGTH-78).toFixed(1)},${(LENGTH-12).toFixed(1)},s);
+    float pavementPatch=smoothstep(.46,.76,.66*n2+.34*n3);
+    vec3 matTar=mix(vec3(.072,.078,.080),vec3(.099,.103,.105),n1b);
+    matTar*=clamp(.56+grain*4.3+.18*(grit-1.),.62,1.44)*(1.-.18*pavementPatch-.14*wear);
+    float joint=1.-smoothstep(.012,.030+aa,abs(mod(lat+2.85+.12*n2,2.95)-.08));
+    matTar*=1.-.16*joint*smoothstep(.36,.8,n3)*(1.-smoothstep(8.,32.,dist));
+    float dash=abs(mod(s+1.55,9.)-1.55);
+    float phaseAA=min(2.9,max(.035,fwidth(s)*.6));
+    float broken=mix(1.-smoothstep(1.55-phaseAA,1.55+phaseAA,dash),.35,smoothstep(1.5,3.,phaseAA));
+    float patina=clamp(.66+.68*(n5-.5)-.29*pavementPatch,.15,1.)*min(1.,.078/aa)*(1.-arrival);
+    matTar=mix(matTar,vec3(.93,.46,.055),center*patina*mix(1.,broken,straight));
+    matTar=mix(matTar,vec3(.69,.67,.6),edge*patina*mix(.9,.38,straight));
+    matTar=mix(matTar,vec3(.22,.19,.155)*(.54+.46*grit),smoothstep(3.32,4.02,a+.2*(n4-.5))*.83);
+    float feather=smoothstep(${(LENGTH-9).toFixed(1)},${LENGTH.toFixed(1)},s+4.*(n4-.5)+.9*n5);
+    tar=mix(matTar,vec3(.31,.255,.19)*(.39+.62*grit),feather);
+    `:''}
     col = mix(col, tar, paving);
     bump = mix(bump, (texture2D(tGroundN, uv / 0.85).xy - 0.5) * 0.42, paving);
     gRough = mix(gRough, 0.83 - 0.08 * wear, paving);
@@ -799,6 +820,12 @@ const TERRAIN_ALBEDO = /* glsl */`
     col = mix(col,vec3(0.42,0.306,0.181)*(0.51+0.49*sand-0.31*rut+0.22*(n3-0.5)),split);
     bump *= 1.0-0.42*split;
   }
+  ${path&&sector==='namco'?`
+  float verge=smoothstep(3.65,4.14,abs(lat)+.21*(n4-.5));
+  float aggregate=lum(texture2D(tGravel,uv/1.8).rgb / M_GRAVEL);
+  vec3 shoulder=mix(vec3(.156,.135,.11),vec3(.28,.234,.18),n2)*clamp(.42+aggregate*.58,.48,1.59);
+  col=mix(col,shoulder,verge*.85);
+  `:''}
   // 雨后路面变深，积雪优先覆盖路肩并保留车辙。
   ${highlighted?`if(abs(lat)>4.2) {
     col*=mix(vec3(1.),vec3(${({g109:'1.13,1.01,.76',g219:'1.28,.78,.6',g318:'.66,1.15,.72',namco:'.85,1.11,.93',wild:'1.14,1.03,.87',kailash:'.99,.95,.85',everest:'1.17,1.06,.95'})[sector]}),smoothstep(4.2,9.,abs(lat)));
@@ -1458,6 +1485,10 @@ void main() {
   ${isGlacier && sector!=='g318' ? 'body = mix(body,vec3(0.075,0.51,0.59),0.61);' : ''}
   float sandbar = texture2D(tNoise,p/42.+g*.08).g;
   body=mix(body,vec3(.30,.44,.31)*(.54+sandbar*.68),.48*(1.-smoothstep(.13,1.32,depth)));
+  ${path&&sector==='namco'?`
+    body=mix(vec3(.09,.41,.42),vec3(.006,.128,.235),smoothstep(.2,4.5,depth+shimmer*.5));
+    body*=.88+.21*shimmer+.08*sandbar;
+  `:''}
   body *= (0.9 + 0.22 * gust) * cloudShade(vW);
 
   vec3 refl = sky(R) * vec3(0.72, 0.87, 0.98);

@@ -222,6 +222,10 @@ def bake(key,length,ids):
         samples=np.column_stack([en,z,altitude,s,compressed,H]).round(2).tolist(),
         trace=[[*px(*p),int(r)] for p,r in zip(ll,m)])
 checks=json.loads((root/'free-assets.json').read_text('utf8'))
-result={key:bake(key,*row) for key,row in routes.items()}
+# The high resolution Nam Co dataset is baked separately by bake-namco.py.
+# Retain it when rebuilding the other six routes.
+saved=root/'data/expeditions.json'
+existing=json.loads(saved.read_text('utf8')).get('namco',{}) if saved.exists() else {}
+result={key:(existing if key=='namco' and 'namco' in existing else bake(key,*row)) for key,row in routes.items()}
 (root/'data/expeditions.json').write_text(json.dumps(result,separators=(',',':'),ensure_ascii=False)+'\n',encoding='utf8')
 (root/'free-assets.json').write_text(json.dumps(checks,indent=2,ensure_ascii=False)+'\n',encoding='utf8')

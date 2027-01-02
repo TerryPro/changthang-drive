@@ -36,6 +36,6 @@ const args=[':app:assemblePersonal','--console=plain','--max-workers=4'];
 if(win)run(env.ComSpec||'cmd.exe',['/d','/c','gradlew.bat',...args],android);
 else run('sh',['gradlew',...args],android);
 mkdirSync(output,{recursive:true});
-const apk=path.join(output,'Changthang-6.1'+(local?'-Mate70':'')+'.apk');
+const apk=path.join(output,'Changthang-6.3'+(local?'-Mate70':'')+'.apk');
 copyFileSync(path.join(android,'app/build/outputs/apk/personal/app-personal.apk'),apk);
 console.log('已生成个人测试包',apk,(statSync(apk).size/1048576).toFixed(1),'MiB');

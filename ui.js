@@ -226,7 +226,7 @@ export function createUI(action, input, settings, options, configure, journal, j
     $('line-mode').textContent=(route.original?'原长驾驶':'精华驾驶')+' · '+route.total/1000+' km';
     $('arrival-time').title='按剩余模拟路程与目标速度估算，不含停留';
   }
-  document.title = 'V6.0 · ' + route.title + ' · ' + route.goal;
+  document.title = 'V6.3 · ' + route.title + ' · ' + route.goal;
 
   // ---------- 触屏：按指针计数，支持多指 ----------
   const holds = [...root.querySelectorAll('[data-hold]')].map((button) => ({

@@ -5,7 +5,7 @@
 //   forward = (sin h, 0, -cos h), right = (cos h, 0, sin h), Object3D yaw = -h.
 //   steer > 0 turns right. Positive pitch = nose up, positive roll = right side up.
 import { createPowertrain, modes } from './powertrain.js';
-import { route, waterLevel } from './route.js';
+import { route, belowWater } from './route.js';
 import { createAmbience } from './ambience.js';
 import { createEngine, waterAt } from './experience.js';
 import * as THREE from 'three';
@@ -320,7 +320,8 @@ export function createDrive(scene, car, obstacles = [], motorSample=null) {
       // Keep exploration on solid ground, out of the lake bed and steep cliffs.
       if(drive.explore && Math.abs(x-roadX(-z))>5 && Math.abs(x-spurX(-z))>5){
         const floor=ground(x,z),prior=ground(oldX,oldZ);
-        if((floor<waterLevel-.16 && floor<prior) || Math.abs(floor-prior)>.78*travel/n+.00001){
+        const world=path?path.point(-z,x):{x,z};
+        if((belowWater(world.x,world.z,floor,-.16) && floor<prior) || Math.abs(floor-prior)>.78*travel/n+.00001){
           x=oldX;z=oldZ;drive.speed=vLat=0;drive.blockedTerrain=true;break;
         }
       }

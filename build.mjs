@@ -1,4 +1,5 @@
 // 打包成可直接双击的单文件：羌塘无人区.html
+import {namcoPack} from './model/namco-pack.mjs';
 import * as esbuild from 'esbuild';
 import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
@@ -85,6 +86,7 @@ for(const [name,digest] of Object.entries(allowed)){
 }
 
 // import assets from 'game-assets' => { 'sky.webp': 'data:image/webp;base64,...', ... }
+const locationPhotos=await namcoPack(process.env.CHANGTHANG_PHOTOS);
 const gameAssets = {
   name: 'game-assets',
   setup(build) {
@@ -114,6 +116,7 @@ const gameAssets = {
         }
         if(!(MOBILE&&localTank&&name==='tank-parts.glb'))await include(name,data);
       }
+      for(const {key,file} of locationPhotos)await include(key,await readFile(file));
       if (localTank) {
         // Private inputs live outside the audited public asset directory.
         for (const file of ['vehicle.glb','1.jpg','2.jpg','3.jpg','4.jpg','6.jpg']) {
@@ -196,7 +199,7 @@ const parts = {
   STYLE: safeStyle(css.outputFiles[0].text),
 };
 let page = template;
-if (localTank) page = page.replace('<title>羌塘无人区', '<title>羌塘无人区 V6.0 写实版（本地）');
+if (localTank) page = page.replace('<title>羌塘无人区', '<title>羌塘无人区 V6.3 写实版（本地）');
 let jsName;
 if (split) {
   const tag = '<script>/*BUNDLE*/</script>';
@@ -215,6 +218,8 @@ ${localTank ? 'Private build. 3D66 model 24328785 and textures are excluded from
 - sky.webp: "Everestpanoram.jpg" by W. Mason Fuller (public domain), Kloppenheim 06 and Kloofendal 48d Partly Cloudy (Poly Haven, CC0).
 - Ground textures: dry_ground_rocks, rocky_trail, gravelly_sand, cliff_side, brown_mud_rocks_01 (Poly Haven, CC0).
 - V5 seven scenic sectors and V3 relief and tracks produced using Copernicus WorldDEM-90 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.
+- X105 Nam Co terrain produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA. All rights reserved.
+- X105 route, water and local ways © OpenStreetMap contributors, ODbL 1.0. https://github.com/TerryPro/changthang-drive/blob/main/data/expeditions.json
 - Atlas: ESA WorldCover project 2020–2021. Contains modified Copernicus Sentinel data (2020, 2021) processed by ESA WorldCover consortium, CC BY 4.0. https://esa-worldcover.org/en/data-access
 - Adapted OSM atlas database: https://github.com/TerryPro/changthang-drive/blob/main/data/atlas.json (ODbL 1.0)
 - Road data © OpenStreetMap contributors (ODbL 1.0). https://www.openstreetmap.org/copyright
@@ -224,6 +229,10 @@ ${localTank ? 'Private build. 3D66 model 24328785 and textures are excluded from
 - Vehicle sound: original loop source generated with Sound.
 - HD edition uses Poly Haven asphalt_04, rocky_trail, dry_ground_rocks, cliff_side, brown_mud_rocks_01, snow_01 (CC0), Basis Universal (Apache 2.0) and meshoptimizer (MIT).
 - Driving music: three original instrumentals generated with Sound, mixed for this game.
+
+Nam Co reference images from Wikimedia Commons. Each retains its separate license.
+The mapped lettering on the 3D pass stone adapts the image by 白云悠悠, CC BY-SA 3.0. The mapped face is shared under the same terms.
+${safeComment(locationPhotos.map(({photo:p})=>[p.title,p.author,p.source,p.license,p.terms].join(' | ')).join('\n'))}
 
 Third-party licenses
 

@@ -320,8 +320,14 @@ export const { length: LENGTH, roadX, roadY } = route;
 
 // Horizontal water datum for the adapted river / glacial lake basin.
 export const lakeRoad=['namco','g219','kailash'].includes(sector);
-export const waterLevel=survey?(lakeRoad?19:-500):lakeRoad?0:geoMode && isPass
+export const waterLevel=survey?(route.sheet.namco?.levels[+route.original]??(lakeRoad?19:-500)):lakeRoad?0:geoMode && isPass
   ? Math.min(...Array.from({length:55},(_,i)=>roadY(4620+i*50)))-4 : 0;
+
+// A low elevation on the southern approach is not a lake. The signed
+// shoreline field is shared by render, driving, walking and object placement.
+export function belowWater(x,z,h,clearance=0){
+  return h<waterLevel+clearance && (!route.sheet?.namco || (path.shoreDistance?.(x,z)??Infinity)<=0);
+}
 
 // 支路以中心线法向距离描述，地形、着色、碰撞、地图、存档共用。
 export const spurs = [

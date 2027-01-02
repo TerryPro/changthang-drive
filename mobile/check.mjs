@@ -88,4 +88,16 @@ try {
   assert(await page.locator('.pedals .gas').isVisible());
   assert.deepEqual(errors,[]);
   console.log('PASS pause, back, sensor fallback, passenger view and WebGL');
+  await page.tap('#field-open');
+  await page.tap('[data-focus="52543326"]');
+  await page.waitForFunction(()=>document.querySelector('#field-dialog canvas').style.visibility!=='hidden');
+  assert(await page.locator('#field-dialog canvas').isVisible());
+  if(existsSync(path.join(root,'media','namco-52543326.jpg'))){
+    await page.locator('#field-dialog figure img').evaluate(i=>i.decode());
+    assert.equal(await page.locator('#field-dialog figure img').getAttribute('src'),'media/namco-52543326.jpg');
+  }
+  assert.equal(await back(),false);
+  await page.waitForFunction(()=>!game.state.paused);
+  assert.deepEqual(errors,[]);
+  console.log('PASS mobile landmark comparison and return');
 }finally{await browser.close()}

@@ -1,11 +1,11 @@
 import * as T from 'three';
-import {path,route,sector,LENGTH,isPass,spurOffset,roadY,waterLevel} from './route.js';
+import {path,route,sector,LENGTH,isPass,spurOffset,roadY,belowWater} from './route.js';
 import {firTree,firMaterial} from './alpine.js';
 import {heightAt} from './terrain.js';
 
 // All rigid details are registered in the metre frame, independent of the
 // reference map ratio. Group by short sections for shadow and mirror culling.
-export function createPassDetails(scene,land){
+export function createPassDetails(scene,land,namco){
   const root=new T.Group();root.name='沿途设施';scene.add(root);
   const obstacles=[],batches=[];
   const cube=new T.BoxGeometry(),forest=sector==='g318';
@@ -72,7 +72,8 @@ export function createPassDetails(scene,land){
         if(Math.abs(d-spurOffset(at))<9)continue;
         const p=path.point(at,d),near=path.nearest(p.x,p.z);
         if(!near||Math.abs(near.d)<8||Math.abs(near.d-spurOffset(near.s))<7)continue;
-        const y=heightAt(p.x,p.z);if(y<=waterLevel+.2)continue;
+        const y=heightAt(p.x,p.z);if(belowWater(p.x,p.z,y,.2))continue;
+        if(path.groundCover&&(at>LENGTH-12||rand()>(at>route.station(31500)?.12:.48)))continue;
         if(forest&&route.altitude(at)<4370&&rand()<.8){
           const h=.58+rand()*.92,width=h*(.82+rand()*.48);
           piece(canopy,p,y-.34,width,h,width,[0xc6d0c3,0xfffcec,0xdadeb3][i%3],rand()*6.28,(rand()-.5)*.1,bark);
@@ -94,8 +95,9 @@ export function createPassDetails(scene,land){
   }
   const verge=grasses(root,land.tuft);
   const markers=scenicSigns(root,land.boulder);
+  if(namco)obstacles.push(...namco.obstacles);
   return {obstacles,update(dt,station){
-    markers(dt,station);verge(station);
+    markers(dt,station);verge(station);namco?.update(dt,station);
     for(const b of batches)for(const m of b.meshes){
       const dist=Math.abs(b.s-station);
       m.visible=dist<(m.geometry===stone?480:sector==='g318'?1200:880);
@@ -130,7 +132,8 @@ function grasses(root,tuft){
         const p=path.point(at,d),near=path.nearest(p.x,p.z);
         if(!near||Math.abs(near.d)<5.05)continue;
         const y=heightAt(p.x,p.z);
-        if(y<waterLevel+.2)continue;
+        if(belowWater(p.x,p.z,y,.2))continue;
+        if(path.groundCover&&(at>LENGTH-8||random()>path.groundCover(p.x,p.z)*1.2+.06))continue;
         const size=(.52+random()*.67)*(dry?.66:1);
         dummy.position.set(p.x,y-.035,p.z);dummy.rotation.set(0,random()*6.28,0);
         dummy.scale.set(size*1.8,size,size*1.4);dummy.updateMatrix();
@@ -148,7 +151,7 @@ function scenicSigns(root,boulder){
   const steel=new T.MeshStandardMaterial({color:0xb2babb,metalness:.6,roughness:.51});
   const poles=new T.CylinderGeometry(.045,.065,1,8);
   const markers=[],streamers=[];
-  const pass=({namco:21557,everest:21625,g318:4075})[sector];
+  const pass=({everest:21625,g318:4075})[sector];
   function post(at,x,z,h){
     const m=new T.Mesh(poles,steel);
     m.position.set(x,h/2-.2,z);m.scale.y=h+.4;m.castShadow=true;at.add(m);
@@ -160,6 +163,7 @@ function scenicSigns(root,boulder){
     group.name='路标 · '+Math.round(route.distanceAt(s));markers.push([s,group]);root.add(group);return group;
   }
   for(const [j,stage] of route.stages.entries()){
+    if(route.sheet.namco&&j!==0&&j!==4)continue;
     const station=j===0?100:stage.s-84,roadside=place(station,5.94);
     const canvas=document.createElement('canvas');canvas.width=768;canvas.height=356;
     const ctx=canvas.getContext('2d');
@@ -167,7 +171,7 @@ function scenicSigns(root,boulder){
     ctx.fillStyle=isPass?'#146458':'#385976';ctx.beginPath();ctx.roundRect(5,5,758,346,24);ctx.fill();
     ctx.strokeStyle='#dbeadc';ctx.lineWidth=8;ctx.beginPath();ctx.roundRect(15,15,738,326,20);ctx.stroke();
     ctx.fillStyle='#f1f2df';ctx.textAlign='center';ctx.font='bold 102px Microsoft YaHei';
-    ctx.fillText(stage.name,387,150,625);ctx.fillRect(80,192,610,4);
+    ctx.fillText(route.sheet.namco?(j===0?'那根拉山口':'纳木湖镇方向'):stage.name,387,150,625);ctx.fillRect(80,192,610,4);
     ctx.font='600 47px Arial';ctx.fillText(route.subtitle+'   /   '+(route.distanceAt(stage.s)/1000).toFixed(1)+' km',384,279,620);
     const tex=new T.CanvasTexture(canvas);tex.colorSpace=T.SRGBColorSpace;tex.anisotropy=4;
     const face=new T.Mesh(new T.BoxGeometry(3.22,1.5,.065),new T.MeshStandardMaterial({map:tex,roughness:.64,emissiveMap:tex,emissive:0x494949}));

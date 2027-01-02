@@ -74,3 +74,8 @@
 #travel-tabs{flex-wrap:wrap;gap:0 18px}
 #tour #travel-tabs button{font-size:13px;padding:8px 0}
 @media(max-width:620px){#travel-tabs button{flex-basis:26%}#camp-tools{max-width:calc(100vw - 148px)}}
+
+#arrival-views{display:flex;gap:7px;padding:4px;background:#0a1927bb;border:1px solid #ffffff29;border-radius:25px}
+#arrival-views button{font-size:13px;background:#102736e6;color:#ffda98}
+#arrival-views button:hover{background:#284350}
+@media(max-height:540px){#walk{gap:6px}#arrival-views button{padding:7px 12px}}

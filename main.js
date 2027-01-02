@@ -22,6 +22,8 @@ import { path, survey, LENGTH, isPass, route, roadX, stages, stageAt } from './r
 import { createJourney } from './journey.js';
 import { createNature, createTracks } from './nature.js';
 import { createTerrain, heightAt } from './terrain.js';
+import {referenceView} from './namco-views.js';
+import {createNamcoLandmarks} from './namco-landmarks.js';
 import {createPassDetails} from './road-furniture.js';
 import { createLandmarks } from './landmarks.js';
 import { createVehicle } from './vehicle.js';
@@ -556,8 +558,8 @@ function action(name) {
         state.walking=false;camp.fold();walk.end();state.cockpit=state.beforeWalk;
         document.getElementById('ui').hidden=false;
       }else{
-        if(frozen()||state.finished||Math.abs(drive.speed)>.08)return;
-        if(!walk.start(carHeading())){ui.toast('车旁空间不足，请重新停车');return;}
+        if(frozen()||(state.finished&&!route.sheet?.namco)||Math.abs(drive.speed)>.08)return;
+        if(!walk.start(carHeading(),state.finished)){ui.toast('车旁空间不足，请重新停车');return;}
         state.beforeWalk=state.cockpit;
         stopAutopilot();state.cruise=false;state.cockpit=false;state.drone=0;
         if(drive.engine.phase==='running')drive.ignition();
@@ -978,11 +980,11 @@ const lightRight = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), 
 const lightUp = new THREE.Vector3().crossVectors(SUN_DIR, lightRight);
 
 // 阴影框跟车；按阴影贴图的纹素对齐移动，避免行驶时阴影边缘闪烁。
-function followSun() {
+function followSun(position=chassis.position) {
   lightRight.set(SUN_DIR.z,0,-SUN_DIR.x).normalize();
   lightUp.crossVectors(SUN_DIR,lightRight);
   const texel = SHADOW_SPAN / sun.shadow.mapSize.x;
-  const target = sun.target.position.copy(chassis.position);
+  const target = sun.target.position.copy(position);
   const r = target.dot(lightRight), u = target.dot(lightUp);
   target.addScaledVector(lightRight, Math.round(r / texel) * texel - r);
   target.addScaledVector(lightUp, Math.round(u / texel) * texel - u);
@@ -1083,6 +1085,7 @@ function step(dt) {
 
 function updateUI() {
   if (!state.ready) return;
+  if(state.finished&&route.sheet?.namco)document.getElementById('arrive-walk').disabled=Math.abs(drive.speed)>.08;
   routePhotos?.(drive.s,frozen()||state.hidden||state.walking||state.finished);
   ui.update({
     s: drive.s, x: chassis.position.x, lateral:drive.lateral, startMeters: state.startMeters,
@@ -1128,6 +1131,32 @@ function render() {
   sky.updateMatrixWorld();
   if (firstMirrorFrame) cinema(settings,state,vehicle,drive);
   equipment.parking(state); // 刚进车内：本帧就显示镜像
+}
+
+// One on-demand shot while the game is paused. Never reset the car or
+// mutate the player's station, weather, save, elapsed time or camera.
+function renderReference(photo,spot,output){
+  const {eye,target,s,fov,label,detail}=referenceView(photo,spot);
+  const cam=new THREE.PerspectiveCamera(fov,4/3,.18,FAR);
+  cam.layers.enable(1);cam.position.copy(eye);cam.lookAt(target);cam.updateMatrixWorld();
+  const w=Math.min(Math.floor(canvas.height*4/3),canvas.width,mobile?720:1056);
+  const h=Math.floor(w*.75),dpr=renderer.getPixelRatio();
+  const previous=renderer.getViewport(new THREE.Vector4());
+  const buffer=renderer.getRenderTarget(),visible=chassis.visible;
+  try{
+    chassis.visible=false;
+    land.update(0,cam);props.update(0,s);relief.update(s);
+    sky.position.copy(eye);sky.updateMatrixWorld();followSun(eye);
+    renderer.setRenderTarget(null);renderer.setViewport(0,0,w/dpr,h/dpr);
+    renderer.render(scene,cam);
+    output.width=w;output.height=h;
+    output.getContext('2d').drawImage(canvas,0,canvas.height-h,w,h,0,0,w,h);
+  }finally{
+    chassis.visible=visible;renderer.setRenderTarget(buffer);renderer.setViewport(previous);
+    sky.position.copy(camera.position);sky.updateMatrixWorld();followSun();
+    land.update(0,camera);props.update(0,drive.s);relief.update(drive.s);render();
+  }
+  return {label,detail};
 }
 
 function resize() {
@@ -1193,7 +1222,8 @@ async function boot({fresh=false,seat='manual'}={}) {
   nature = await createNature(scene,assets);
   tracks = createTracks(scene,chassis);
   journey = createJourney(scene);
-  props = path ? createPassDetails(scene,land) : createLandmarks(scene, land.rock);
+  const sites=route.sheet?.namco?createNamcoLandmarks(scene,land,assets['namco-52543326.jpg']):null;
+  props = path ? createPassDetails(scene,land,sites) : createLandmarks(scene, land.rock);
   progress('正在准备座舱和驾驶系统',83);
   attachVehicle();
   scene.add(chassis);
@@ -1204,7 +1234,11 @@ async function boot({fresh=false,seat='manual'}={}) {
   drive=createDrive(scene,chassis,obstacles,assets['motor.wav']);
   equipment=createEquipment(scene,chassis,drive,renderer);
   const outdoor=path?obstacles.map(o=>({...path.point(-o.z,o.x),r:o.r})):obstacles;
+  if(sites)outdoor.push(...sites.walking);
   walk=createWalk(chassis,outdoor,()=>action('walk'));
+  document.getElementById('arrival-views').addEventListener('click',e=>{
+    if(e.target.tagName==='BUTTON'&&state.walking){camp.fold();updateCamera(0);land.update(0,camera)}
+  });
 
   album=memories(journal,state,drive,save,ui.toast);
   const morning=()=>{
@@ -1258,10 +1292,12 @@ async function boot({fresh=false,seat='manual'}={}) {
   state.seconds = journal.resume.seconds;
   state.started = state.seconds > 0;
   state.startMeters = journal.resume.start;
-  if(path && route.id==='namco' && assets.routePhotos){
+  if(route.sheet?.namco){
+    document.getElementById('arrive-walk').hidden=false;
+    document.getElementById('walk-return').textContent='返回车辆';
     try{
-      const {createRoutePhotos}=await import(assets.routePhotos);
-      routePhotos=await createRoutePhotos({route,action,state,jump});
+      const {createRoutePhotos}=await import('./model/route-photos.js');
+      routePhotos=await createRoutePhotos({route,action,state,jump,assets,compare:renderReference});
     }catch(error){console.warn('沿途实拍未载入',error)}
   }
   state.ready = true;
@@ -1294,6 +1330,9 @@ async function boot({fresh=false,seat='manual'}={}) {
   let last = performance.now(), due=last;
   const frame = (now) => {
     if (failed) return;
+    if(routePhotos?.showing()){
+      last=due=now;requestAnimationFrame(frame);return;
+    }
     const target=mobile&&settings.limit==='balanced'?30:60;
     if(mobile){
       const interval=1000/(frozen()?15:target);

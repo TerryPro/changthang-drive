@@ -1,5 +1,6 @@
 import * as T from 'three';
 import {path,route,sector,roadY,spurOffset,waterLevel,spurs,LENGTH,isPass} from './route.js';
+import {makeAccess} from './namco-site.js';
 import {clamp} from './expedition.js';
 import {boundsFor} from './visibility.js';
 import {cloudGLSL} from './atmosphere.js';
@@ -21,10 +22,18 @@ export async function loadSurvey(assets){
   const response=await fetch(assets['survey-'+sector+'.bin']);
   if(!response.ok)throw Error('线路高程数据不可用');
   const fields=route.sheet.layouts,raw=new Int16Array(await response.arrayBuffer());
-  if(raw.length!==fields.reduce((a,f)=>a+f[3]*f[4],N*N))throw Error('线路高程长度错误');
+  const cells=fields.reduce((sum,f)=>sum+f[3]*f[4],0);
+  if(raw.length!==N*N+cells*(route.sheet.namco?2:1))throw Error('线路高程长度错误');
   const start=N*N+(route.original?fields[0][3]*fields[0][4]:0);
   const terrain=sampler(raw.subarray(start),fields[+route.original]);
   const dem=raw.subarray(0,N*N);
+  if(route.sheet.namco){
+    const layout=fields[+route.original],count=layout[3]*layout[4];
+    const bytes=new Uint8Array(raw.buffer,(start+cells)*2,2*count);
+    const ndvi=sampler(bytes,layout),coast=sampler(bytes.subarray(count),layout);
+    path.shoreDistance=(x,z)=>(coast(x,z)-128)*2;
+    path.groundCover=(x,z)=>ndvi(x,z)/255;
+  }
   return {terrain,dem};
 }
 
@@ -44,8 +53,14 @@ export function createHorizon(scene,dem,material){
   mat.fragmentShader='uniform vec3 surveyEye;\n'+mat.fragmentShader
     .replace('world.y-cameraPosition.y','world.y-surveyEye.y')
     .replace('fog=max(fog,smoothstep(.32,.89,cover));','fog=max(fog,smoothstep(.32,.89,cover)); fog=mix(.79,fog,smoothstep(900.,3400.,range));')
-    .replace('.000043+.00018*cover','.000018+.00018*cover')
+    .replace('.000043+.00018*cover',route.sheet.namco?'.000008+.00018*cover':'.000018+.00018*cover')
     .replace('vec3 color=albedo*','if(info.y<-.5)albedo=vec3(.018,.235,.32);\nvec3 color=albedo*');
+  if(route.sheet.namco)mat.fragmentShader=mat.fragmentShader
+    .replace('.000008+.00018*cover','.000005+.00011*cover')
+    .replace('fog+=.21*','fog+=.085*')
+    .replace('vec3 color=albedo*',`
+        if(info.y>=-.5)albedo=mix(albedo,vec3(.88,.93,1.)*(.68+.38*grain),smoothstep(4990.,5460.,info.x)*.46);
+        vec3 color=albedo*`);
   const geometry=new T.BufferGeometry(),xyz=[],biome=[],indices=[];
   // Denser sampling near the road, every second DEM post at the periphery.
   const rows=[];
@@ -131,17 +146,24 @@ export function createHorizon(scene,dem,material){
 const palettes={
   wild:[0x997654,0xb29868,0x787674],g109:[0x988162,0x949356,0x756d62],
   g318:[0x675947,0x687943,0x575755],g219:[0xbe805a,0xae9466,0x955646],
-  namco:[0x937e57,0x8e9d56,0x716861],everest:[0xad805f,0xa69368,0x8b7668],
+  namco:[0x937f64,0x607334,0x655650],everest:[0xad805f,0xa69368,0x8b7668],
   kailash:[0xaf8761,0xa29a63,0x7c6864]
 };
 
-function groundMaterial(uniforms){
+function groundMaterial(uniforms,access){
   const mat=new T.MeshStandardMaterial({roughness:.97,vertexColors:true,envMapIntensity:.12});
+  mat.name='MAT_Plateau_Soil';
   mat.onBeforeCompile=sh=>{
+    if(access){
+      sh.uniforms.apron={value:access.mask};
+      sh.uniforms.lakeDatum={value:waterLevel};
+      sh.uniforms.apronOrigin={value:access.origin};
+    }
     Object.assign(sh.uniforms,uniforms);
     sh.vertexShader='varying vec3 groundPos;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\ngroundPos=position;');
     sh.fragmentShader=`varying vec3 groundPos;
       uniform sampler2D tGround,tRock,tGravel,tNoise,tGroundN;
+      ${access?'uniform sampler2D apron; uniform vec2 apronOrigin; uniform float lakeDatum;':''}
       uniform float wet,flurry;
       ${cloudGLSL}\n`+sh.fragmentShader.replace('#include <map_fragment>',`
       vec2 uv=groundPos.xz;
@@ -155,6 +177,23 @@ function groundMaterial(uniforms){
       vec3 detail=mix(mix(soil*3.5,gravel*3.,mask),rock*3.1,steep);
       float stria=sin(groundPos.y*.93+groundPos.x*.22+mask*11.);
       diffuseColor.rgb*=clamp(.49+detail*1.21,.35,1.72)*(.63+.38*mask+.32*mottling+steep*stria*.19);
+      ${access?`
+      vec2 local=uv-apronOrigin;
+      if(dot(local,local)<1450000.){
+        float above=groundPos.y-lakeDatum;
+        float swash=1.-smoothstep(.4,1.45,above+.15*(mask-.5));
+        vec3 grit=texture2D(tGravel,uv/1.48).rgb;
+        vec3 mineral=vec3(.23,.22,.21)*clamp(.32+3.1*grit,.38,1.91);
+        float shore=1.-smoothstep(2.,7.,above+mottling);
+        diffuseColor.rgb=mix(diffuseColor.rgb,mineral*(.58+.5*mask)*(1.-.46*swash)/max(vColor.rgb,vec3(.09)),shore*.89);
+      }
+      vec2 auv=(local*vec2(1.,-1.)+vec2(864.,288.))/vec2(1024.,512.);
+      if(all(greaterThan(auv,vec2(0.)))&&all(lessThan(auv,vec2(1.)))){
+        float accessMask=texture2D(apron,auv+(mottling-.5)*vec2(.0009,.0018)).r;
+        vec3 dust=mix(vec3(.72,.68,.6),vec3(1.91,2.04,2.36),accessMask);
+        diffuseColor.rgb=mix(diffuseColor.rgb,dust*(.55+.25*mottling+2.1*gravel),smoothstep(.1,.84,accessMask));
+      }
+      `:''}
       diffuseColor.rgb=mix(diffuseColor.rgb*(1.-wet*.38),vec3(.74,.84,.96)*(.7+.5*mask),flurry*(1.-.83*steep));
       diffuseColor.rgb*=cloudShade(groundPos);
     `).replace('#include <fog_fragment>',`
@@ -175,31 +214,36 @@ const TILE=240;
 // Stream a moving window of DEM tiles. Tile resolution is tied to road
 // proximity, not the frame, so there are no LOD switches in the foreground.
 export function createSurveyWorld(scene,fields,uniforms,roadMat,waterMat,noise){
-  const {terrain}=fields,mat=groundMaterial(uniforms);
+  const access=route.sheet.namco?makeAccess():null;
+  const {terrain}=fields,mat=groundMaterial(uniforms,access);
   const landscape=new T.Group(),water=new T.Group();
   landscape.name='Highland terrain';water.name='lake';scene.add(landscape,water);
   const tiles=new Map(),ribbons=[],roadCells=new Set();
   const [dry,grass,rock]=palettes[sector].map(v=>new T.Color(v));
   const snowline=({namco:5260,everest:5260,g318:4550,g109:5020,wild:5480,kailash:5230,g219:5660})[sector];
   const snow=new T.Color(0xdce7f0),tint=new T.Color();
+  const beach=new T.Color(0xa09080),shale=new T.Color(0x796d64);
   const key=(a,b)=>a*65536+b;
   const fill=(x,z)=>terrain(x,z)*.25;
-  const height=(x,z,cut=false)=>{
+  const terrainAt=(x,z,cut)=>{
     const raw=fill(x,z),near=path.nearest(x,z);
     const t=noise(x/57,z/57),q=noise(x/17,z/17);
-    const land=raw+(t*2.6+q*.65+noise(x/5,z/5)*.26)*smooth(waterLevel,waterLevel+9,raw);
+    const coast=path.shoreDistance?.(x,z);
+    const relief=coast==null?smooth(waterLevel,waterLevel+9,raw):smooth(0,140,coast)*.55;
+    const land=raw+(t*2.6+q*.65+noise(x/5,z/5)*.26)*relief;
     if(!near||near.distance>96)return land;
     const {d,s}=near,b=spurOffset(s),lat=Math.min(Math.abs(d),Math.abs(d-b));
     const y=path.surface(s,d);
     if(near.distance>Math.abs(d)+2)return land;
     if(!cut&&lat<5.5)return y;
-    const roadbed=roadY(s)-.42+q*.06;
+    const roadbed=roadY(s)-(path.groundCover ? .29 : .42)+q*.06;
     const extent=b?12:8;
-    const blend=smooth(extent,54,lat);
+    const blend=smooth(extent,path.groundCover?39:54,lat);
     const shoulder=roadbed+smooth(7,17,lat)*noise(x/5,z/5)*.45;
     const verge=mix(shoulder,land,blend);
     return cut?verge:mix(y,verge,smooth(5.5,8,lat));
   };
+  const height=access?(x,z,cut=false)=>access.pad(x,z,terrainAt(x,z,cut)):terrainAt;
   path.height=height;
   const pavement=path.surface;
   path.driveSurface=(s,d)=>{
@@ -212,7 +256,9 @@ export function createSurveyWorld(scene,fields,uniforms,roadMat,waterMat,noise){
       roadCells.add(key(Math.floor((p.x+x)/TILE),Math.floor((p.z+z)/TILE)));
   }
   function makeTile(tx,tz){
-    const shapes=[],dist=roadCells.has(key(tx,tz))?4:16;
+    const atEnd=access&&Math.hypot((tx+.5)*TILE-access.origin.x,(tz+.5)*TILE-access.origin.y)<310;
+    const shoreTile=access&&Math.hypot((tx+.5)*TILE-access.origin.x,(tz+.5)*TILE-access.origin.y)<970;
+    const shapes=[],dist=roadCells.has(key(tx,tz))||atEnd?4:shoreTile?8:16;
     const rows=TILE/dist+1,count=rows*rows,extra=(rows-1)*4;
     const g=new T.BufferGeometry(),xyz=new Float32Array((count+extra)*3);
     const colors=new Float32Array(xyz.length),ids=[],wet=[],depth=new Float32Array(count);
@@ -223,14 +269,25 @@ export function createSurveyWorld(scene,fields,uniforms,roadMat,waterMat,noise){
       xyz[3*k]=x;xyz[3*k+1]=h;xyz[3*k+2]=z;
       const a=noise(x/200,z/200),b=noise(x/45,z/45);
       const slope=Math.hypot(fill(x+10,z)-fill(x-10,z),fill(x,z+10)-fill(x,z-10))/20;
-      const cover=smooth(-.72,.58,a+.36*b)*(1-smooth(.16,.6,slope));
+      const coast=path.shoreDistance?.(x,z);
+      const meadow=path.groundCover?clamp(Math.sqrt(path.groundCover(x,z))*1.15+.23*a+.14*b,0,1):smooth(-.72,.58,a+.36*b);
+      const cover=meadow*(1-smooth(.16,.6,slope));
       tint.copy(dry).lerp(grass,cover).lerp(rock,smooth(.15,.54,slope+.12*b));
       tint.multiplyScalar(.76+.12*b+.12*a);
       const near=dist===4?path.nearest(x,z):null;
       const altitude=near?route.altitude(near.s)+h-roadY(near.s):h+route.baseAltitude;
       tint.lerp(snow,smooth(snowline-65,snowline+115,altitude+68*a+26*b)*(1-smooth(.44,1,slope)));
+      if(coast!=null){
+        const terrace=smooth(0,85,coast)*(1-smooth(105,250,coast));
+        tint.multiplyScalar(.94+.09*noise(x/13,z/13)+.07*noise(x/39,z/39));
+        tint.lerp(beach,terrace*(.34+.19*a));
+        // Bare rock and talus near the pass, a pale gravel margin at the lake.
+        const ridge=smooth(4910,5170,altitude)*(1-smooth(5220,5300,altitude));
+        tint.lerp(shale,ridge*(.44+.16*b)*(1-cover));
+        tint.lerp(beach,(1-smooth(5,140,coast))*(.86+.13*a));
+      }
       tint.toArray(colors,k*3);
-      depth[k]=waterLevel-h;
+      depth[k]=coast==null?waterLevel-h:Math.min(waterLevel-h,-coast*.14);
       if(i&&j){
         const l=k-rows-1,r=k-rows;
         ids.push(l,k-1,r,r,k-1,k);
@@ -305,7 +362,8 @@ export function createSurveyWorld(scene,fields,uniforms,roadMat,waterMat,noise){
     m.matrixAutoUpdate=false;m.renderOrder=-.5;landscape.add(m);
     ribbons.push(m);
   }
-  for(let i=-60;i<LENGTH+60;i+=240)ribbon(i,Math.min(i+240,LENGTH+60),false);
+  const terminal=LENGTH+(route.sheet.namco?0:60);
+  for(let i=-60;i<terminal;i+=240)ribbon(i,Math.min(i+240,terminal),false);
   for(const b of spurs)ribbon(b.start,b.end,true);
   let priorX,priorZ,scale=1,pending=[];
   function update(dt,camera){
