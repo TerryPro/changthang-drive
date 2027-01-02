@@ -1,0 +1,13 @@
+{
+  "$schema": "https://wails.io/schemas/config.v2.json",
+  "name": "ChangthangDrive",
+  "outputfilename": "ChangthangDrive",
+  "frontend:dir": "host",
+  "assetdir": "host",
+  "info": {
+    "companyName": "Changthang Drive",
+    "productName": "羌塘驾驶",
+    "productVersion": "7.1.3",
+    "comments": "Changthang Drive HD"
+  }
+}

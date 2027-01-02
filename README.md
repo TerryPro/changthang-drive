@@ -157,6 +157,12 @@
 
 `ALIGNMENT` 可设为 `scenic`、`original` 或 `highlights`，`START` 为模拟驾驶起点，单位米。`WIDTH`、`HEIGHT` 可调整测试像素数，`BENCH_DIR` 可修改报告和截图目录，默认为 `.tools/bench/`。固定轨迹模式还可用 `SOURCE` 指定另一份源码目录进行对照，车辆和纹理取自当前工程。JSON 中的 `times` 为逐帧实测毫秒数，P95 为第 95 百分位帧耗时，数值越小越好。固定轨迹的绘制计数沿用引擎统计口径，包含主画面、阴影和后处理，后视镜和湖面倒影的耗时计入总帧时间。
 
+## Windows 桌面版 · Wails 与 Go
+
+在项目根目录用 `npm run build:wails:local` 构建写实版单文件 EXE，`npm run test:wails:local` 做隔离验证。基础版使用 `npm run build:wails` 和 `npm run test:wails`。构建前请阅读 [Wails 构建与使用说明](desktop/README.md)。
+
+Wails 版沿用高清车模、4K 地表材质、地图和车辆逻辑。双击 EXE 即可使用，运行时无需启动 Node.js 或占用 51871 端口。需要系统 WebView2。浏览器存档可通过「旅途 → 相册与存档」迁移。写实版仅供本机个人使用。
+
 ## Windows 单文件版
 
 在 Windows x64 上双击 EXE 即可启动。程序将 HTML、高清地形、车模、音频和地图代码作为只读资源嵌入文件，使用系统 WebView2 运行时，运行时无需 Node.js、外置资源或 HTTP 服务。若系统缺少运行时，请安装 [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/)。按 **F** 切换全屏，**F1** 查看组件许可。EXE 不含代码签名。

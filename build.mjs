@@ -30,6 +30,8 @@ const OUT = localTank ? '羌塘无人区-V7.1.3写实版.html' : '羌塘无人�
 // --web：输出 dist/（JS 外置，便于 CDN 缓存），不改写离线版
 const WEB = process.argv.includes('--web');
 const FULL=process.argv.includes('--full');
+const WAILS=process.argv.includes('--wails');
+if(WAILS&&!FULL)throw Error('Wails desktop requires the HD bundle');
 if(FULL&&WEB)throw Error('请单独构建高清版');
 const pack=out(localTank?'full-local':'full');
 const hd={'asphalt.jpg':'asphalt_04','ground_diff.jpg':'dry_ground_rocks','gravel.jpg':'rocky_trail','rock_diff.jpg':'cliff_side','scree_diff.jpg':'brown_mud_rocks_01'};
@@ -58,7 +60,7 @@ if (localTank && WEB) throw new Error('本地车模不参与 Web 发布');
 const allowed = JSON.parse(await readFile(at('free-assets.json'), 'utf8'));
 
 // Only index filenames for offline builds. Private audio never enters the bundle or dist.
-const localMusic = !MOBILE && !WEB && (!FULL||localTank) && existsSync(at('music')) ?
+const localMusic = !WAILS && !MOBILE && !WEB && (!FULL||localTank) && existsSync(at('music')) ?
   (await readdir(at('music'), {withFileTypes:true}))
     .filter(entry=>entry.isFile() && /\.mp3$/i.test(entry.name))
     .map(entry=>entry.name).sort((a,b)=>a.localeCompare(b,'zh',{numeric:true})) : [];
@@ -183,7 +185,7 @@ const split=WEB||MOBILE;
 const js = await esbuild.build({
   ...common,
   entryPoints: ['launch.js'],
-  define: { __MOBILE__:JSON.stringify(MOBILE), __COVERS__:JSON.stringify(covers), __FULL__:JSON.stringify(FULL), __LOCAL_MP3__: JSON.stringify(localMusic), __LOCAL_TANK__: JSON.stringify(localTank) },
+  define: { __MOBILE__:JSON.stringify(MOBILE), __COVERS__:JSON.stringify(covers), __FULL__:JSON.stringify(FULL), __LOCAL_MP3__: WAILS?'globalThis.__DRIVE_SONGS__':JSON.stringify(localMusic), __LOCAL_TANK__: JSON.stringify(localTank) },
   format: split?'esm':'iife',
   splitting: split,
   platform: 'browser',
