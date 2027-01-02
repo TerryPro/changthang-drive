@@ -18,7 +18,7 @@ import { createTour } from './tour.js';
 import { createWalk } from './walk.js';
 import { createRig } from './controls.js';
 import { modes } from './powertrain.js';
-import { path, survey, LENGTH, isPass, route, roadX, stages, stageAt } from './route.js';
+import { path, survey, waterLevel, LENGTH, isPass, route, roadX, stages, stageAt } from './route.js';
 import { createJourney } from './journey.js';
 import { createNature, createTracks } from './nature.js';
 import { createTerrain, heightAt } from './terrain.js';
@@ -252,6 +252,7 @@ window.addEventListener('pointerdown', unlockAudio, true);
 window.addEventListener('pointerup', unlockAudio, true);
 
 window.addEventListener('keydown', (e) => {
+  if(routePhotos?.showing())return;
   if (e.metaKey || e.ctrlKey || e.altKey) return;
   if (e.code === 'F3') {
     e.preventDefault();
@@ -1078,6 +1079,14 @@ function step(dt) {
   // 相机与可见性只需按显示帧更新一次。
   guide.update(dt,drive.s,frozen());
   updateCamera(dt);
+  if(path?.sward){
+    const {x,y,z}=camera.position;
+    const margin=path.shoreDistance?.(x,z);
+    const field=drive.soundscape??={};
+    field.shore=margin==null?Math.max(0,1-Math.abs(y-waterLevel)/15):Math.max(0,1-Math.max(0,margin)/150);
+    field.ridge=clamp((route.altitude(drive.s)-4780)/410,0,1);
+    field.grass=path.sward(x,z);
+  }
   land.update(frozen() ? 0 : dt, camera);
   followSun();
   updateUI();
@@ -1115,7 +1124,7 @@ function render() {
   outposts.update(drive);
   journey.update(drive,QUALITY[settings.quality].detail);
   relief.update?.(drive.s);
-  nature(path?drive.s:-camera.position.z,QUALITY[settings.quality].detail,drive,path?drive.lateral:state.walking?camera.position.x:chassis.position.x);
+  nature(path?drive.s:-camera.position.z,QUALITY[settings.quality].detail,drive,path?drive.lateral:state.walking?camera.position.x:chassis.position.x,camera);
   if (state.photo) return photo.render();
   vehicle.weathering(0,drive,state.cockpit);
   equipment.update(0,settings,state,vehicle);
@@ -1135,17 +1144,23 @@ function render() {
 
 // One on-demand shot while the game is paused. Never reset the car or
 // mutate the player's station, weather, save, elapsed time or camera.
-function renderReference(photo,spot,output){
-  const {eye,target,s,fov,label,detail}=referenceView(photo,spot);
-  const cam=new THREE.PerspectiveCamera(fov,4/3,.18,FAR);
+function leaveReference(){
+  sky.position.copy(camera.position);sky.updateMatrixWorld();followSun();
+  land.update(0,camera);props.update(0,drive.s);relief.update(drive.s);render();
+}
+function renderReference(photo,spot,output,fromCamera){
+  const {eye,target,s,fov,label,detail,yaw,pitch,altitude}=referenceView(photo,spot,fromCamera);
+  const aspect=clamp(photo.aspect??4/3,.66,2.45);
+  const cam=new THREE.PerspectiveCamera(fov,aspect,.18,FAR);
   cam.layers.enable(1);cam.position.copy(eye);cam.lookAt(target);cam.updateMatrixWorld();
-  const w=Math.min(Math.floor(canvas.height*4/3),canvas.width,mobile?720:1056);
-  const h=Math.floor(w*.75),dpr=renderer.getPixelRatio();
+  const w=Math.min(Math.floor(canvas.height*aspect),canvas.width,mobile?720:1056);
+  const h=Math.floor(w/aspect),dpr=renderer.getPixelRatio();
   const previous=renderer.getViewport(new THREE.Vector4());
   const buffer=renderer.getRenderTarget(),visible=chassis.visible;
   try{
     chassis.visible=false;
     land.update(0,cam);props.update(0,s);relief.update(s);
+    nature(s,QUALITY[settings.quality].detail,drive,0,cam);
     sky.position.copy(eye);sky.updateMatrixWorld();followSun(eye);
     renderer.setRenderTarget(null);renderer.setViewport(0,0,w/dpr,h/dpr);
     renderer.render(scene,cam);
@@ -1153,10 +1168,10 @@ function renderReference(photo,spot,output){
     output.getContext('2d').drawImage(canvas,0,canvas.height-h,w,h,0,0,w,h);
   }finally{
     chassis.visible=visible;renderer.setRenderTarget(buffer);renderer.setViewport(previous);
-    sky.position.copy(camera.position);sky.updateMatrixWorld();followSun();
-    land.update(0,camera);props.update(0,drive.s);relief.update(drive.s);render();
+    // The driving loop is paused while this modal is open. Retain the
+    // preview tiles for nearby photos and restore the road once on exit.
   }
-  return {label,detail};
+  return {label,detail,yaw,pitch,fov,altitude};
 }
 
 function resize() {
@@ -1297,7 +1312,7 @@ async function boot({fresh=false,seat='manual'}={}) {
     document.getElementById('walk-return').textContent='返回车辆';
     try{
       const {createRoutePhotos}=await import('./model/route-photos.js');
-      routePhotos=await createRoutePhotos({route,action,state,jump,assets,compare:renderReference});
+      routePhotos=await createRoutePhotos({route,action,state,jump,assets,compare:renderReference,restore:leaveReference});
     }catch(error){console.warn('沿途实拍未载入',error)}
   }
   state.ready = true;

@@ -107,7 +107,9 @@ export const cloudGLSL = /* glsl */`
   uniform vec3 solar;
   uniform float cover, golden;
 
-  // 风场坐标以米为单位，云底高 550 m。太阳方向与场景平行光一致。
+  // Terrain and the sky sample the same advected vapour field. Allow a
+  // higher ceiling in the local coordinate system of a long mountain road.
+  float cloudBase(){return ${path?'1250.0':'550.0'};}
   float vapor(vec2 p) {
     vec2 q = (p - wind) / 4200.0;
     float mass = texture2D(cloudField,q).r;
@@ -115,9 +117,10 @@ export const cloudGLSL = /* glsl */`
     return mass*0.76 + edges*0.24;
   }
   float cloudShade(vec3 pos) {
-    vec2 shadow = pos.xz + solar.xz * (550.0-min(470.0,pos.y))/max(.16,solar.y);
+    vec2 shadow = pos.xz + solar.xz * max(90.,cloudBase()-pos.y)/max(.16,solar.y);
     float shade = smoothstep(0.51,0.68,vapor(shadow)+cover*0.17);
-    return 1.0 - shade * (0.39 - 0.18*cover);
+    float penumbra=smoothstep(.42,.67,vapor(shadow+solar.xz*92.)+cover*.12);
+    return 1.0 - (shade*.73+penumbra*.27) * (0.52 - 0.29*cover);
   }
 `;
 
@@ -152,6 +155,14 @@ export const skyGLSL = /* glsl */`
     float zenith = pow(clamp(dir.y*2.25,0.0,1.0),0.73);
     vec3 blue = mix(vec3(0.35,0.63,0.97),vec3(0.006,0.065,0.22),min(1.0,zenith*1.21));
     float glow = exp(-max(0.0,dir.y-0.072)*6.3);
+    // A short optical path model for a high plateau. Prefer forward
+    // scattering near the sun, with wavelength-dependent horizon extinction.
+    float mu=clamp(dot(dir,solar),-1.,1.);
+    float optical=1./max(.075,dir.y+.085);
+    vec3 through=exp(-vec3(.038,.073,.121)*optical);
+    float mie=.055/pow(max(.085,1.51-1.42*mu),1.4);
+    blue=mix(blue,blue*through+vec3(.55,.81,1.)*(1.-through)*(.83+.27*mu*mu),.54);
+    blue+=vec3(1.,.92,.78)*mie*(1.-cover)*.38;
     vec3 litSky = mix(blue,vec3(0.056,0.097,0.25)+glow*vec3(1.13,0.47,0.16),dawn);
     litSky = mix(litSky,vec3(0.052,0.055,0.17)+glow*vec3(1.12,0.32,0.13),dusk);
     vec3 dark = mix(vec3(0.016,0.038,0.105),vec3(0.001,0.003,0.015),zenith);
@@ -175,7 +186,7 @@ export const skyGLSL = /* glsl */`
     litSky += vec3(1.,.86,.63)*(3.*(1.-smoothstep(.008,.012,disc))+.68*exp(-disc*14.)+.14*exp(-disc*2.));
     litSky = mix(litSky,dark,night);
 
-    vec2 p = cameraPosition.xz + dir.xz * (${path?'1250.0':'550.0-cameraPosition.y'})/max(0.065,dir.y);
+    vec2 p = cameraPosition.xz + dir.xz * max(90.,cloudBase()-cameraPosition.y)/max(0.065,dir.y);
     float mass = vapor(p);
     float fringe = texture2D(cloudField,(p-wind)/204.0).r;
     // 在云底上方再取一层，堆出云团上缘的厚度。
@@ -213,13 +224,14 @@ export const skyGLSL = /* glsl */`
     float silver = smoothstep(.4,.6,density)*(1.-smoothstep(.6,.94,density));
     cumulus += vec3(1.,.83,.57)*silver*exp(-disc*3.5)*(1.-night);
     litSky = mix(litSky,cumulus,density*(0.96-0.22*night));
+    litSky+=vec3(1.,.42,.16)*mie*sunset*(1.-night)*(1.-density)*.36;
     float scattering=pow(max(0.,dot(dir,solar)),6.);
     litSky+=vec3(1.,.81,.55)*.23*scattering*(1.-night)*smoothstep(.44,.68,wisps)*(1.-density);
     float arc=acos(clamp(dot(dir,-solar),-1.,1.));
     vec3 t=(vec3(.735,.719,.702)-arc)*96.;
     litSky+=exp(-t*t)*bow*.42;
     vec3 result = mix(peaks,litSky,above);
-    ${path?'above=1.; result=mix(haze,litSky,smoothstep(.065,.28,dir.y));':''}
+    ${path?'above=1.; result=mix(haze*mix(vec3(.64,.81,1.07),vec3(1.),max(night,cover)),litSky,smoothstep(.005,.234,dir.y));':''}
     vec3 overcast = haze * (0.62 + 0.46*mix(luma,edge,above) + 0.14*altitude);
     float mist = (1.0-smoothstep(0.0,0.33,dir.y))*smoothstep(0.45,0.9,clouds);
     float branch=abs(dir.x-.27-.027*sin(dir.y*51.)-.008*sin(dir.y*181.));

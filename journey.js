@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {createPasture,tourVan} from './pasture.js';
 import {model} from './plateau.js';
 import {heightAt} from './terrain.js';
 import {path,route,sector,roadX,roadY,isGlacier,isPass,LENGTH} from './route.js';
@@ -233,8 +234,9 @@ export function createJourney(scene){
     group.add(mesh);
     return mesh;
   }
+  const pasture=createPasture(scene,obstacles);
   const herd=kiang();
-  for(const s of [1720,3930,11910,13500]){
+  for(const s of (path?[.08,.24,.62,.81].map(v=>route.station(route.total*v)):[1720,3930,11910,13500])){
     for(let i=0;i<7;i++){
       const mesh=site('Kiang',herd,s+4*i,-11-6*Math.abs(Math.sin(i*5.317)),234);
       mesh.rotation.y+=Math.sin(i*1.91)*2;
@@ -275,13 +277,14 @@ export function createJourney(scene){
     d.oncoming=active?traffic:null;
   }
   if(isPass){
-    const body=[truck(0xa52f22),truck(0xe4ddd0),cyclist()];
+    const body=[truck(0xa52f22),truck(0xe4ddd0),cyclist(),tourVan()];
     const beams=new T.MeshBasicMaterial({color:0xfff6d5});
     const lens=new T.BoxGeometry(.32,.21,.05);
-    for(let i=0;i<22;i++){
-      const bike=i%4===2, mesh=new T.Mesh(body[bike?2:i%2],solid);
+    for(let i=0;i<Math.ceil((LENGTH+1360)/1050)+1;i++){
+      const bike=i%4===2,shuttle=!bike&&i%5===1;
+      const mesh=new T.Mesh(body[bike?2:shuttle?3:i%2],solid);
       mesh.castShadow=mesh.receiveShadow=true;
-      mesh.name=bike?'Cycle tour':'Freight truck';
+      mesh.name=bike?'Cycle tour':shuttle?'高原旅行中巴':'Freight truck';
       if(!bike)for(const side of [-1,1]){
         const light=new T.Mesh(lens,beams);
         light.position.set(.932*side,.98,4.236);
@@ -293,10 +296,11 @@ export function createJourney(scene){
   }
   function update(drive,detail){
     const s=drive.s,t=drive.elapsed,night=drive.sky.night;
+    pasture(s,t,detail,drive.trafficQuiet);
     lights.color.setRGB(1,.68,.28).multiplyScalar(.18+night*1.74);
     lamp.intensity=0;
     for(const {mesh,s:at,range} of sites){
-      mesh.visible=Math.abs(at-s)<range*detail;
+      mesh.visible=Math.abs(at-s)<range*detail&&!(mesh.name==='Kiang'&&drive.trafficQuiet);
       if(!mesh.visible)continue;
       if(mesh.name==='Kiang')mesh.rotation.z=.068*Math.sin(t*1.43+at);
       const fire=mesh.userData.fire;

@@ -26,7 +26,7 @@ await mkdir(outputRoot,{recursive:true});
 const out=(...p)=>path.join(outputRoot,...p);
 
 const localTank = process.argv.includes('--local-tank');
-const OUT = localTank ? '羌塘无人区-V6.0写实版.html' : '羌塘无人区.html';
+const OUT = localTank ? '羌塘无人区-V7.0写实版.html' : '羌塘无人区.html';
 // --web：输出 dist/（JS 外置，便于 CDN 缓存），不改写离线版
 const WEB = process.argv.includes('--web');
 const FULL=process.argv.includes('--full');
@@ -87,6 +87,9 @@ for(const [name,digest] of Object.entries(allowed)){
 
 // import assets from 'game-assets' => { 'sky.webp': 'data:image/webp;base64,...', ... }
 const locationPhotos=await namcoPack(process.env.CHANGTHANG_PHOTOS);
+// Do not make the JS parser minify 100+ MB of already encoded binary
+// data. The standalone edition gets a literal data table before the IIFE.
+let standaloneMedia;
 const gameAssets = {
   name: 'game-assets',
   setup(build) {
@@ -101,7 +104,14 @@ const gameAssets = {
       }
       const dict = {};
       async function include(key,data) {
-        if(MOBILE){
+        if(WEB){
+          // Cache and stream only selected data and previews. Keeping the
+          // complete album out of the JS graph also avoids base64 copies.
+          const ext=path.extname(key),tag=createHash('sha256').update(data).digest('hex').slice(0,12);
+          const name=path.basename(key,ext)+'-'+tag+ext;
+          await writeFile(out('dist','assets',name),data);
+          dict[key]='/assets/'+name;
+        }else if(MOBILE){
           const name=key.replace('local/','private-');
           await writeFile(out('media',name),data);
           dict[key]='media/'+name;
@@ -134,6 +144,10 @@ const gameAssets = {
           dict[key]='media/'+name;
         }
         dict['snow']='media/snow_01_diff_4k.ktx2';
+      }
+      if(!FULL&&!WEB&&!MOBILE){
+        standaloneMedia=JSON.stringify(dict);
+        return {contents:'export default __OFFLINE_MEDIA__;',loader:'js'};
       }
       return { contents: `export default ${JSON.stringify(dict)};`, loader: 'js' };
     });
@@ -195,11 +209,11 @@ for (const mark of ['/*BUNDLE*/', '/*STYLE*/']) {
 
 const entry=split?js.outputFiles.find(f=>path.basename(f.path)==='launch.js'):js.outputFiles[0];
 const parts = {
-  BUNDLE: safeScript(entry.text),
+  BUNDLE: (standaloneMedia?'const __OFFLINE_MEDIA__='+safeScript(standaloneMedia)+';':'')+safeScript(entry.text),
   STYLE: safeStyle(css.outputFiles[0].text),
 };
 let page = template;
-if (localTank) page = page.replace('<title>羌塘无人区', '<title>羌塘无人区 V6.3 写实版（本地）');
+if (localTank) page = page.replace('<title>羌塘无人区', '<title>羌塘无人区 V7.0 写实版（本地）');
 let jsName;
 if (split) {
   const tag = '<script>/*BUNDLE*/</script>';

@@ -6,6 +6,7 @@
 //   steer > 0 turns right. Positive pitch = nose up, positive roll = right side up.
 import { createPowertrain, modes } from './powertrain.js';
 import { route, belowWater } from './route.js';
+import {tireProfile} from './road-contact.js';
 import { createAmbience } from './ambience.js';
 import { createEngine, waterAt } from './experience.js';
 import * as THREE from 'three';
@@ -61,7 +62,7 @@ export function createDrive(scene, car, obstacles = [], motorSample=null) {
   function sampleWheels(s,b,mud,snow,loose) {
     const {wheelbase=WHEELBASE,track=TRACK,frontAxle=-wheelbase/2}=car.userData;
     const rain=drive.sky?.rain ?? 0;
-    let total=0;
+    let total=0,jolt=0,repair=0;
     for(let i=0;i<4;i++){
       const f=i<2 ? -frontAxle : -frontAxle-wheelbase, r=(i%2?1:-1)*track/2;
       const at=s-b.fz*f-b.rz*r;
@@ -73,8 +74,12 @@ export function createDrive(scene, car, obstacles = [], motorSample=null) {
       w.snow=Math.max(snow,drive.sky?.snow??0,drive.snowpack??0);
       w.mud=Math.max(mud*(1-w.water),shoulder*rain*.65);
       w.gravel=Math.max(shoulder,Math.abs(lat)>4?.65:isPass?0:.24+.65*loose)*(1-w.mud)*(1-w.snow);
+      tireProfile(at,lat,w,isPass);
+      jolt=Math.max(jolt,w.impact);repair+=w.repair;
       total+=water[i];
     }
+    surface.jolt=Math.max(jolt,(surface.jolt||0)*.85);
+    surface.patch=repair*.25;
     return total/4;
   }
   let debugGroup = null, debugCar = null, debugOn = false;
@@ -340,7 +345,8 @@ export function createDrive(scene, car, obstacles = [], motorSample=null) {
     power.shock=Math.max(impact,power.shock*Math.exp(-10*dt));
     const rough = (car.userData.suspension ?? 1) * smooth(0.5, 14, Math.abs(drive.speed)) *
       ((isPass ? 0.025 : 0.12 + loose * 0.31 - w[4] * 0.09 + mud*0.17) + offAmt + pool*0.26 + (branch?0.24:0));
-    surface.rough=rough;
+    surface.rough=rough+surface.patch*.055;
+    const tireKick=surface.jolt*smooth(.8,13,Math.abs(drive.speed));
     const pos = x * 0.9 - z * 1.7;
     const bumpA = Math.sin(pos * 2.3) * 0.6 + Math.sin(pos * 5.1 + 1.7) * 0.4;
     const bumpB = Math.sin(pos * 1.7 + x * 3.1) * 0.7 + Math.sin(pos * 4.3) * 0.3;
@@ -356,7 +362,7 @@ export function createDrive(scene, car, obstacles = [], motorSample=null) {
     // Inertial movement relative to the seat, separate from chassis pitch and roll.
     motion.surge=damp(motion.surge,clamp(accel/11,-1,0.8),6,dt);
     motion.sway=damp(motion.sway,clamp(v*yawRate/9,-1,1),7,dt);
-    motion.bounce=damp(motion.bounce,clamp(bumpA*rough+spring.heaveV*1.6,-1,1),24,dt);
+    motion.bounce=damp(motion.bounce,clamp(bumpA*rough+spring.heaveV*1.6+tireKick*.21,-1,1),24,dt);
     impact *= Math.exp(-5 * dt);
   }
 
@@ -374,7 +380,7 @@ export function createDrive(scene, car, obstacles = [], motorSample=null) {
     for (let i = 0; i < 4; i++) {
       const r = i % 2 ? half : -half, f = i < 2 ? -frontAxle : -rearAxle;
       const corner = corners[i];
-      const y = ground(x + b.rx*r + b.fx*f, z + b.rz*r + b.fz*f);
+      const y = ground(x + b.rx*r + b.fx*f, z + b.rz*r + b.fz*f)+(power.wheels[i].bed||0);
       if (!dt) {
         corner.y = y;
         corner.velocity = 0;
@@ -445,7 +451,8 @@ export function createDrive(scene, car, obstacles = [], motorSample=null) {
     power.reset();
     motion.surge=motion.sway=motion.bounce=0;
     surface.label='';
-    surface.water=surface.rough=0;
+    surface.water=surface.rough=surface.patch=surface.jolt=0;
+    for(const w of power.wheels){w.lastRepair=undefined;w.bed=w.repair=w.impact=0}
     if(engine.phase==='running') Object.assign(engine,{rpm:850,gear:0,shift:0,load:0});
     wasHit = false;
     for (const k in spring) spring[k] = 0;
@@ -929,7 +936,7 @@ function createAudio(motorSample) {
       if (!on || !ctx || lastAudioTime===ctx.currentTime) return;
       lastAudioTime=ctx.currentTime;
       const av = Math.abs(s.speed);
-      n.ambience(clock,s.s,av,s.sky,s.night,isPass);
+      n.ambience(clock,s.s,av,s.sky,s.night,isPass,s.soundscape);
       const {rpm,phase,load,check} = s.engine;
       const {water,mud,snow,gravel} = s.surface;
       const cranking = phase==='starting' ? 1-smooth(0.48,0.82,check) : 0;
@@ -969,14 +976,14 @@ function createAudio(motorSample) {
       to(n.splash.g.gain, kick*(0.31*water+0.055*(s.sky?.rain??0)),0.035);
       to(n.splash.f.frequency, 900+av*48);
       to(n.mud.g.gain, kick*(0.2*mud+0.11*water+0.07*snow));
-      to(n.road.g.gain, roll*(0.11+s.off*0.14)*(1-0.65*snow)*(1-0.5*water));
-      to(n.road.f.frequency, 420+av*18-s.off*150-snow*130);
+      to(n.road.g.gain, roll*(0.11+s.off*0.14+s.surface.patch*.054+s.surface.jolt*.12)*(1-0.65*snow)*(1-0.5*water));
+      to(n.road.f.frequency, 420+av*18-s.off*150-snow*130+s.surface.patch*175);
       to(n.stones.g.gain, kick*(0.04+gravel*0.51)*(1-water));
       to(n.stones.src.playbackRate, 0.55+av/28);
       const gust = 0.75 + 0.18 * Math.sin(clock * 0.43) + 0.07 * Math.sin(clock * 1.31 + 2);
       to(n.wind.g.gain, (0.09 + smooth(5, 30, av) * 0.2) * gust * (1+1.45*s.openWindow), 0.25);
       to(n.wind.f.frequency, 300 + av * 16 + gust * 90+s.openWindow*(580+av*33), 0.3);
-      to(n.chassis.g.gain,(s.power.shock*.25+s.surface.rough*.14)*kick+running*s.engine.shift*.16,.035);
+      to(n.chassis.g.gain,(s.power.shock*.25+s.surface.rough*.14+s.surface.jolt*.21)*kick+running*s.engine.shift*.16,.035);
       to(n.chassis.f.frequency,85+av*2.1+s.power.shock*80,.045);
       to(n.hiss.g.gain, smooth(1.2, 5, s.slip+s.power.slip*4) * smooth(2, 8, av) * 0.13);
     },

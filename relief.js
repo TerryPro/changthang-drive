@@ -11,6 +11,10 @@ const index=isGlacier?2:isPass?1:0;
 // Preserve actual sight lines and parallax, remap only depth to reserve the
 // first 2.6 km of the camera frustum for the high resolution drivable terrain.
 export async function createRelief(scene, assets, rock, surveyDEM) {
+  const material=mountainMaterial(rock);
+  // The seven survey routes have their own horizon. Do not fetch or
+  // triangulate a legacy relief mesh only to discard it on these routes.
+  if(surveyDEM)return createHorizon(scene,surveyDEM,material);
   const bytes=new Uint8Array(await (await fetch(assets[route.highlight?'ridge-'+route.id+'.bin':'relief.bin'])).arrayBuffer(),route.highlight?0:index*W*H*4,W*H*4);
   const xyz=new Float32Array(W*H*3), data=new Float32Array(W*H*3);
   const datum=geoMode ? route.baseAltitude : [4730,5000,3860][index];
@@ -50,61 +54,7 @@ export async function createRelief(scene, assets, rock, surveyDEM) {
   const levels=[lod(1),lod(2),lod(4)];
   geometry.setIndex(levels[0]);
   geometry.computeVertexNormals();
-  const material=new T.ShaderMaterial({
-    uniforms:{...skyUniforms, strata:{value:rock}, snowline:{value:route.highlight?({g318:4820,g219:5490,namco:5280,everest:5510,g109:5050,wild:5530,kailash:5480})[route.id]:[5320,5420,4780][index]}},
-    vertexShader: /* glsl */`
-      attribute vec3 biome;
-      varying vec3 world, info, n;
-      varying float range;
-      void main(){
-        world=position; info=biome; n=normal;
-        vec3 ray=position-cameraPosition;
-        range=length(ray.xz);
-        float nearBand=1.-smoothstep(770.,3650.,range);
-        ray.y-=nearBand*(540.+max(0.,ray.y)*.88);
-        ray.y=range*.52*tanh(ray.y/(max(range,1.)*.52));
-        vec3 p=cameraPosition+normalize(ray)*(2730.0+min(3020.0,range*.062));
-        gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
-      }`,
-    fragmentShader: /* glsl */`
-      ${cloudGLSL}
-      uniform sampler2D strata;
-      uniform vec3 haze;
-      uniform float snowline, night;
-      varying vec3 world, info, n;
-      varying float range;
-      void main(){
-        vec3 normal=normalize(n);
-        // Use both horizontal axes on receding slopes. A single elevation
-        // projection stretches vertical bands across rock faces near the valley.
-        float fold=texture2D(strata,world.xz/820.).r;
-        vec2 st=world.xz+vec2(.37,-.41)*info.x+vec2(42.,24.)*fold;
-        float rock=texture2D(strata,st/535.).r;
-        float fine=texture2D(strata,st/117.).g;
-        float grain=clamp(.41+rock*1.64+fine*2.15,.37,1.51);
-        vec3 stone=mix(vec3(.074,.060,.056),vec3(.34,.235,.148),normal.y*info.z);
-        stone=mix(stone,vec3(.125,.14,.087),smoothstep(.74,.98,normal.y)*(1.-info.y));
-        float ice=info.x-snowline+(info.y-.4)*510.+(grain-.95)*380.+normal.z*128.;
-        float shelves=texture2D(strata,st*vec2(.003,.00073)).r;
-        float snow=smoothstep(-55.,110.,ice+(shelves-.24)*270.)*smoothstep(.31,.86,normal.y+.18*grain);
-        float gullies=smoothstep(.12,.43,shelves+grain*.12+fold*.19);
-        snow*=mix(.21,.97,gullies);
-        snow*=smoothstep(.16,.74,normal.y+fold*.34);
-        vec3 albedo=mix(stone*grain,vec3(.73,.82,.92)*(.36+.49*grain),snow);
-        float direct=max(.0,dot(normalize(normal+.43*normalize(cross(dFdx(world),dFdy(world)))),solar))*cloudShade(world);
-        vec3 sun=mix(vec3(1.12,1.,.86),vec3(1.48,.59,.25),golden);
-        vec3 sky=mix(vec3(.25,.34,.51),vec3(.23,.19,.37),golden);
-        vec3 color=albedo*(sky+direct*sun)*(.55+.66*info.z);
-        color=color/(1.+color*.36);
-        color*=mix(vec3(1.),vec3(.027,.045,.095),night);
-        float fog=1.-exp(-range*(.000043+.00018*cover));
-        fog+=.21*(1.-fog)*(1.-smoothstep(.0,.13,(world.y-cameraPosition.y)/max(range,1.)));
-        fog=max(fog,smoothstep(.32,.89,cover));
-        gl_FragColor=vec4(mix(color,haze,fog),1.);
-        #include <colorspace_fragment>
-      }`,
-  });
-  if(surveyDEM)return createHorizon(scene,surveyDEM,material);
+
   // Preserve the original full-grid normals across all strip boundaries.
   const ridge=new T.Group();
   ridge.name='Copernicus DEM · '+route.id;
@@ -209,4 +159,70 @@ export function lakeReflection(sky,ridge,water) {
     renderer.render(scene,mirror);
     renderer.setRenderTarget(previous);
   };
+}
+
+function mountainMaterial(rock){
+  return new T.ShaderMaterial({
+    uniforms:{...skyUniforms, strata:{value:rock}, snowline:{value:route.highlight?({g318:4820,g219:5490,namco:5280,everest:5510,g109:5050,wild:5530,kailash:5480})[route.id]:[5320,5420,4780][index]}},
+    vertexShader: /* glsl */`
+      attribute vec3 biome;
+      varying vec3 world, info, n;
+      varying float range;
+      void main(){
+        world=position; info=biome; n=normal;
+        vec3 ray=position-cameraPosition;
+        range=length(ray.xz);
+        float nearBand=1.-smoothstep(770.,3650.,range);
+        ray.y-=nearBand*(540.+max(0.,ray.y)*.88);
+        ray.y=range*.52*tanh(ray.y/(max(range,1.)*.52));
+        vec3 p=cameraPosition+normalize(ray)*(2730.0+min(3020.0,range*.062));
+        gl_Position=projectionMatrix*viewMatrix*vec4(p,1.);
+      }`,
+    fragmentShader: /* glsl */`
+      ${cloudGLSL}
+      uniform sampler2D strata;
+      uniform vec3 haze;
+      uniform float snowline, night;
+      varying vec3 world, info, n;
+      varying float range;
+      void main(){
+        vec3 normal=normalize(n);
+        // Use both horizontal axes on receding slopes. A single elevation
+        // projection stretches vertical bands across rock faces near the valley.
+        float fold=texture2D(strata,world.xz/820.).r;
+        vec2 st=world.xz+vec2(.37,-.41)*info.x+vec2(42.,24.)*fold;
+        float rock=texture2D(strata,st/535.).r;
+        float fine=texture2D(strata,st/117.).g;
+        float grain=clamp(.41+rock*1.64+fine*2.15,.37,1.51);
+        vec3 stone=mix(vec3(.074,.060,.056),vec3(.34,.235,.148),normal.y*info.z);
+        stone=mix(stone,vec3(.125,.14,.087),smoothstep(.74,.98,normal.y)*(1.-info.y));
+        float ice=info.x-snowline+(info.y-.4)*510.+(grain-.95)*380.+normal.z*128.;
+        float shelves=texture2D(strata,st*vec2(.003,.00073)).r;
+        float snow=smoothstep(-55.,110.,ice+(shelves-.24)*270.)*smoothstep(.31,.86,normal.y+.18*grain);
+        float gullies=smoothstep(.12,.43,shelves+grain*.12+fold*.19);
+        snow*=mix(.21,.97,gullies);
+        snow*=smoothstep(.16,.74,normal.y+fold*.34);
+        float aspect=clamp(normal.z*.5+.5,0.,1.);
+        float stratum=sin(info.x*.164+world.x*.014+fold*7.+shelves*3.);
+        float scarp=1.-smoothstep(.40,.93,normal.y);
+        stone*=1.+scarp*(.20*stratum+.16*(fine-.22));
+        // Preserve rock ribs between snow-filled gullies on the ridgeline.
+        snow=clamp(snow+snow*(1.-snow)*(.68*(gullies-.4)+.38*aspect-.58*scarp),0.,1.);
+        vec3 albedo=mix(stone*grain,vec3(.73,.82,.92)*(.36+.49*grain),snow);
+        float direct=max(.0,dot(normalize(normal+.43*normalize(cross(dFdx(world),dFdy(world)))),solar))*cloudShade(world);
+        vec3 sun=mix(vec3(1.12,1.,.86),vec3(1.48,.59,.25),golden);
+        vec3 sky=mix(vec3(.25,.34,.51),vec3(.23,.19,.37),golden);
+        vec3 color=albedo*(sky+direct*sun)*(.55+.66*info.z);
+        color=color/(1.+color*.36);
+        color*=mix(vec3(1.),vec3(.027,.045,.095),night);
+        float fog=1.-exp(-range*(.000043+.00018*cover));
+        fog+=.21*(1.-fog)*(1.-smoothstep(.0,.13,(world.y-cameraPosition.y)/max(range,1.)));
+        fog=max(fog,smoothstep(.32,.89,cover));
+        float sunward=max(0.,dot(normalize(world-cameraPosition),solar));
+        vec3 air=mix(haze*vec3(.84,.94,1.06),haze,clamp(cover+golden,0.,1.));
+        air+=vec3(.11,.061,.025)*pow(sunward,5.)*(1.-night)*(1.-cover);
+        gl_FragColor=vec4(mix(color,air,fog),1.);
+        #include <colorspace_fragment>
+      }`,
+  });
 }

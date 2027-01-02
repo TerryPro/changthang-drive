@@ -11,6 +11,7 @@ from shapely.geometry import shape
 import shapely
 import tifffile
 import osmium as om
+from ground_field import namco_source, smooth
 
 root = Path(__file__).resolve().parents[1]
 north = Path(os.environ['NORTH'])
@@ -71,10 +72,6 @@ def cover(xy):
         out[ii[valid]]=np.round(np.clip((ndvi[valid]-.055)*630,0,255))
     return out
 
-def smooth(t):
-    t=np.clip(t,0,1)
-    return t*t*(3-2*t)
-
 # Keep the existing non-uniform 20 km time budget. Horizontal samples are at
 # 25 reference metres, the vertical follows a smoothed road surface.
 en=a[:,:2]
@@ -112,26 +109,7 @@ for original,step in [(False,24),(True,30)]:
     source=q.astype(float)
     bias=np.full(len(q),28-alt.min())
     if not original:
-        # Interpolate local displacements smoothly across adjacent hairpins.
-        # The terminal peninsula keeps its real offset and bearing beyond the fork.
-        coarse=cKDTree(base[::3])
-        delta=(en-base)[::3]
-        offset=(road-a[:,3])[::3]
-        for start in range(0,len(q),32768):
-            sl=slice(start,start+32768)
-            dist,k=coarse.query(q[sl],k=14)
-            weight=(dist*dist+42**2)**-1.6
-            weight*=smooth(1-dist/(dist[:,-1:]+.001))
-            weight/=weight.sum(axis=1)[:,None]
-            source[sl]+=np.einsum('ij,ijk->ik',weight,delta[k])
-            bias[sl]=np.sum(weight*offset[k],axis=1)
-        # In front of the junction, preserve the OSM continuation, hills and lake.
-        shift=q-base[-1]
-        tangent=base[-1]-base[-2]
-        across=smooth((shift@(tangent/np.linalg.norm(tangent))+130)/170)
-        across*=smooth((nearest-2220)/110)
-        source+=across[:,None]*(en[-1]+shift-source)
-        bias+=smooth((nearest-1980)/180)*(level-lake-bias)
+        source, bias = namco_source(q, en, base, road, a[:,3], nearest, level-lake)
     local=height(source)+bias
     wet=shapely.contains_xy(water,*source.T)
     if not original:
@@ -140,13 +118,26 @@ for original,step in [(False,24),(True,30)]:
         # Interpolate the barrier laterally towards the tip of the peninsula.
         ref=shapely.distance(shapely.points(en[2090:]),water)
         idx=nearest.clip(2090,len(en)-1)-2090
-        limit=ref[idx]*smooth((nearest-2010)/80)
+        # Disks centred on *compressed* bends overlap the beach on the far
+        # side of the last road. Fade only the inland-width correction there.
+        # Preserve the measured outline of the peninsula and the OSM water mask.
+        dx, dy = (q-base[-1]).T
+        guard = 1.-.5*smooth((-dx-315)/85)*smooth((dy+670)/300)
+        limit=ref[idx]*smooth((nearest-2010)/80)*guard
         wet&=lateral>=limit-step*.25
         # Clearance at a bend depends on adjacent stations as well.
         treeQ=cKDTree(q)
         for k in range(2090,len(en),4):
             nearby=treeQ.query_ball_point(base[k],max(0,ref[k-2090]-step*.5))
-            wet[nearby]=False
+            nearby=np.asarray(nearby,dtype=int)
+            d=np.linalg.norm(q[nearby]-base[k],axis=1)
+            wet[nearby[d < ref[k-2090]*guard[nearby]-step*.5]]=False
+    # A bank about 410 m west of the terminus must reach water in both
+    # versions. Prevent a future change from stranding the shore camera.
+    cross = np.abs(q[:,0]-base[-1,0]+410)<step*.55
+    distance = np.min(base[-1,1]-q[wet & cross & (q[:,1]<base[-1,1]),1])
+    assert 175 < distance < 315, distance
+    print('beach cross-section', original, round(distance,1), flush=True)
     wet=wet.reshape(xx.shape)
     # A signed metric field separates a real shoreline from other low ground.
     coast=distance_transform_edt(~wet)-distance_transform_edt(wet)

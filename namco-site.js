@@ -72,12 +72,12 @@ export function makeAccess(){
   return {mask,origin,pad,platform};
 }
 
-export function beachViewpoint(){
+export function beachViewpoint(clearance=5){
   const {xy}=siteCoordinates();
-  let bank=xy(-310,-200);
+  let bank=xy(-410,-200);
   for(let n=200;n<630;n+=2){
-    const p=xy(-310,-n);
-    if(path.shoreDistance(p.x,p.z)<12)break;
+    const p=xy(-410,-n);
+    if(path.shoreDistance(p.x,p.z)<clearance)break;
     bank=p;
   }
   return bank;

@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {atmosphere} from './atmosphere.js';
 import { CSM } from 'three/addons/csm/CSM.js';
 import { FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
 
@@ -79,9 +80,13 @@ void main(){
     float horizon=0.;
     for(int j=1;j<=3;j++){
       vec2 q=clamp(st+d*float(j*j)*1.8,0.,1.);
-      vec3 delta=positionAt(q)-p;
-      float r=length(delta);
-      horizon=max(horizon,(dot(n,delta)/max(.003,r)-.12)*(1.-smoothstep(.06,1.8,r)));
+      // The final AO multiplier is exactly zero beyond this depth. Only
+      // skip the rejected depth taps. Bloom and temporal edges remain live.
+      if(z<=.99995){
+        vec3 delta=positionAt(q)-p;
+        float r=length(delta);
+        horizon=max(horizon,(dot(n,delta)/max(.003,r)-.12)*(1.-smoothstep(.06,1.8,r)));
+      }
       vec3 radiance=texture2D(beauty,q).rgb;
       glow+=min(vec3(4.),max(vec3(0.),radiance-.87))/float(j);
     }
@@ -124,7 +129,8 @@ export function createCinema(renderer,scene,camera,sun){
   const target=()=>new T.WebGLRenderTarget(1,1,{type:T.HalfFloatType,depthBuffer:false});
   const sceneRT=target();sceneRT.depthBuffer=true;
   sceneRT.depthTexture=new T.DepthTexture(1,1,T.UnsignedIntType);
-  let last=target(),next=target(),frame=0,historyKey='',eye=1;
+  let last=target(),next=target(),frame=0,historyKey='',eye=1,meterTime=0;
+  const gaze=new T.Vector3();
   const uniforms={beauty:{value:sceneRT.texture},zmap:{value:sceneRT.depthTexture},history:{value:last.texture},
     texel:{value:new T.Vector2()},inverseProjection:{value:new T.Matrix4()},
     historyFromEye:{value:new T.Matrix4()},historyFromCabin:{value:new T.Matrix4()},cockpit:{value:false},
@@ -175,8 +181,17 @@ export function createCinema(renderer,scene,camera,sun){
     uniforms.night.value=drive.sky.night;
     renderer.setRenderTarget(next);quad.render(renderer);
 
-    const light=1.04+drive.sky.night*.72+drive.sky.clouds*.18+(state.cockpit?.12:0);
-    eye=frame?T.MathUtils.lerp(eye,light,.065):light;
+    // Analytic metering avoids synchronous GPU reads. A glance towards a
+    // low sun or a white snowfield closes the iris, shade opens it slowly.
+    const direction=camera.getWorldDirection(gaze);
+    const glare=Math.max(0,direction.dot(atmosphere.solar.value))**12;
+    const {night,clouds}=drive.sky;
+    const skyFraction=T.MathUtils.smoothstep(direction.y,-.52,.43);
+    const light=1.13+night*.72+clouds*.15+(state.cockpit?.115:0)-
+      (1-night)*(.19*skyFraction+.23*glare*(1-clouds)+.17*(drive.snowpack||0));
+    const seconds=Math.max(0,Math.min(.15,drive.elapsed-meterTime));
+    eye=frame?T.MathUtils.damp(eye,light,eye>light?3.7:1.65,seconds):light;
+    meterTime=drive.elapsed;
     output.material.uniforms.source.value=next.texture;output.material.uniforms.exposure.value=eye;
     renderer.setRenderTarget(null);output.render(renderer);
     renderer.info.autoReset=auto;

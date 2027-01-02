@@ -1,7 +1,8 @@
 import * as T from 'three';
 import {MeshoptDecoder} from 'three/addons/libs/meshopt_decoder.module.js';
+import {boundsFor,detailFilter} from './visibility.js';
 import {atmosphere} from './atmosphere.js';
-import {path,belowWater,LENGTH,roadX, isGlacier, isPass, spurOffset, onDeck, stageAt} from './route.js';
+import {path,route,belowWater,LENGTH,roadX, isGlacier, isPass, spurOffset, onDeck, stageAt} from './route.js';
 import {heightAt} from './terrain.js';
 
 // Four indexed meshes, each with its own vertex colours. Instancing keeps
@@ -67,12 +68,20 @@ export async function createNature(scene,assets) {
     return mesh;
   });
   let previous, quality, lateralTile;
+  // Non-shadowing batches are layer 1 only. Compact for the actual camera,
+  // including a new heading when the driver looks back without moving.
+  const filters=[];
+  const visible=camera=>{
+    if(!camera)return;
+    const volume=boundsFor(camera);
+    for(const filter of filters)filter(volume);
+  };
   const dummy=new T.Object3D(),tint=new T.Color();
-  return (s,detail,drive,carX)=>{
+  return (s,detail,drive,carX,camera)=>{
     weather.value.set(drive.sky.rain,drive.sky.snow);
     const bank=Math.round((carX-roadX(drive.s))/14);
     const tile=Math.round(s/12);
-    if(tile===previous && quality===detail && lateralTile===bank)return;
+    if(tile===previous && quality===detail && lateralTile===bank)return visible(camera);
     lateralTile=bank;
     previous=tile; quality=detail;
     for(const mesh of batches)mesh.count=0;
@@ -83,11 +92,14 @@ export async function createNature(scene,assets) {
       for(let cluster=0;cluster<14;cluster++) {
         const u=12*(j+random());
         const side=random()<.5?-1:1,offset=side*(5.55+random()**2*18)+bank*14;
-        const rocky=random()<(stageAt(u)>5 ? 0.63:.32);
+        const point=path?.point(u,offset);
+        const growth=point&&path.sward?path.sward(point.x,point.z):null;
+        const rocky=random()<(growth==null?(stageAt(u)>5?.63:.32):.71-.61*growth);
         const n=rocky?4:9;
         for(let i=0;i<n;i++) {
           const d=offset+(random()-.5)*2.85, at=u+(random()-.5)*3.5;
-          const size=(rocky?(i===0 ? 0.36:.09):.88)*(.43+random()*1.35);
+          let size=(rocky?(i===0 ? 0.36:.09):.88)*(.43+random()*1.35);
+          if(growth!=null&&!rocky)size*=.68+growth*.85;
           const yaw=random()*6.283, seedColor=random();
           const dist=Math.hypot(at-tile*12,d-bank*14);
           if(dist>(rocky?101:53)*detail || Math.abs(d)<5+size || Math.abs(d-spurOffset(at))<5)continue;
@@ -95,11 +107,12 @@ export async function createNature(scene,assets) {
           const x=frame?.x??roadX(at)+d, z=frame?.z??-at, y=heightAt(x,z);
           if(path&&(belowWater(x,z,y,.25)||Math.abs(path.nearest(x,z)?.d??99)<5+size))continue;
           if(path?.groundCover&&(at>LENGTH-8||(!rocky&&path.groundCover(x,z)<.13)))continue;
-          if(onDeck(at,x,size)||(!isPass&&y<.14) || (!rocky && stageAt(at)===7))continue;
+          if(onDeck(at,x,size)||(!isPass&&y<.14) || (!rocky && !path && stageAt(at)===7))continue;
           const mesh=batches[rocky?(dist<26*detail && size>.22?0:1):(dist<17*detail && i<5?2:3)];
           if(mesh.count>=mesh.instanceMatrix.count)continue;
-          const snow=stageAt(at)===7;
+          const snow=path?route.altitude(at)>5150:stageAt(at)===7;
           if(rocky)tint.setScalar((snow?2.5:1)*(.64+.68*seedColor));
+          else if(growth!=null)tint.setRGB(1.51-.81*growth,.72+.40*growth+.18*seedColor,.54+.21*growth);
           else tint.setRGB(isGlacier ? 0.71:1.36,.82+seedColor*.33,.75);
           dummy.position.set(x,y-(rocky ? 0.21*size:.02),z);
           dummy.rotation.set(0,yaw,rocky ? 0.38*(seedColor-.5):0);
@@ -110,10 +123,15 @@ export async function createNature(scene,assets) {
         }
       }
     }
+    filters.length=0;
     for(const mesh of batches){
       mesh.instanceMatrix.needsUpdate=true;
       if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true;
+      if(!mesh.count||mesh.castShadow)continue;
+      mesh.computeBoundingSphere();
+      filters.push(detailFilter(mesh,[mesh.geometry],.28));
     }
+    visible(camera);
   };
 }
 

@@ -26,11 +26,15 @@ try{
       assert.equal(await page.locator('#field-open').count(),0);
       continue;
     }
-    const profile=await page.evaluate(()=>{
+    const profile=await page.evaluate(() => {
       const r=game.route,mask=r.path.shoreDistance;
       const level=r.sheet.namco.levels[+r.original];
       const z=r.roadY(r.length)-level;
       const start=r.path.point(0);
+      const terminal=r.path.point(r.length);
+      let shoreline=0;
+      while(shoreline<550&&mask(terminal.x-410,terminal.z+shoreline)>0)shoreline++;
+      if(shoreline<175||shoreline>315)throw Error('shore placement '+shoreline);
       const drops=[];
       for(let m=52250;m<=60000;m+=25){
         const s=r.station(m);
@@ -40,7 +44,7 @@ try{
           drops.push(r.roadY(s)-r.path.height(p.x,p.z));
         }
       }
-      return {z,inland:mask(start.x,start.z),maxDrop:Math.max(...drops)};
+      return {z,shoreline,inland:mask(start.x,start.z),maxDrop:Math.max(...drops)};
     });
     assert(profile.z>10&&profile.z<16&&profile.inland>0&&profile.maxDrop<15,JSON.stringify(profile));
     for(const p of stops){
@@ -57,11 +61,13 @@ try{
       assert(await page.evaluate(()=>document.querySelector('#field-dialog canvas').width>300));
       assert((await page.innerText('.field-description')).length>5);
       assert.equal(await photo.getAttribute('src'),'/field/'+p.id+'.jpg');
-      if(photos.filter(f=>f.spot===p.n).length>1){
+      const nextPhoto=photos.find(f=>f.spot===p.n&&!f.area&&f.id!==p.id);
+      if(nextPhoto){
         await page.keyboard.press('ArrowRight');
-        assert.notEqual(await photo.getAttribute('src'),'/field/'+p.id+'.jpg');
+        assert.equal(await photo.getAttribute('src'),'/field/'+nextPhoto.id+'.jpg');
         await page.keyboard.press('ArrowLeft');
-      }
+        assert.equal(await photo.getAttribute('src'),'/field/'+p.id+'.jpg');
+      }else assert(await page.locator('#field-dialog figure button:last-child').isHidden());
       await page.keyboard.press('Escape');
       await waitPlaying();
     }

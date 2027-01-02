@@ -70,3 +70,13 @@
 - 30 张照片的标题、原作者、许可、原作页、预览地址和指纹逐张列于 [实拍来源表](data/namco-photos.json)。照片独立适用各自的 CC BY、CC BY-SA 或 CC0 条款。预览图按 Wikimedia Commons 返回的字节保存。程序对照使用历史照片，并非实时街景。原图与用户图库未上传。
 - 碑石正面使用[白云悠悠拍摄的那根拉山口](https://commons.wikimedia.org/wiki/File:那根拉山口_lakenla_-_panoramio.jpg)（[CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/)）。预览图通过贴图坐标映射到独立建模的碑面，该映射碑面亦按 CC BY-SA 3.0 提供。未准备图片时用自绘题刻。弯道镜参考 Chen Zhi 的 56977910，路面参考 Ivan Chen 的 61701477，接驳车参考 Chen Zhi 的 56977918，寺院立面参考钉钉的 83335830。三维建筑、车辆与道路标线为模拟制作，具体桩位、车位、纹理、机位和视场角含估算。
 - 重新烘焙需 Python 3.12、numpy、scipy、shapely 2.1+、pyproj、osmium、tifffile 与 imagecodecs。设置 `NORTH` 为原始地图缓存，包括 tibet.osm.pbf、tibet.jsonl 和 map-build.py 的 10 米 RGBNIR 缓存。设置 `NAMCO_DEM` 为 GLO-30 瓦片目录，在仓库执行 `python model/bake-namco.py`。脚本沿用现有平面轨迹和里程，生成 200 米远景采样、精华/原长各 24/30 米近场采样、植被指数和有符号岸距。输入数据精度与游戏网格间距不同。
+
+## V7.0 地表与取景
+
+- 七条实景线路的 `assets/surface-*.bin` 来自 [ESA WorldCover 年度合成](https://esa-worldcover.org/en/data-access) 和项目已有 Copernicus 高程。ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2020, 2021) processed by ESA WorldCover consortium, [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)。按原长与精华布局分别重投影，提取地表亮度、红光与近红外植被指数、红蓝色差和地形凹陷量。文件每格占 16 位，四项分别占 5、5、3、3 位。零值区域使用中性色。地表采样间距和高程采样间距各自独立。
+- 先依照 V6.0、V6.3 的步骤准备 `NORTH` 下的年度合成缓存、高程和路网。使用 `python model/bake-namco.py` 重新生成东岸数据后运行 `python model/bake-surfaces.py`，最后运行 `node model/check-surfaces.mjs` 验证各字段。原长及精华数据按 `data/expeditions.json` 中的布局顺序拼接，游戏按所选模式读取。加载公开网页时仅请求所选线路的地表文件。
+- [实拍来源表](data/namco-photos.json) 扩至 102 张，包含 101 条来源坐标。位置为作者或来源平台提供的坐标，可能与照片主体、标题或真实机位不一致。44 张距参考线约 500 米以内且未发现明显位置冲突。31 张区域资料单列，其中两张因碑体位置冲突仅作外观参考。未提供坐标的寺院立面以建筑轮廓辅助取景。没有用游戏方位覆盖原作信息。
+- 山口碑正面继续使用白云悠悠的 CC BY-SA 3.0 作品。黑帐篷结构参考 [McKay Savage 摄影](https://commons.wikimedia.org/?curid=23470682)，浅滩色调和波纹参考 [Chen Zhi 摄影](https://commons.wikimedia.org/?curid=56977696)，岩壁与寺前低墙参考[寺院南立面](https://commons.wikimedia.org/?curid=83335830)。营地及游客车辆的具体位置按游戏场景布置。
+- 对照页及用户构建内保留预览图的独立署名、许可和原作链接。Git 仅包括照片资料、获取脚本及校验值。分发前请检查代码、地理数据、预览图、音乐、车型和品牌等各自的许可范围。
+- 从已核验的 Commons 原图读取 63 份相机时间、33 份高程和 26 份磁北朝向。原片时间未校时，和来源页标注不同的日期并列保留。遵循 [CIPA Exif GPSImgDirectionRef](https://www.cipa.jp/std/documents/e/DC-X008-Translation-2019-E.pdf#page=81)，以 [IGRF-14](https://www.ncei.noaa.gov/products/international-geomagnetic-reference-field) 计算照片时空位置的[磁偏角](https://www.ncei.noaa.gov/products/magnetic-declination)。25 张照片有可用的朝向及近线坐标，其余资料只提供外观参考。相机位置以游戏里程点为锚，使用局部东、北偏移，离地高度设为 1.62 米，俯仰根据构图估算，未把相机的 GPS 高程直接写入地形。
+- 元数据可用 `python model/read-photo-poses.py` 从已下载的 Commons 原图复核。安装 Pillow、pyproj 和 ppigrf 2.2.0，设置 `NAMCO_ORIGINALS` 指向按页面编号存储的原图目录。脚本只读已有的 `编号.jpg`，用来源平台提供的原图指纹确认版本。日常游戏及预览图下载不需要 Python。

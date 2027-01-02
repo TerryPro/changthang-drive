@@ -18,7 +18,7 @@ const folder=path.join(temp,'单文件 测试');
 const userData=path.join(temp,'webview');
 await mkdir(folder);await mkdir(qa,{recursive:true});
 const app=path.join(folder,'高原旅途.exe');
-await copyFile(path.resolve(process.env.CHANGTHANG_OUT||'.',privateCar?'羌塘无人区-V6.0高清写实版.exe':'羌塘无人区-V6.0高清基础版.exe'),app);
+await copyFile(path.resolve(process.env.CHANGTHANG_OUT||'.',privateCar?'羌塘无人区-V7.0高清写实版.exe':'羌塘无人区-V7.0高清基础版.exe'),app);
 const proc=spawn(app,[],{cwd:folder,windowsHide:true,env:{...process.env,WEBVIEW2_USER_DATA_FOLDER:userData,
   WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS:'--remote-debugging-port=0 --mute-audio --disable-background-timer-throttling --disable-renderer-backgrounding'}});
 let browser;

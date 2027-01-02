@@ -28,22 +28,22 @@ export function createAmbience(ctx, master, node, chain, loop, white, brown, dro
       tone.stop(start+0.12);
     }
   }
-  return (clock, s, speed, sky, night, paved) => {
+  return (clock, s, speed, sky, night, paved,field) => {
     if (clock < nextMix) return;
     nextMix = clock + 0.09;
     const section = (a,b) => Math.max(0,Math.min(1,(s-a+130)/130,(b-s+130)/130));
-    const wetland = paved ? section(4800,7000) : section(0,2350)+section(7280,13650);
-    const grass = section(2500,4590)+section(11800,13800);
+    const wetland = field?.shore??(paved ? section(4800,7000) : section(0,2350)+section(7280,13650));
+    const grass = field?.grass??(section(2500,4590)+section(11800,13800));
     const rain = sky?.rain ?? 0;
     const snowy = sky?.snow ?? 0;
     const swell = 0.72 + 0.24*Math.sin(clock*1.47) + 0.04*Math.cos(clock*3.76);
     const breeze = 0.65+0.21*Math.sin(clock*0.67)+0.14*Math.sin(clock*1.68);
     to(water.g.gain,wetland*0.122*swell,0.35);
     to(water.f.frequency,650+swell*500,0.25);
-    to(surf.g.gain,wetland*0.135*swell,0.4);
+    to(surf.g.gain,wetland*(.125*swell+.067*Math.max(0,Math.sin(2.6*clock))),0.4);
     to(shower.g.gain,rain*0.033,0.16);
     to(patter.g.gain,rain*0.32,0.16);
-    to(ridge.g.gain,(section(14300,20000)*0.20 + snowy*0.14)*breeze,0.38);
+    to(ridge.g.gain,((field?.ridge??section(14300,20000))*.20 + snowy*0.14)*breeze,0.38);
     to(ridge.f.frequency,425+breeze*380,0.29);
     if (!night && !rain && !snowy && speed<17 && grass+wetland>0.7 && ctx.currentTime>nextCall) {
       nextCall = ctx.currentTime + 7 + Math.random()*11;

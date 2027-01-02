@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>纳木错东岸 · V7.0 实景对照</title>
+<style>
+:root{color-scheme:dark;background:#0d1c24;color:#edf4ee;font:14px/1.55 "Microsoft YaHei UI",sans-serif;--jade:#97e5d0;--sun:#ffcd8a;--line:#385462}
+*{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(at 6% 15%,#203f4c,#0b1821 54%,#0b161d)}
+main{width:min(1570px,94vw);margin:auto;padding:3.5vh 0 24px}
+header,nav,footer,.caption,.bar{display:flex;gap:12px;justify-content:space-between;align-items:center;flex-wrap:wrap}
+small{display:block;letter-spacing:.16em;font-weight:bold;font-size:11px;color:var(--sun)}
+h1{font:600 clamp(24px,2.25vw,37px)/1.4 "STSong","SimSun",serif;margin:4px 0 0;letter-spacing:.1em}
+button,select{font:inherit;color:inherit;background:#132a35;border:1px solid var(--line);border-radius:7px;padding:8px 15px;cursor:pointer}
+select{max-width:100%;color:#f5f9f7}
+button:hover,select:hover{border-color:var(--jade)}button:focus-visible,select:focus-visible{outline:2px solid var(--sun)}
+.current{background:var(--sun);border-color:var(--sun);color:#1c2830;font-weight:bold}
+nav{margin:22px 0 16px;border-block:1px solid var(--line);padding:11px 0}
+.cluster{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+#scene{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;isolation:isolate}
+figure{margin:0;background:#060e14;position:relative;overflow:hidden;border-radius:12px;height:min(55vh,36vw)}
+img{width:100%;height:100%;object-fit:contain;display:block}
+figcaption{position:absolute;top:14px;left:14px;background:#091b24e8;border:1px solid #d7fff655;color:#ebf8f9;padding:5px 11px;border-radius:6px;font-size:12px}
+figure+figure figcaption{right:14px;left:auto;background:#ffe1b7;color:#2b251a}
+.caption{padding:14px 0;align-items:start}.caption>div:nth-child(2){text-align:right}
+.caption strong{font-size:16px;font-weight:600}
+.caption p{margin:6px 0;font-size:13px;color:#bacecf;font-variant-numeric:tabular-nums}
+footer{border-top:1px solid var(--line);padding-top:12px;color:#a0b6bc;font-size:12px}
+a{color:var(--sun);text-decoration-thickness:1px;text-underline-offset:3px}#spot{font-size:18px;color:var(--jade)}
+#scene.stack{grid-template-columns:100%}#scene.stack figure{grid-area:1/1;background:transparent}
+#scene.stack figure+figure{z-index:1}#scene.stack #photo{opacity:var(--alpha,.5)}
+#scene.stack figure{height:min(59vh,49vw)}#scene.stack{background:#040e16;border-radius:12px}
+#opacity:not([hidden]){display:flex;gap:10px;align-items:center;justify-content:center;padding-top:12px}
+input{width:clamp(140px,44vw,610px);accent-color:var(--jade)}
+#count{font:13px system-ui;color:#cee7e3;min-width:53px;text-align:center}
+@media(max-width:810px){main{padding-top:14px}#scene{grid-template-columns:1fr}figure,#scene.stack figure{height:min(55vh,60vw)}.caption>div:nth-child(2){text-align:left}button,select{font-size:12px;padding:6px 9px}nav{margin:12px 0}header{gap:9px}}
+</style></head>
+<body><main>
+<header><div><small>CHANGTHANG DRIVE　 /　 V7.0　 ·　 <!--LAYOUT--></small><h1>纳木错东岸 · 实景对照</h1></div>
+<div class="cluster"><button id="prev" title="上一张" aria-label="上一张">←</button><span id="count"></span><select id="chooser" aria-label="取景点"></select><button id="next" title="下一张" aria-label="下一张">→</button></div></header>
+<nav><div class="cluster" id="light"><button>晴天</button><button>阴天</button><button>黄昏</button><button>夜晚</button></div>
+<div id="spot"></div>
+<div class="cluster"><button id="both" class="current">并排对照</button><button id="stack">透明叠图</button></div></nav>
+<div id="scene">
+<figure><img id="game" alt="游戏引擎渲染"><figcaption id="label"></figcaption></figure>
+<figure><img id="photo" alt="原作预览"><figcaption id="date"></figcaption></figure>
+</div>
+<label id="opacity" hidden>游戏<input id="fade" aria-label="实拍透明度" type="range" min="0" max="100" value="50">实拍 <output>50%</output></label>
+<div class="caption"><div><strong id="meters"></strong><p id="view"></p></div>
+<div><strong id="gps"></strong><p id="metadata"></p><p><span id="by"></span>　<a target="_blank" rel="noreferrer" id="src">查看原作</a>　<a target="_blank" rel="noreferrer" id="license"></a></p></div></div>
+<footer><span id="note"></span><span>© OpenStreetMap 贡献者 · Copernicus DEM · ESA WorldCover</span></footer>
+</main><script>
+const items=/*EVIDENCE*/;
+const el=id=>document.getElementById(id),lights=Array.from(el('light').children);
+let index=items.findIndex(f=>f.id===52543326),mode=0;
+for(const [i,p] of items.entries())el('chooser').add(new Option((p.meters/1000).toFixed(2)+' km　'+p.name,String(i)));
+function draw(){
+  index=(index+items.length)%items.length;
+  const p=items[index];
+  el('chooser').value=String(index);
+  el('count').textContent=(index+1)+' / '+items.length;
+  el('game').src=p.views[mode];el('photo').src=p.sourceImage;
+  el('spot').textContent=p.name;
+  el('label').textContent='V7.0 游戏取景　·　'+lights[mode].textContent;
+  el('date').textContent='来源页　·　'+p.date;
+  const meta=p.camera;
+  el('metadata').textContent=meta?['相机 '+meta.time.replace('T',' '),meta.altitude?'GPS '+meta.altitude+' m':'',
+    meta.azimuth!=null?'校正朝向 '+meta.azimuth+'°':'',meta.mm35?'等效 '+meta.mm35+' mm':''].filter(Boolean).join('　·　'):'';
+  el('meters').textContent='实地参考 '+(p.meters/1000).toFixed(2)+' km　/　精华驾驶 '+(p.drive/1000).toFixed(2)+' km';
+  el('view').textContent=p.pose;
+  el('gps').textContent=p.lat?p.lat.toFixed(5)+'° N　'+p.lon.toFixed(5)+'° E　·　距线约 '+p.offset+' m':'来源未提供拍摄坐标';
+  el('src').href=p.source;el('license').href=p.terms;el('license').textContent=p.license;el('by').textContent=p.author;
+  el('note').textContent=p.id===52543326?'碑面题字取自白云悠悠的实拍，映射后的碑面按 CC BY-SA 3.0 提供。':'游戏取景方位根据画面估算。照片拍摄时间、季节和地物状态可能不同。';
+  lights.forEach((b,i)=>b.classList.toggle('current',mode===i));
+}
+function overlay(v){el('scene').classList.toggle('stack',v);el('opacity').hidden=!v;
+  el('both').classList.toggle('current',!v);el('stack').classList.toggle('current',v)}
+el('both').onclick=()=>overlay(false);el('stack').onclick=()=>overlay(true);
+el('fade').oninput=e=>{el('scene').style.setProperty('--alpha',e.target.value/100);document.querySelector('output').textContent=e.target.value+'%'};
+el('prev').onclick=()=>{index--;draw()};el('next').onclick=()=>{index++;draw()};
+el('chooser').onchange=e=>{index=Number(e.target.value);draw()};
+lights.forEach((b,i)=>b.onclick=()=>{mode=i;draw()});
+window.onkeydown=e=>{if(!e.target.matches('input,select')&&['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();index+=e.key==='ArrowLeft'?-1:1;draw()}};
+draw();
+</script></body></html>

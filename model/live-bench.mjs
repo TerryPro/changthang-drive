@@ -19,7 +19,10 @@ try{
   const alignment=process.env.ALIGNMENT||'scenic';
   const slot=['original','scenic'].includes(alignment)?'namco-v6-'+alignment:'namco';
   await page.addInitScript(({key,slot,s})=>localStorage.setItem(key,JSON.stringify({[slot]:{s}})),{key:local?'changthang.local.v1':'changthang.journey.v1',slot,s:Number(process.env.START||12450)});
-  const url=host.url+'?drive=1&route=namco&alignment='+alignment+'&car=tank300&weather=clear&time=day&resolution=fixed&quality=high&optics=film';
+  const resolution=process.env.RESOLUTION==='auto'?'auto':'fixed';
+  const optics=process.env.OPTICS==='native'?'native':'film';
+  const quality=['medium','high','ultra'].includes(process.env.QUALITY)?process.env.QUALITY:'high';
+  const url=host.url+'?drive=1&route=namco&alignment='+alignment+'&car=tank300&weather=clear&time=day&resolution='+resolution+'&quality='+quality+'&optics='+optics;
   await page.goto(url,{timeout:120000});
   await page.waitForSelector('#loader.done',{state:'attached',timeout:110000});
   const run=await page.evaluate(()=>{
@@ -27,9 +30,10 @@ try{
     return {title:document.title,url:location.search,version:navigator.userAgent,visibility:document.visibilityState,film:g.getExtension('EXT_color_buffer_float')!==null,gpu:g.getParameter(g.getExtension('WEBGL_debug_renderer_info').UNMASKED_RENDERER_WEBGL),width:g.drawingBufferWidth,height:g.drawingBufferHeight,tests:[]}
   });
   console.log(JSON.stringify(run));
-  if(!run.film||run.visibility!=='visible'||run.width!==width||run.height!==height||/swiftshader|software/i.test(run.gpu))throw Error('Environment');
+  if((optics==='film'&&!run.film)||run.visibility!=='visible'||(resolution==='fixed'&&(run.width!==width||run.height!==height))||/swiftshader|software/i.test(run.gpu))throw Error('Environment');
   await page.keyboard.press('j');
   await page.waitForFunction(()=>Number(document.querySelector('#speed').innerText)>=42,undefined,{timeout:30000});
+  if(resolution==='auto')await page.waitForTimeout(6200);
   for(const mode of ['cabin','passenger','chase']){
     if(mode==='chase')await page.keyboard.press('c');
     if(mode==='passenger')await page.keyboard.press('z');
@@ -43,7 +47,7 @@ try{
         const now=await raf();times.push(now-prev);prev=now;
       }
       const g=document.querySelector('#view').getContext('webgl2');
-      return {mode,from,to:speed(),frames:times.length,ms:Math.round(prev-start),fps:+(times.length*1000/(prev-start)).toFixed(2),p95Ms:+[...times].sort((a,b)=>a-b)[Math.ceil(.95*times.length)-1].toFixed(2),gl:g.getError(),times};
+      return {mode,from,to:speed(),buffer:[g.drawingBufferWidth,g.drawingBufferHeight],frames:times.length,ms:Math.round(prev-start),fps:+(times.length*1000/(prev-start)).toFixed(2),p95Ms:+[...times].sort((a,b)=>a-b)[Math.ceil(.95*times.length)-1].toFixed(2),gl:g.getError(),times};
     },mode);
     const {times,...summary}=d;console.log(JSON.stringify(summary));
     if(d.gl||err.length||!(d.to>0))throw Error('Failed driving check '+JSON.stringify({summary,err}));
@@ -56,7 +60,8 @@ try{
   if(await badge.count()){
     await page.keyboard.press('F3');
     await page.waitForFunction(()=>document.querySelector('#performance-readout').textContent.includes('FPS'),undefined,{timeout:5000});
-    if(!await badge.isVisible()||!(await badge.textContent()).includes(width+' × '+height))throw Error('Readout does not match backing buffer');
+    const expected=await page.locator('#view').evaluate(v=>v.width+' × '+v.height);
+    if(!await badge.isVisible()||!(await badge.textContent()).includes(expected))throw Error('Readout does not match backing buffer');
     console.log('Readout',await badge.textContent());
     await page.keyboard.press('F3');
     if(await badge.isVisible())throw Error('Readout failed to hide');

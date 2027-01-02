@@ -1,7 +1,7 @@
 import * as T from 'three';
 import {model,yak,chorten} from './plateau.js';
 import {truck,kiang} from './journey.js';
-import {path,roadX,roadY,sector,isPass,LENGTH,highlighted,spurAt} from './route.js';
+import {path,route,roadX,roadY,sector,isPass,LENGTH,highlighted,spurAt} from './route.js';
 import {heightAt} from './terrain.js';
 
 const curve=s=>(roadX(s+1)-roadX(s-1))/2;
@@ -151,7 +151,7 @@ export function createRoadLife(scene) {
   });
   for(let i=0;i<19;i++)place(cone,'养护锥',work+i*4,3.7-2.92*Math.min(1,i/5,(18-i)/5));
   const bodies=[wagon(0xadb2ae),wagon(0x4d6b68),motorcycle(),truck(0xa55e41)];
-  const convoy=Array.from({length:isPass?12:5},(_,i)=>{
+  const convoy=Array.from({length:isPass?Math.ceil(LENGTH/1690):Math.ceil(LENGTH/4000)},(_,i)=>{
     const type=i%4,m=mesh(bodies[type],['自驾车','越野车','摩托车','慢速货车'][type]);
     const light=new T.MeshBasicMaterial({color:0xff472a});
     for(const k of [-1,1]){
@@ -159,10 +159,12 @@ export function createRoadLife(scene) {
       lamp.position.set(k*(type===2?.08:.62),type===2?.68:1.04,type===3?-4.34:type===2?-.83:-2.22);
       m.add(lamp);
     }
-    return {s:520+i*1690,v:type===3?9:13+i%3,base:520+i*1690,m,light};
+    const base=520+i*(isPass?1690:4000);
+    return {s:base,v:type===3?9:13+i%3,base,m,light};
   });
   const animals=[];
-  for(const [index,s] of [1120,5710,11900,15880].entries()){
+  const crossings=path?[.056,.2855,.595,.794].map(v=>route.station(route.total*v)):[1120,5710,11900,15880];
+  for(const [index,s] of crossings.entries()){
     const species=(index+(sector==='g109'?1:0))%3,shape=[antelope(),yak(false),kiang()][species];
     const herd=[];
     for(let i=0;i<6;i++){

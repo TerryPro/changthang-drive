@@ -155,6 +155,24 @@ function monastery(group){
     add(x,1.09,4.02,1.54,.1,.35,0x927048);
     if(i%2===0)add(x,3.88,4.145,.23,.2,.08,gold);
   }
+  // Low prayer-wheel screen with a stepped white coping. Repeated pieces
+  // share one geometry per material, even from the walking camera.
+  for(let i=-34;i<=34;i++){
+    const x=i*.88;if(Math.abs(x-12)<2.7||Math.abs(x+23)<1.6)continue;
+    add(x,.52,5.95,.88,1.01,.55,i%8?0x913e31:plaster);
+    add(x,1.08,5.95,.92,.16,.64,plaster);
+    add(x,1.24,5.95,.26,.25,.26,plaster,0,0,cyl);
+    add(x,.67,6.28,.43,.50,.41,0xac793c,0,0,cyl);
+    add(x,.65,6.28,.47,.044,.45,gold,0,0,cyl);
+    add(x,3.54,4.12,.16,.18,.38,0x351e19);
+  }
+  for(const x of [-24.3,-11.3,10.3,17.2]){
+    add(x,1.6,4.04,.38,3.2,.47,plaster);
+    add(x,3.4,4.07,.57,.29,.64,red);
+  }
+  add(20,.15,6,4,.35,3,0x988471);
+  add(20,5.77,6,.128,11.7,.128,0x865c30,0,0,cyl);
+  for(let i=0;i<18;i++)add(20,10.64-i*.32,6,.162,.31,.162,[0x98412c,plaster,0xc98b26,0x22694e,0x284998][i%5],0,0,cyl);
   for(const [x,w,h] of [[-28,8,3.7],[-19,6,1.85],[1,8,2.8],[24,5,1.6]]){
     add(x,4.4+h/2,-.4,w,h,6.5,x===-28?plaster:red);
     add(x,4.28+h,-.4,w+.6,.28,7.05,dark);
@@ -223,15 +241,20 @@ function limestone(group,texture){
   const fracture=(x,y)=>Math.sin(x*.53+y*.091)+.58*Math.cos(x*.83-y*.21)+.28*Math.sin(x*3.9+y*.52)+.13*Math.sin(x*6.3-y*2.7);
   for(let j=0;j<=rows;j++)for(let i=0;i<=cols;i++){
     const x=i-74,t=j/rows;
-    const crest=50+4*Math.sin(.065*x+.5)-11*Math.exp(-((x+8)**2)/135)+1.2*fracture(x,6);
+    // Asymmetric vertical rim and lowered saddle in the temple reference.
+    const crest=45+7*(1-T.MathUtils.smoothstep(x,-18,-11))
+      -7.6*Math.exp(-((x+3)**2)/148)+2.2*Math.sin(.081*x+.7)+.69*fracture(x,6);
     const end=T.MathUtils.smoothstep(74-Math.abs(x),0,34);
-    const y=(-10+crest*Math.min(1,t/.78))*end-6*(1-end);
+    const y=(-8+crest*Math.min(1,t/.78))*end-6*(1-end);
     const crack=fracture(x,y);
+    const alcove=4.6*Math.exp(-((x+2)**2)/16-((y-6)**2)/31)+
+      3.2*Math.exp(-((x-21)**2)/21-((y-5)**2)/48);
     const z=4+3*Math.sin(.081*x)+crack*.96+1.33*Math.sin(y*.28+x*.046)
-      -12*t-46*T.MathUtils.smoothstep(t,.78,1);
+      -12*t-46*T.MathUtils.smoothstep(t,.78,1)-alcove;
     p.push(x+.62*Math.sin(y*.36+x),y-18*T.MathUtils.smoothstep(t,.78,1),z);
-    uv.push(x/12+.25*Math.sin(y/7),y/11+.17*Math.sin(x/5)-t*t*1.7);
-    const c=color(i%13<3?0xb0a6a3:0xafaeb1).multiplyScalar(.75+.12*crack+.13*Math.cos(y*2.61+x*.74));
+    uv.push(x/7.4+.27*Math.sin(y/7),y/7.1+.19*Math.sin(x/5)-t*t*1.7);
+    const c=color(0xb3afb2).lerp(color(0xc37956),.25+.2*Math.cos(x*.36+y*.097+crack));
+    c.multiplyScalar((.92+.13*crack+.14*Math.cos(y*2.61+x*.74))*(1-.156*alcove));
     rgb.push(c.r,c.g,c.b);
     const k=j*(cols+1)+i;
     if(i&&j)indices.push(k-cols-2,k-cols-1,k,k-cols-2,k,k-1);
@@ -240,7 +263,15 @@ function limestone(group,texture){
   g.setAttribute('position',new T.Float32BufferAttribute(p,3));g.setAttribute('color',new T.Float32BufferAttribute(rgb,3));
   g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));g.setIndex(indices);g.computeVertexNormals();
   const m=new T.MeshStandardMaterial({name:'MAT_NamCo_Limestone',vertexColors:true,roughness:.94,
-    side:T.DoubleSide,map:texture,color:new T.Color(3.25,5.65,7.85),flatShading:true});
+    side:T.DoubleSide,map:texture,color:new T.Color(4.1,6.35,7.45),flatShading:false});
+  m.onBeforeCompile=shader=>{
+    shader.fragmentShader=shader.fragmentShader.replace('#include <map_fragment>',`
+      #include <map_fragment>
+      vec3 vein=texture2D(map,vMapUv*vec2(3.18,4.16)).rgb;
+      float chalk=dot(diffuseColor.rgb,vec3(.24,.61,.15));
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(chalk),.55)*(.64+2.68*vein.r);
+    `);
+  };
   const cliff=new T.Mesh(g,m);cliff.castShadow=cliff.receiveShadow=true;group.add(cliff);
 }
 
@@ -265,18 +296,22 @@ export function createNamcoLandmarks(scene,land,stoneImage){
   // instanced and visible only on the final approach / lakeside walk.
   const bank=beachViewpoint(),shore=at('东岸砾滩',bank,LENGTH,0,740);
   const chip=new T.IcosahedronGeometry(.64,0);
+  const rounded=new T.IcosahedronGeometry(.64,1);
   const bed=batch(shore);
   let seed=5670;
   const random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
   const stones=[0x766b5e,0x6d7374,0x584c43,0x998f84,0xa59f93,0x968473];
-  for(let i=0;i<2950;i++){
-    const x=(random()-.5)*58,z=(random()-.31)*41;
+  // Dense, flattened cobbles immediately under the clear near water. No
+  // per-stone draw calls. Use the rounded mesh only for the larger stones.
+  for(let i=0;i<5250;i++){
+    const tight=i>=2000;
+    const x=(random()-.5)*(tight?18:56),z=(random()-.28)*(tight?17:42);
     const p={x:bank.x+x,z:bank.z+z};
     const dry=path.shoreDistance(p.x,p.z);
-    if(dry<1||dry>32)continue;
-    const scale=.038+.24*random()**3;
-    bed.add(x,surface(p)-shore.position.y+scale*.11,z,scale,.57*scale,.82*scale,
-      stones[Math.floor(random()*6)],random()*Math.PI,.32-random()*.64,chip);
+    if(dry< -15||dry>32)continue;
+    const scale=tight?.024+.085*random()**2:(.041+.206*random()**3)*(dry<0?.83:1);
+    bed.add(x,surface(p)-shore.position.y+scale*.059,z,scale,.43*scale,.82*scale,
+      stones[Math.floor(random()*6)],random()*Math.PI,.32-random()*.64,scale>.16?rounded:chip);
   }
   bed.done();
   const footprint=data[414226328],left=footprint[1],right=footprint[0];

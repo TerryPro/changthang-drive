@@ -34,7 +34,27 @@ export async function loadSurvey(assets){
     path.shoreDistance=(x,z)=>(coast(x,z)-128)*2;
     path.groundCover=(x,z)=>ndvi(x,z)/255;
   }
-  return {terrain,dem};
+  const layout=fields[+route.original],samples=layout[3]*layout[4];
+  const map=await fetch(assets['surface-'+sector+'.bin']);
+  if(!map.ok)throw Error('地表影像采样不可用');
+  const packed=new Uint16Array(await map.arrayBuffer());
+  if(packed.length!==cells)throw Error('地表影像长度错误');
+  const offset=start-N*N;
+  const rgba=new Uint8Array(samples*4),plants=new Uint8Array(samples);
+  for(let i=0;i<samples;i++){
+    const v=packed[offset+i],p=i*4;
+    rgba[p]=v?Math.round((v&31)*255/31):126;
+    plants[i]=rgba[p+1]=v?Math.round((v>>5&31)*255/31):94;
+    rgba[p+2]=v?Math.round((v>>10&7)*255/7):123;
+    rgba[p+3]=Math.round((v>>13)*255/7);
+  }
+  const grass=sampler(plants,layout);
+  path.sward=(x,z)=>grass(x,z)/255;
+  const field=new T.DataTexture(rgba,layout[3],layout[4]);
+  field.magFilter=T.LinearFilter;field.minFilter=T.LinearMipmapLinearFilter;
+  field.generateMipmaps=field.needsUpdate=true;
+  field.name='Sentinel-2 · '+sector;
+  return {terrain,dem,field,layout};
 }
 
 // The horizon is projected from the corresponding real survey point. Only
@@ -52,6 +72,8 @@ export function createHorizon(scene,dem,material){
         gl_Position=`);
   mat.fragmentShader='uniform vec3 surveyEye;\n'+mat.fragmentShader
     .replace('world.y-cameraPosition.y','world.y-surveyEye.y')
+    .replace('world-cameraPosition','world-surveyEye')
+    .replace('cloudShade(world)','cloudShade(world-surveyEye+cameraPosition)')
     .replace('fog=max(fog,smoothstep(.32,.89,cover));','fog=max(fog,smoothstep(.32,.89,cover)); fog=mix(.79,fog,smoothstep(900.,3400.,range));')
     .replace('.000043+.00018*cover',route.sheet.namco?'.000008+.00018*cover':'.000018+.00018*cover')
     .replace('vec3 color=albedo*','if(info.y<-.5)albedo=vec3(.018,.235,.32);\nvec3 color=albedo*');
@@ -160,11 +182,14 @@ function groundMaterial(uniforms,access){
       sh.uniforms.apronOrigin={value:access.origin};
     }
     Object.assign(sh.uniforms,uniforms);
-    sh.vertexShader='varying vec3 groundPos;\n'+sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\ngroundPos=position;');
-    sh.fragmentShader=`varying vec3 groundPos;
+    sh.vertexShader='attribute float roadMeters; varying float roadDist; varying vec3 groundPos;\n'+
+      sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\ngroundPos=position;roadDist=roadMeters;');
+    sh.fragmentShader=`varying vec3 groundPos; varying float roadDist;
       uniform sampler2D tGround,tRock,tGravel,tNoise,tGroundN;
       ${access?'uniform sampler2D apron; uniform vec2 apronOrigin; uniform float lakeDatum;':''}
       uniform float wet,flurry;
+      uniform sampler2D groundSignal;
+      uniform vec4 gridRect;
       ${cloudGLSL}\n`+sh.fragmentShader.replace('#include <map_fragment>',`
       vec2 uv=groundPos.xz;
       float mottling=texture2D(tNoise,uv/145.).r*.57+texture2D(tNoise,uv/38.).r*.43;
@@ -175,17 +200,29 @@ function groundMaterial(uniforms,access){
       rock=mix(rock,texture2D(tRock,vec2(uv.y-.6*uv.x,groundPos.y-.31*uv.y)/17.).rgb,.37);
       float steep=smoothstep(.055,.49,1.-abs(normalize(cross(dFdx(groundPos),dFdy(groundPos))).y)+.27*(mottling-.5));
       vec3 detail=mix(mix(soil*3.5,gravel*3.,mask),rock*3.1,steep);
+      vec4 field=texture2D(groundSignal,(uv-gridRect.xy)*gridRect.zw);
+      // Mineral tint, meadow patches, talus and hollows use the same
+      // geography at all quality levels. Suppress the shadow in the ortho.
+      float meadow=smoothstep(.10,.72,field.g+.24*(mottling-.5))*(1.-steep);
+      vec3 mineralTint=mix(vec3(.74,.88,1.06),vec3(1.21,.92,.73),field.b);
+      vec3 turf=mix(vec3(.79,.85,.69),vec3(.59,1.06,.53),meadow);
+      diffuseColor.rgb*=mix(mineralTint,turf,meadow)*(.69+.62*field.r)*(1.-.36*field.a);
       float stria=sin(groundPos.y*.93+groundPos.x*.22+mask*11.);
       diffuseColor.rgb*=clamp(.49+detail*1.21,.35,1.72)*(.63+.38*mask+.32*mottling+steep*stria*.19);
       ${access?`
       vec2 local=uv-apronOrigin;
       if(dot(local,local)<1450000.){
         float above=groundPos.y-lakeDatum;
+        float reedCover=smoothstep(.66,2.7,above)*(1.-smoothstep(4.,9.,above))*
+          smoothstep(.18,.69,field.g+.45*(mottling-.5))*(1.-steep);
         float swash=1.-smoothstep(.4,1.45,above+.15*(mask-.5));
-        vec3 grit=texture2D(tGravel,uv/1.48).rgb;
+        vec3 grit=texture2D(tGravel,uv/1.13).rgb;
+        float gritLight=texture2D(tGravel,uv*.41).r;
+        grit*=.63+1.85*gritLight;
         vec3 mineral=vec3(.23,.22,.21)*clamp(.32+3.1*grit,.38,1.91);
         float shore=1.-smoothstep(2.,7.,above+mottling);
         diffuseColor.rgb=mix(diffuseColor.rgb,mineral*(.58+.5*mask)*(1.-.46*swash)/max(vColor.rgb,vec3(.09)),shore*.89);
+        diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.12,.142,.045)*(.35+gravel*4.)/max(vColor.rgb,vec3(.09)),reedCover*.77);
       }
       vec2 auv=(local*vec2(1.,-1.)+vec2(864.,288.))/vec2(1024.,512.);
       if(all(greaterThan(auv,vec2(0.)))&&all(lessThan(auv,vec2(1.)))){
@@ -194,6 +231,17 @@ function groundMaterial(uniforms,access){
         diffuseColor.rgb=mix(diffuseColor.rgb,dust*(.55+.25*mottling+2.1*gravel),smoothstep(.1,.84,accessMask));
       }
       `:''}
+      // Feather from road aggregate into actual turf across the soil mesh.
+      // Continue the ribbon's world-aligned gravel so the triangle cut does
+      // not draw a dark, saw-toothed material boundary along the shoulder.
+      ${isPass?`if(roadDist<15.){
+        vec2 roadUV=vec2(uv.x,-uv.y);
+        float aggregate=dot(texture2D(tGravel,roadUV/2.1).rgb/vec3(.301,.225,.152),vec3(.24,.63,.13));
+        float chip=texture2D(tNoise,(roadUV/1.1+7.)/256.).r;
+        vec3 verge=vec3(.177,.126,.08)*(.62+.43*chip)*(.59+.58*aggregate);
+        float blend=1.-smoothstep(6.8,11.4,roadDist+(mottling-.51)*5.1+(chip-.5)*1.2);
+        diffuseColor.rgb=mix(diffuseColor.rgb,verge/max(vec3(.04),vColor.rgb),blend);
+      }`:''}
       diffuseColor.rgb=mix(diffuseColor.rgb*(1.-wet*.38),vec3(.74,.84,.96)*(.7+.5*mask),flurry*(1.-.83*steep));
       diffuseColor.rgb*=cloudShade(groundPos);
     `).replace('#include <fog_fragment>',`
@@ -205,6 +253,9 @@ function groundMaterial(uniforms,access){
       #endif
     `).replace('#include <normal_fragment_maps>',`
       vec2 rough=texture2D(tGroundN,groundPos.xz/4.).xy-.5;
+      // Pebble relief and a thin damp film under the near-shore water.
+      ${access?`if(abs(groundPos.y-lakeDatum)<2.&&distance(groundPos.xz,apronOrigin)<1200.)
+        rough+=.95*(texture2D(tGroundN,groundPos.xz/.76).xy-.5);`:''}
       normal=normalize(normal+mat3(viewMatrix)*vec3(rough.x,0.,rough.y)*.58);`);
   };
   return mat;
@@ -215,7 +266,10 @@ const TILE=240;
 // proximity, not the frame, so there are no LOD switches in the foreground.
 export function createSurveyWorld(scene,fields,uniforms,roadMat,waterMat,noise){
   const access=route.sheet.namco?makeAccess():null;
-  const {terrain}=fields,mat=groundMaterial(uniforms,access);
+  const {terrain,field,layout:[x0,z0,pitch,width,heightCells]}=fields;
+  uniforms.groundSignal={value:field};
+  uniforms.gridRect={value:new T.Vector4(x0-pitch*.5,z0-pitch*.5,1/(pitch*width),1/(pitch*heightCells))};
+  const mat=groundMaterial(uniforms,access);
   const landscape=new T.Group(),water=new T.Group();
   landscape.name='Highland terrain';water.name='lake';scene.add(landscape,water);
   const tiles=new Map(),ribbons=[],roadCells=new Set();
@@ -262,6 +316,7 @@ export function createSurveyWorld(scene,fields,uniforms,roadMat,waterMat,noise){
     const rows=TILE/dist+1,count=rows*rows,extra=(rows-1)*4;
     const g=new T.BufferGeometry(),xyz=new Float32Array((count+extra)*3);
     const colors=new Float32Array(xyz.length),ids=[],wet=[],depth=new Float32Array(count);
+    const roadMeters=new Uint8Array(count+extra).fill(24);
     let lake=false;
     for(let j=0;j<rows;j++)for(let i=0;i<rows;i++){
       const k=j*rows+i,x=tx*TILE+dist*i,z=tz*TILE+dist*j;
@@ -270,11 +325,12 @@ export function createSurveyWorld(scene,fields,uniforms,roadMat,waterMat,noise){
       const a=noise(x/200,z/200),b=noise(x/45,z/45);
       const slope=Math.hypot(fill(x+10,z)-fill(x-10,z),fill(x,z+10)-fill(x,z-10))/20;
       const coast=path.shoreDistance?.(x,z);
-      const meadow=path.groundCover?clamp(Math.sqrt(path.groundCover(x,z))*1.15+.23*a+.14*b,0,1):smooth(-.72,.58,a+.36*b);
+      const meadow=clamp(Math.sqrt(path.sward(x,z))*1.1+.22*a+.15*b,0,1);
       const cover=meadow*(1-smooth(.16,.6,slope));
       tint.copy(dry).lerp(grass,cover).lerp(rock,smooth(.15,.54,slope+.12*b));
       tint.multiplyScalar(.76+.12*b+.12*a);
       const near=dist===4?path.nearest(x,z):null;
+      if(near)roadMeters[k]=Math.min(24,Math.round(near.distance));
       const altitude=near?route.altitude(near.s)+h-roadY(near.s):h+route.baseAltitude;
       tint.lerp(snow,smooth(snowline-65,snowline+115,altitude+68*a+26*b)*(1-smooth(.44,1,slope)));
       if(coast!=null){
@@ -305,12 +361,26 @@ export function createSurveyWorld(scene,fields,uniforms,roadMat,waterMat,noise){
     for(let t=0;t<extra;t++){
       const a=border[t],b=border[(t+1)%extra],k=count+t,l=count+(t+1)%extra;
       for(let j=0;j<3;j++){xyz[k*3+j]=xyz[a*3+j];colors[k*3+j]=colors[a*3+j]}
+      roadMeters[k]=roadMeters[a];
       xyz[k*3+1]-=9;
       ids.push(a,b,k,k,b,l);
     }
     g.setAttribute('position',new T.BufferAttribute(xyz,3));
     g.setAttribute('color',new T.BufferAttribute(colors,3));
-    g.setIndex(ids);g.computeVertexNormals();
+    g.setAttribute('roadMeters',new T.BufferAttribute(roadMeters,1));
+    // Pre-pack a second index range. Heights, normals and boundary skirts
+    // stay resident while only the distant interior uses the coarser grid.
+    g.setIndex(ids);g.computeVertexNormals(); // exclude the coarse indices below
+    const fullCount=ids.length,skip=dist===16?3:2;
+    const coarseCount=((rows-1)/skip)**2*6;
+    for(let j=skip;j<rows;j+=skip)for(let i=skip;i<rows;i+=skip){
+      const k=j*rows+i,f=k-skip*rows;
+      ids.push(f-skip,k-skip,f,f,k-skip,k);
+    }
+    const interior=6*(rows-1)**2;
+    for(let i=interior;i<fullCount;i++)ids.push(ids[i]);
+    g.setIndex(ids);
+    g.setDrawRange(0,fullCount);
     // Vertical skirts must not tilt the normals along the tile perimeter.
     // Sample the same gradient from either side, independent of tile LOD.
     const normals=g.attributes.normal,v=new T.Vector3();
@@ -323,7 +393,14 @@ export function createSurveyWorld(scene,fields,uniforms,roadMat,waterMat,noise){
       const m=new T.Mesh(geometry,material);m.matrixAutoUpdate=false;m.receiveShadow=material===mat;
       parent.add(m);shapes.push(m);return m;
     }
-    add(g,mat,landscape);
+    const ground=add(g,mat,landscape);
+    const mx=(tx+.5)*TILE,mz=(tz+.5)*TILE;
+    ground.onBeforeRender=(_r,_s,cam)=>{
+      const dx=cam.position.x-mx,dz=cam.position.z-mz;
+      const range=(dist===4?860:1050)*Math.max(.75,scale);
+      if(dx*dx+dz*dz>range*range)g.setDrawRange(fullCount,coarseCount+extra*6);
+      else g.setDrawRange(0,fullCount);
+    };
     if(lake){
       const geo=new T.BufferGeometry(),pos=xyz.slice(0,count*3);
       for(let i=1;i<pos.length;i+=3)pos[i]=waterLevel;
@@ -397,8 +474,12 @@ export function createSurveyWorld(scene,fields,uniforms,roadMat,waterMat,noise){
       if(teleport||i*i+j*j<=25)populate(cx+i,cz+j);
       else pending.push([cx+i,cz+j]);
     }
+    // Build the closest gaps first. A new crossing never invalidates a
+    // tile still needed by the present camera.
+    pending.sort((a,b)=>(b[0]-cx)**2+(b[1]-cz)**2-(a[0]-cx)**2-(a[1]-cz)**2);
     for(const m of ribbons)m.visible=m.geometry.boundingSphere.center.distanceToSquared(pos)<(reach*TILE)**2;
   }
   return {water,update,weather:uniforms,rock:uniforms.tRock.value,dem:fields.dem,obstacles:[],
+    stream:()=>({active:tiles.size,pending:pending.length}),
     setDetail(v){scale=v;priorX=null}};
 }

@@ -13,6 +13,7 @@ import { crossings } from './experience.js';
 //   scree_diff              brown_mud_rocks_01
 
 import * as THREE from 'three';
+import {repairGLSL} from './road-contact.js';
 import { atmosphere, cloudGLSL, skyGLSL } from './atmosphere.js';
 import { skyUniforms } from './conditions.js';
 import {KTX2Loader} from 'three/addons/loaders/KTX2Loader.js';
@@ -706,9 +707,10 @@ const TERRAIN_ALBEDO = /* glsl */`
     float feather=smoothstep(${(LENGTH-9).toFixed(1)},${LENGTH.toFixed(1)},s+4.*(n4-.5)+.9*n5);
     tar=mix(matTar,vec3(.31,.255,.19)*(.39+.62*grit),feather);
     `:''}
+    ${repairGLSL}
     col = mix(col, tar, paving);
     bump = mix(bump, (texture2D(tGroundN, uv / 0.85).xy - 0.5) * 0.42, paving);
-    gRough = mix(gRough, 0.83 - 0.08 * wear, paving);
+    gRough = mix(gRough, 0.83 - 0.08 * wear - .105*inset + .044*scar, paving);
   }
   #else
   float meadow = t1 - t2, red = t2 - t3, cliff = t3 - t4, saltPan = t4 - t5;
@@ -888,6 +890,9 @@ const TERRAIN_ALBEDO = /* glsl */`
     ballast*=.63+.48*n4;
     float verge=smoothstep(4.6,7.7,abs(lat)+(n2-.5)*1.5+n3+n5*.62);
     ballast=mix(ballast,vec3(.15,.127,.064)*(.47+grain*.86),verge);
+    float worn=texture2D(tNoise,(uv/1.1+7.)/256.).r;
+    vec3 looseEdge=vec3(.185,.143,.106)*(.62+.43*worn)*(.59+.58*grain);
+    ballast=mix(ballast,looseEdge,smoothstep(4.27,5.42,abs(lat)));
     ballast*=1.-.38*wet;
     ballast=mix(ballast,vec3(.72,.78,.84),coat);
     col=mix(col,ballast,edge);
@@ -1420,6 +1425,7 @@ void main() {
 }`,
     fragmentShader: /* glsl */`
 uniform sampler2D tWave, tNoise, tPano;
+uniform sampler2D tBed;
 uniform float uTime, uHasPano, daylight, rainfall;
 ${skyGLSL}
 uniform vec3 uSun;
@@ -1454,12 +1460,21 @@ void main() {
   // 风斑：阵风掠过处波纹更密更暗，其余近镜面
   float gust = texture2D(tNoise, (p + vec2(uTime * 2.2, uTime * 0.8)) / vec2(9000.0, 3400.0)).g * 0.65
              + texture2D(tNoise, (p.yx + uTime * 1.3) / 2300.0).b * 0.35;
-  float wind = 0.25 + 1.0 * smoothstep(0.38, 0.66, gust);
+  float waveGain = .21 + smoothstep(.38,.66,gust) + .33*rainfall;
+  // Use the same moving front as the cloud shadows. The small chop travels
+  // across the main swell and gradually dies down in shallow water.
+  p-=wind*.063;
+  float shoal=1.-smoothstep(.1,1.56,vDepth);
   vec2 g = wave(p, 9.0, vec2(0.55, 0.22)) * 0.55
          + wave(vec2(p.y, -p.x), 3.4, vec2(-0.16, 0.34)) * 0.4
          + wave(p, 31.0, vec2(0.9, 0.5)) * 0.35
          + wave(p, 1.15, vec2(0.14, -0.09)) * 0.22 * (1.0 - smoothstep(25.0, 90.0, dist));
-  g *= 0.13 * wind * mix(1.0, 0.45, smoothstep(120.0, 700.0, dist));
+  g *= .129 * waveGain * (1.-.54*shoal) * mix(1.0, 0.45, smoothstep(120.0, 700.0, dist));
+  // A long wind-driven train crosses the shoal at a shallow angle. Filter
+  // the shorter component before it reaches the subpixel range.
+  float phase=dot(vW.xz,vec2(.62,3.06))+uTime*2.19+gust*4.;
+  float swell=.062*sin(phase)+.043*cos(phase*1.7+.47*vW.x-uTime*1.54);
+  g+=vec2(.18,1.)*swell*(.5+.59*waveGain)*(1.-smoothstep(38.,185.,dist));
   // Expanding capillary waves where rain strikes the nearby lake.
   if(rainfall>.01 && dist<76.){
     vec2 cell=p*3.8;
@@ -1478,7 +1493,8 @@ void main() {
   float F = 0.02 + 0.98 * pow(1.0 - ndv, 5.0);
   F = clamp(F * 0.95 + 0.025, 0.0, 0.6);
 
-  float depth = max(vDepth, 0.0);
+  float runup=.065*sin(vDepth*15.-uTime*2.6+g.x*13.+p.y*.17)*shoal;
+  float depth = max(vDepth+runup, 0.0);
   float shimmer = texture2D(tNoise, p / 1900.0).r;
   vec3 body = mix(vec3(0.07, 0.40, 0.31), vec3(0.004, 0.19, 0.215), smoothstep(0.15, 2.2, depth));
   body = mix(body, vec3(0.002, 0.082, 0.16), smoothstep(2.0, 6.0, depth + (shimmer - 0.5) * 2.0));
@@ -1486,7 +1502,7 @@ void main() {
   float sandbar = texture2D(tNoise,p/42.+g*.08).g;
   body=mix(body,vec3(.30,.44,.31)*(.54+sandbar*.68),.48*(1.-smoothstep(.13,1.32,depth)));
   ${path&&sector==='namco'?`
-    body=mix(vec3(.09,.41,.42),vec3(.006,.128,.235),smoothstep(.2,4.5,depth+shimmer*.5));
+    body=mix(vec3(.024,.20,.26),vec3(.004,.072,.209),smoothstep(.06,3.,depth+shimmer*.5));
     body*=.88+.21*shimmer+.08*sandbar;
   `:''}
   body *= (0.9 + 0.22 * gust) * cloudShade(vW);
@@ -1501,6 +1517,22 @@ void main() {
   }
   float a = clamp(smoothstep(0.0, 1.5, depth) * 0.86 + 0.08, 0.0, 0.95);
   a *= smoothstep(0.0, 0.07, depth);
+  if(depth<1.6 && dist<160.) {
+    vec2 bedUV=(vW.xz+g*(.09+.21*depth))*.71;
+    vec3 bottom=texture2D(tBed,bedUV).rgb;
+    float caustic=pow(clamp(1.-abs(g.x*13.+g.y*7.+.27*sin(depth*18.)),0.,1.),5.);
+    vec3 transmission=exp(-vec3(1.17,.55,.44)*depth/max(.38,ndv));
+    vec3 bed=bottom*vec3(.9,1.16,1.24)*(.98+.45*caustic*(1.-cover));
+    body=mix(body,bed,transmission*(1.-smoothstep(85.,160.,dist)));
+    a*=.51+.49*smoothstep(.07,1.4,depth);
+  }
+  ${path&&sector==='namco'?`
+  // Calibrated against the blue leeward water in 56977696 and 56977703.
+  float glint=smoothstep(.035,.105,abs(g.y+.22*g.x));
+  refl*=mix(vec3(.25,.49,.75),vec3(.91,1.,1.06),glint);
+  refl=mix(refl,vec3(.016,.115,.31),.36*(1.-glint)*(1.-cover));
+  a=max(a,smoothstep(.012,.59,depth)*.79);
+  `:''}
   float Fe = F * smoothstep(0.0, 0.12, depth);
   float alpha = 1.0 - (1.0 - a) * (1.0 - Fe);
   vec3 col = (body * a * (1.0 - Fe) + refl * Fe) / max(alpha, 0.001);
@@ -1515,7 +1547,7 @@ void main() {
   // 岸线细浪亮边
   float lap = (1.0 - smoothstep(0.015, 0.11, depth)) * smoothstep(0.0, 0.015, depth)
             * smoothstep(0.35, 0.7, texture2D(tNoise, p / 140.0 + uTime * 0.01).r + 0.2 * sin(uTime * 1.4 + p.x * 0.3 + p.y * 0.2));
-  float breaker = sin(depth*31.+shimmer*5.+uTime*2.4+g.x*7.);
+  float breaker = sin(depth*25.+shimmer*5.+uTime*2.4+g.x*7.+vW.z*.09);
   lap += smoothstep(.72,1.,breaker)*smoothstep(.0,.09,depth)*(1.-smoothstep(.12,.56,depth))*.64;
   col = mix(col, vec3(0.69, 0.82, 0.8), lap * 0.55);
   alpha = max(alpha, lap * 0.45);
@@ -1610,7 +1642,7 @@ export async function createTerrain(scene, assets, panorama, renderer) {
     const fields=await loadSurvey(assets);
     const road=makeTerrainMaterial(uniforms);
     const water=makeWaterMaterial({
-      ...skyUniforms,rainfall:weather.wet,daylight:weather.daylight,tWave:{value:makeWaveTex()},tNoise:{value:noiseTex},tPano:{value:panorama},
+      ...skyUniforms,tBed:{value:gravel},rainfall:weather.wet,daylight:weather.daylight,tWave:{value:makeWaveTex()},tNoise:{value:noiseTex},tPano:{value:panorama},
       uHasPano:{value:1},uTime,uSun:atmosphere.solar,reflected:{value:null},reflectPV:{value:new THREE.Matrix4()},reflectAmount:{value:0}
     });
     const world=createSurveyWorld(scene,fields,uniforms,road,water,noise);
@@ -1708,7 +1740,7 @@ export async function createTerrain(scene, assets, panorama, renderer) {
   {
     const pano = panorama || null;
     const water = buildWater(makeWaterMaterial({
-      ...skyUniforms, rainfall:weather.wet, daylight: weather.daylight, tWave: { value: makeWaveTex() }, tNoise: { value: noiseTex }, tPano: { value: pano },
+      ...skyUniforms,tBed:{value:gravel},rainfall:weather.wet, daylight: weather.daylight, tWave: { value: makeWaveTex() }, tNoise: { value: noiseTex }, tPano: { value: pano },
       uHasPano: { value: pano ? 1 : 0 }, uTime, uSun: atmosphere.solar,
       reflected: {value:null}, reflectPV:{value:new THREE.Matrix4()}, reflectAmount:{value:0},
     }), surfaces);

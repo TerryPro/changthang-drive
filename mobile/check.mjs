@@ -96,8 +96,16 @@ try {
     await page.locator('#field-dialog figure img').evaluate(i=>i.decode());
     assert.equal(await page.locator('#field-dialog figure img').getAttribute('src'),'media/namco-52543326.jpg');
   }
+  const overlay=page.locator('.field-stack');
+  if(await overlay.isEnabled()){
+    await overlay.tap();
+    await page.locator('.field-tuning input').first().fill('66');
+    assert.equal(await page.locator('.field-pair img').evaluate(n=>getComputedStyle(n).opacity),'0.66');
+    await page.tap('.field-reset',{timeout:8500});
+    assert.equal(await page.locator('.field-pair img').evaluate(n=>getComputedStyle(n).opacity),'0.5');
+  }
   assert.equal(await back(),false);
   await page.waitForFunction(()=>!game.state.paused);
   assert.deepEqual(errors,[]);
-  console.log('PASS mobile landmark comparison and return');
+  console.log('PASS mobile landmark comparison, overlay, opacity and return');
 }finally{await browser.close()}

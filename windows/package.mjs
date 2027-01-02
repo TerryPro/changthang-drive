@@ -17,7 +17,7 @@ const work=await workspace(cache,'win64-');
 try{await pack(work.dir);}finally{await work.clean();}
 async function pack(stage){
 const bundle=path.join(stage,local?'full-local':'full');
-const name=local?'羌塘无人区-V6.0高清写实版.exe':'羌塘无人区-V6.0高清基础版.exe';
+const name=local?'羌塘无人区-V7.0高清写实版.exe':'羌塘无人区-V7.0高清基础版.exe';
 function run(cmd,args){
   const r=spawnSync(cmd,args,{cwd:root,env:{...process.env,CHANGTHANG_OUT:stage},windowsHide:true,stdio:'inherit'});
   if(r.error)throw r.error;

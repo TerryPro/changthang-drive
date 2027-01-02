@@ -34,7 +34,7 @@ if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
     const url=new URL(photo.previewURL);
     if(url.protocol!=='https:'||!['upload.wikimedia.org','thumb.wikimedia.org'].includes(url.host))throw Error('Invalid preview URL');
     for(let attempt=0;attempt<4;attempt++){
-      const res=await fetch(url,{headers:{'User-Agent':'ChangthangDrive/6.3 (https://github.com/TerryPro/changthang-drive)'},signal:AbortSignal.timeout(50000)}).catch(()=>null);
+      const res=await fetch(url,{headers:{'User-Agent':'ChangthangDrive/7.0 (https://github.com/TerryPro/changthang-drive)'},signal:AbortSignal.timeout(50000)}).catch(()=>null);
       if(res?.ok){
         const data=Buffer.from(await res.arrayBuffer());
         if(!valid(photo,data))throw Error('来源图已更新，请人工复核 '+photo.source);
