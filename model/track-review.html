@@ -1,0 +1,149 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>高原路书 · GPS 与实拍核验</title>
+<style>
+:root{color-scheme:dark;--ink:#eef4ee;--muted:#a3bbc0;--edge:#28454b;--accent:#87e6c5;--gold:#ffcd85}
+*{box-sizing:border-box}body{margin:0;background:#091b21;color:var(--ink);font:14px/1.62 "Microsoft YaHei",system-ui,sans-serif}
+main{max-width:1480px;margin:auto;padding:clamp(14px,3vw,52px)}h1,h2,p{margin:0}h1{font:600 clamp(25px,2.4vw,38px)/1.5 Georgia,SimSun,serif;letter-spacing:.06em}
+small{color:var(--accent);font-size:11px;letter-spacing:.18em}header,nav,.row,footer,.pager{display:flex;align-items:center;gap:12px;justify-content:space-between;flex-wrap:wrap}
+nav{margin:22px 0 16px;justify-content:flex-start;border-bottom:1px solid var(--edge);gap:6px}nav button{padding:10px 16px;border:0;background:transparent;border-radius:6px 6px 0 0}
+nav button[aria-pressed=true]{color:var(--accent);background:#16363b;box-shadow:inset 0 -3px var(--accent)}
+a{color:var(--accent);text-underline-offset:4px}p,footer,.hint{color:var(--muted)}strong{color:var(--gold)}.row{justify-content:start}
+.metrics{display:flex;gap:21px;color:var(--muted)}.metrics b{font-size:23px;color:var(--ink);margin-right:4px}
+button,select{color:var(--ink);padding:7px 11px;background:#153339;border:1px solid #36585e;border-radius:6px;cursor:pointer;font:inherit}
+button[aria-pressed=true]{background:var(--accent);color:#092528}button:hover,a:hover,select:hover{color:var(--gold)}select{max-width:100%}
+#picker{min-width:0;flex:1}#routes{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:15px}#routes button{font-size:13px}
+#body{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(320px,1fr);gap:20px;align-items:start}
+#visual{border-radius:9px;overflow:hidden;background:#041217;position:relative}canvas,video,#still{display:block;width:100%;max-height:70vh;object-fit:contain}
+#map{cursor:crosshair}#still,video{min-height:290px}article{border:1px solid var(--edge);border-radius:9px;background:#10292f;padding:18px;min-width:0}
+article h2{margin:13px 0 4px;font-size:21px}#tags{font-variant-numeric:tabular-nums;letter-spacing:.04em;color:var(--accent)}
+article p{margin:10px 0}#message{font-size:15px;color:var(--ink)}#links a{display:block;width:fit-content;margin:7px 0}
+#grid{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px;margin-top:18px}
+#grid button{font:14px/1.3 monospace;padding:9px 0}#grid button[aria-pressed=false][data-gps=no]{color:var(--gold)}
+summary{cursor:pointer;color:var(--gold)}details{border-top:1px solid var(--edge);margin-top:18px;padding-top:13px}#help{font-size:13px;margin:10px 0}
+#tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:7px;margin-top:13px}#tiles button{padding:3px;font-size:12px;overflow:hidden}#tiles img{display:block;aspect-ratio:1.5;object-fit:cover;width:100%;border-radius:4px}
+#tiles button.selected{border-color:var(--gold);color:var(--gold)}footer{border-top:1px solid var(--edge);margin-top:22px;padding-top:15px;font-size:12px}
+[hidden]{display:none!important}@media(max-width:850px){#body{grid-template-columns:100%}#routes button,nav button{font-size:12px;padding:6px 7px}.metrics{font-size:12px;gap:12px}.metrics b{font-size:18px}article{padding:13px}#still,video{min-height:0}}
+</style>
+<main><header><div><small>CHANGTHANG DRIVE　 /　 FIELD NOTES</small><h1>高原路书 · 轨迹与实拍</h1></div><div class="metrics" id="stats"></div></header>
+<nav><button>核验点地图</button><button>G109 行车视频</button><button>照片与轨迹</button></nav>
+<div id="routes"></div><div id="body"><div><div id="visual"><canvas id="map" width="1800" height="1440"></canvas><img id="still" hidden alt="路景实拍"><video id="movie" preload="metadata" playsinline controls muted hidden></video></div><p id="help"></p></div>
+<article><div class="pager"><button id="prev" aria-label="上一项">←</button><select id="picker" aria-label="选择地点或素材"></select><button id="next" aria-label="下一项">→</button></div>
+<h2 id="subject"></h2><div id="tags"></div><p id="message"></p><p id="note"></p><div id="links"></div><button id="seek" hidden>定位到核对画面</button><div id="grid"></div><div id="tiles" hidden></div>
+<details><summary>判定方法和数据说明</summary><p>旧版 120 处独立核验点中，25 处已有候选照片。此页专查另外 95 处。即使有 GPX 数据，也不代表有影像。</p>
+<p>地图列出距核验点 500 米内、距路网 25 米采样点 60 米内且参考里程差不超过 500 米的公开轨迹样点。铁路乘车记录未作公路参考。各地点的轨迹可能属于不同旅次，不连接成一条虚构路线。</p>
+<p>可选的 Flickr 外链仅供查证。位置索引由 <a href="https://huggingface.co/datasets/do-me/Flickr-Geo">do-me / Flickr-Geo</a> 提供，原始资料来自 hlky / Flickr，按 <a href="https://opendatacommons.org/licenses/by/1-0/">ODC-By 1.0</a> 署名。没有在此复制这些外链中的照片。</p><p>同日照片按北京时间与 GPX 的 UTC 时间匹配。估位照片的坐标未写入原片，时间前后 60 秒的位置变化仅用于检查时钟影响。相机时钟未同步，真实误差没有上界。素材均保留原作链接和许可。</p>
+</details></article></div>
+<footer><div>北向底图 · ESA WorldCover / Sentinel-2　·　<a href="https://www.openstreetmap.org/copyright">© OpenStreetMap 贡献者</a>　·　照片及视频 © Liuxingy</div><div class="row"><a href="待核地点.csv" download>地点表 CSV</a><a href="待核地点.geojson" download>地图 GeoJSON</a></div></footer></main>
+<script>
+const data=/*DATA*/;
+const $=id=>document.getElementById(id),put=(id,s)=>$(id).textContent=s;
+const nav=[...document.querySelectorAll('nav button')],ctx=$('map').getContext('2d');
+const km=m=>(m/1000).toFixed(3)+' km',pad=n=>String(n).padStart(2,'0'),flag=(e,v)=>e.setAttribute('aria-pressed',String(!!v));
+let tab=0,route=0,current=0,seq=[],loaded=null,positions=[];
+const t=data.totals;
+$('stats').innerHTML='<span><b>'+t.gaps+'</b>待核点</span><span><b>'+t.gpx+'</b>有轨迹线索</span><span><b>'+t.videos+'</b>视频</span><span><b>'+(t.located+t.inferred)+'</b>照片</span>';
+function localGPX(id){
+  const el=document.createElement('a');
+  el.href='G109-'+id+'.gpx';el.download='G109-'+id+'.gpx';
+  el.textContent='下载沿线 GPX · '+(id===11428011?'8 月 13 日':'8 月 14 日');
+  $('links').append(el);
+}
+function link(label,url){
+  const a=document.createElement('a');a.textContent=label+' ↗';a.href=url;a.target='_blank';a.rel='noreferrer';$('links').append(a);
+}
+const btn=(parent,label,fn)=>{const b=document.createElement('button');b.textContent=label;b.onclick=fn;$(parent).append(b);return b};
+function cartography(r){
+  const [w,s,e,n]=r.bounds,xy=p=>[1800*(p.lon-w)/(e-w),1440*(n-p.lat)/(n-s)];
+  positions=seq.map(xy);
+  const paint=()=>{
+    if(tab||data.items[route]!==r||!loaded?.naturalWidth)return;
+    ctx.drawImage(loaded,0,0,1800,1440);ctx.fillStyle='#00151e46';ctx.fillRect(0,0,1800,1440);
+    ctx.lineCap='round';ctx.lineJoin='round';ctx.beginPath();
+    r.path.forEach(([x,y],i)=>i?ctx.lineTo(x,y):ctx.moveTo(x,y));
+    for(const [c,width]of [['#042329',15],['#86ead2',7]]){ctx.strokeStyle=c;ctx.lineWidth=width;ctx.stroke()}
+    function dot(x,y,k,bg,fg){ctx.beginPath();ctx.arc(x,y,k,0,Math.PI*2);ctx.fillStyle=bg;ctx.fill();ctx.lineWidth=4;ctx.strokeStyle=fg;ctx.stroke()}
+    positions.forEach(([x,y],i)=>{const gps=seq[i].witness;dot(x,y,11,gps?'#74f3ce':'#ffbf74','#10282a')});
+    const [x,y]=positions[current],p=seq[current];
+    dot(x,y,22,'#ffca74','#10242b');dot(x,y,8,'#153036','#ffda87');
+    const dx=x<1400?46:-340,dy=y<90?30:-60;
+    ctx.fillStyle='#082129ee';ctx.fillRect(x+dx,y+dy,295,67);
+    ctx.fillStyle='#fff5e6';ctx.font='bold 32px system-ui';ctx.fillText(pad(p.index)+'  /  '+km(p.m),x+dx+20,y+dy+45);
+    ctx.fillStyle='#092128dd';ctx.fillRect(33,33,155,75);ctx.fillStyle='#fff';ctx.font='bold 34px system-ui';ctx.fillText('↑  北',67,84);
+    ctx.font='bold 35px Microsoft YaHei, sans-serif';ctx.fillStyle='#092128dd';ctx.fillRect(34,1328,315,74);ctx.fillStyle='#ecf7f1';ctx.fillText(r.name+'  /  '+seq.length+' 处',52,1379);
+  };
+  if(loaded?.dataset.name!==r.id){loaded=new Image();loaded.dataset.name=r.id;loaded.onload=paint;loaded.src=r.id+'.webp'}else paint();
+}
+$('map').onclick=e=>{
+  const b=e.target.getBoundingClientRect(),scale=Math.min(b.width/1800,b.height/1440);
+  const x=900+(e.clientX-b.left-b.width/2)/scale,y=720+(e.clientY-b.top-b.height/2)/scale;
+  const ds=positions.map(([u,v])=>Math.hypot(u-x,v-y));go(ds.indexOf(Math.min(...ds)));
+};
+function go(index){
+  current=(index+seq.length)%seq.length;
+  const p=seq[current],r=data.items[route];$('picker').value=String(current);
+  $('links').replaceChildren();$('grid').replaceChildren();$('tiles').replaceChildren();
+  $('routes').hidden=!!tab;$('map').hidden=!!tab;$('still').hidden=tab!==2;$('movie').hidden=$('seek').hidden=tab!==1;
+  $('grid').hidden=!!tab;$('tiles').hidden=tab!==2;
+  $('movie').pause();
+  if(!tab){
+    put('subject',p.name);put('tags',km(p.m)+'　·　'+p.lat.toFixed(6)+'°N　'+p.lon.toFixed(6)+'°E');
+    const w=p.witness;
+    put('message',w?'附近有公开 GPS 记录，缺可独立定位的行车原片。':'缺可独立定位的行车原片，也未找到符合条件的轨迹样点。');
+    put('note',w?'轨迹距此点 '+w.distance+' 米　·　'+w.utc.replace('T',' ').replace('Z',' UTC'):r.id==='wild'?'原路网引用 2013 年驾车轨迹。2014 年越野轨迹带配图，尚未证实具体拍摄机位。':'附近轨迹未通过道路与里程交叉检查。');
+    if(w)link('查看公开轨迹 #'+w.key,w.url);
+    if(r.id==='wild'){
+      link('2013 年路网来源记录','https://www.openstreetmap.org/changeset/19127032');
+      link('文布南村—双湖—班戈','https://www.wikiloc.com/car-trails/wen-bu-nan-cun-shuang-hu-ban-ge-5688794');
+      link('双湖县—普若岗日冰原','https://uk.wikiloc.com/marshruty-bezdorizhzhia/shuang-hu-xian-pu-ruo-gang-ri-bing-yuan-7453594');
+    }
+    link('查看附近公开街景覆盖','https://www.mapillary.com/app/?lat='+p.lat+'&lng='+p.lon+'&z=14');
+    if(p.links?.length){
+      const box=document.createElement('details'),head=document.createElement('summary');
+      head.textContent='外部照片线索 '+p.links.length+' 条 · 未核实授权';
+      box.append(head);
+      for(const ref of p.links){
+        const a=document.createElement('a');
+        a.href=ref.url;a.rel='noreferrer';a.target='_blank';
+        a.textContent='Flickr 原作　·　距点约 '+ref.distance+' m ↗';box.append(a);
+      }
+      $('links').append(box);
+    }
+    if(p.probes?.length)btn('links','查看同组估位照片',()=>load(2,data.photos.findIndex(a=>a.id===p.probes[0])));
+    seq.forEach((s,i)=>{const b=btn('grid',pad(s.index),()=>go(i));flag(b,i===current);b.dataset.gps=s.witness?'yes':'no';b.title=s.name});
+    put('help','点击地图或编号切换。青色为有轨迹线索的待核点，橙色为缺轨迹或未通过匹配的地点。大圆标示当前选择。');
+    cartography(r);
+  }else{
+    put('subject',p.name);link('Liuxingy · 查看原作',p.source);link(p.license,p.terms);
+    if(tab===1){
+      const v=$('movie');v.poster='video/'+p.id+'.jpg';v.src='video/'+p.id+'.webm';
+      put('tags',p.date+'　·　'+p.duration.toFixed(1)+' 秒　·　G109');put('message',p.desc);
+      put('note','原片缺少可复核的逐帧 GPS 时间。下方链接为同日轨迹，尚未与视频逐帧配准。');
+      link('同日 GPS 轨迹','https://www.openstreetmap.org/user/liuxingy2017/traces/11428011');
+      if(data.localTraces.includes(11428011))localGPX(11428011);
+      $('seek').onclick=()=>{v.pause();v.currentTime=p.mark};
+      put('help','公开授权视频 · 480p，移除音轨，画面与封面沿用 CC BY-SA 4.0。点击「定位到核对画面」查看关键帧。');
+    }else{
+      const x=p.track,d=x.derived;
+      $('still').src='photo/'+p.id+'.jpg';$('still').alt=p.name;
+      put('tags',(d?x.time:p.camera?.time??p.time).replace('T',' ')+'　·　北京时间');
+      put('message',d?'轨迹估位约 '+km(x.meters)+'。原片没有经纬度，未计入定位覆盖。':'原片与同时刻轨迹相距 '+x.gap+' 米。原片参考里程 '+km(p.meters)+'。');
+      put('note',d?'以拍摄时刻前后各 60 秒检查，轨迹相对估位最多偏移 '+x.motion60+' 米。':'照片与轨迹分别取自公开来源。以原片坐标为准，保留二者偏差。');
+      link('查看同日 GPX 记录',x.source);
+      const trace=Number(x.source.split('/').at(-1));if(data.localTraces.includes(trace))localGPX(trace);
+      put('help','原片带坐标 '+t.located+' 张　·　仅由轨迹估位 '+t.inferred+' 张　·　多图不重复计点');
+      seq.forEach((q,i)=>{const b=btn('tiles',q.track.derived?'估位':'原片坐标',()=>go(i));const img=new Image();img.src='photo/'+q.id+'.jpg';img.alt=q.name;b.prepend(img);b.classList.toggle('selected',i===current)});
+    }
+  }
+}
+function load(next,i=0){
+  tab=next;nav.forEach((b,j)=>flag(b,j===tab));[...$('routes').children].forEach((b,j)=>flag(b,j===route));
+  seq=tab===0?data.items[route].stops:tab===1?data.videos:data.photos;
+  $('picker').replaceChildren(...seq.map((v,j)=>new Option((tab===0?pad(v.index):pad(j+1))+'　'+v.name,String(j))));
+  go(i);
+}
+data.items.forEach((v,i)=>btn('routes',v.name+'　'+v.stops.length,()=>{route=i;load(0)}));
+nav.forEach((b,i)=>b.onclick=()=>load(i));$('prev').onclick=()=>go(current-1);$('next').onclick=()=>go(current+1);
+$('picker').onchange=e=>go(+e.target.value);
+document.addEventListener('keydown',e=>{if(!['VIDEO','SELECT','INPUT'].includes(e.target.tagName)&&['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();go(current+(e.key==='ArrowLeft'?-1:1))}});
+load(0);
+</script></html>

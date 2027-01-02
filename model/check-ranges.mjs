@@ -207,12 +207,24 @@ try{
           await evidence(f.id,'ground',weather,time);
           if(f.camera?.azimuth!=null)await evidence(f.id,'exif',weather,time);
         }
-        for(const sample of [photos.find(p=>p.area),...photos.filter(p=>sourceKind(p)==='detail')]){
+        const estimated=photos.filter(p=>p.track?.derived);
+        if(estimated.length){
+          await page.locator('.field-focus button').filter({hasText:'轨迹估位'}).evaluate(b=>b.click());
+          assert(await page.locator('.field-track').isVisible());
+          assert.match(await page.locator('#field-dialog figure b').textContent(),/待核/);
+        }
+        for(const sample of [photos.find(p=>p.area),...photos.filter(p=>sourceKind(p)==='detail'),...estimated]){
           await page.locator('#field-dialog select').selectOption(String(sample.id));
           await page.locator('#field-dialog figure img').evaluate(img=>img.decode());
           assert(!await page.locator('.field-go').isVisible());
           assert(!await page.locator('.field-pair canvas').isVisible());
           assert(await page.locator('.field-stack').isDisabled());
+          const link=await page.locator('.field-track').getAttribute('href');
+          assert.equal(link,sample.track?.source??null);
+          if(sample.track?.derived){
+            assert.equal(sourceKind(sample),'region');
+            assert.match(await page.locator('#field-dialog p').textContent(),/推算里程/);
+          }
         }
         await page.locator('#field-dialog select').selectOption('-1');
         await page.locator('.field-stack').evaluate(b=>b.click());

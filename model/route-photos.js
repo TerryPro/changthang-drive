@@ -48,7 +48,7 @@ export async function createRoutePhotos({route,state,action,jump,assets,compare,
         <label>缩放 <input type="range" min="60" max="220" value="100" aria-label="实拍缩放"><output>100%</output></label>
         <button class="field-reset">复位</button><span>拖动照片对齐地标</span>
       </div><div class="field-description"></div>
-      <div class="field-text"><div><h3></h3><p></p><div class="field-credit"><span></span> · <a target="_blank" rel="noreferrer">原作</a> · <a target="_blank" rel="noreferrer"></a></div></div>
+      <div class="field-text"><div><h3></h3><p></p><div class="field-credit"><span></span> · <a target="_blank" rel="noreferrer">原作</a> · <a target="_blank" rel="noreferrer"></a><a class="field-track" target="_blank" rel="noreferrer" hidden>　GPS 轨迹 ↗</a></div></div>
       <button class="field-go">从此处驾驶 →</button></div></article></div>`;
   dialog.setAttribute('aria-label',title+'沿途实拍');
   dialog.querySelector('header small').textContent='羌塘驾驶　/　'+title;
@@ -94,27 +94,29 @@ export async function createRoutePhotos({route,state,action,jump,assets,compare,
     split.setAttribute('aria-pressed','true');reset();draw();
   };
   const image=get('figure img'),alpha=get('[aria-label="实拍不透明度"]'),zoom=get('[aria-label="实拍缩放"]');
-  const groups=[extra?'固定取景 · 含北向卫星图':'固定取景','沿线记录','区域参考'].map(s=>{
+  const groups=[extra?'固定取景 · 含北向卫星图':'固定取景','沿线记录','区域参考',...(photos.some(p=>p.track?.derived)?['轨迹估位 · 待核实']:[])].map(s=>{
     const g=document.createElement('optgroup');g.label=s;select.append(g);return g;
   });
-  const region={name:'区域参考',images:photos.filter(f=>f.area)};
-  const collections=[...places,region];
+  const region={name:'区域参考',images:photos.filter(f=>f.area&&!f.track?.derived)};
+  const estimate={name:'轨迹估位',images:photos.filter(f=>f.track?.derived).sort((a,b)=>a.track.at-b.track.at)};
+  const collections=[...places,region,estimate];
   if(extra){
     for(const [label,go] of [
       ['路景实拍 '+photos.filter(f=>sourceKind(f)==='landscape').length+' 张',()=>{
         const ground=f=>!f.control&&sourceKind(f)==='landscape';
         const picked=places.filter(p=>p.images.some(ground)).sort((a,b)=>Math.abs(a.m-(current.m??closest.m))-Math.abs(b.m-(current.m??closest.m)))[0];if(picked)show(picked,picked.images.findIndex(ground));
       }],
-      ['区域参考 '+region.images.length+' 张',()=>show(region,0)]
+      ['区域参考 '+region.images.length+' 张',()=>show(region,0)],
+      ...(estimate.images.length?[['轨迹估位 '+estimate.images.length+' 张',()=>show(estimate,0)]]:[])
     ]){
       const b=document.createElement('button');b.textContent=label;b.onclick=go;b.disabled=label.includes(' 0 张');
       get('.field-focus').prepend(b);
     }
   }
   for(const p of collections)for(const f of p.images){
-    const o=new Option((f.area?'':km(f.meters)+'　')+(f.subject==='detail'?'[生态] ':'')+f.name+
+    const o=new Option((f.track?.derived?'[待核] '+km(f.track.meters)+'　':f.area?'':km(f.meters)+'　')+(f.subject==='detail'?'[生态] ':'')+f.name+
       (f.camera?.azimuth!=null&&f.camera?.east!=null?'　· EXIF':''),String(f.id));
-    groups[f.control||fixedViews.includes(f.id)?0:f.area?2:1].append(o);
+    groups[f.control||fixedViews.includes(f.id)?0:f.track?.derived?3:f.area?2:1].append(o);
   }
   select.onchange=()=>{
     const p=collections.find(p=>p.images.some(f=>f.id===+select.value));
@@ -240,6 +242,18 @@ export async function createRoutePhotos({route,state,action,jump,assets,compare,
       if(metadata.azimuth!=null)details.push('校正朝向 '+metadata.azimuth+'°');
       if(metadata.mm35)details.push('等效 '+metadata.mm35+' mm');
       get('p').append(document.createElement('br'),details.join('　·　'));
+    }
+    const track=photo.track,link=get('.field-track');
+    link.hidden=true;link.removeAttribute('href');
+    if(track&&/^https:\/\/www\.openstreetmap\.org\/user\/[\w%-]+\/traces\/\d+$/.test(track.source)){
+      link.href=track.source;link.hidden=false;
+      if(track.derived){
+        get('figure b').textContent='轨迹估位 · 待核';
+        get('.field-chooser small').textContent='原片无坐标，无法确认相机时差';
+        get('p').textContent=track.time.replace('T',' ')+'　·　推算里程约 '+km(track.meters)+'　·　时刻前后 60 秒轨迹偏移最大 '+track.motion60+' m。仅供参考。';
+      }else{
+        get('p').append('　·　同一时刻轨迹距原片约 '+Math.round(track.gap)+' m');
+      }
     }
     get('.field-credit span').textContent=photo.author+'　来源页 '+photo.date;
     const [source,terms]=dialog.querySelectorAll('a');

@@ -1,7 +1,7 @@
 // A geotag does not establish an exact camera match. Never fill a gap
 // with regional imagery, wildlife close-ups or satellite tiles.
 export function sourceKind(p){
-  if(p.area||!Number.isFinite(p.lat)||!Number.isFinite(p.lon)||!Number.isFinite(p.offset)||p.offset>500)return 'region';
+  if(p.area||p.track?.derived||!Number.isFinite(p.lat)||!Number.isFinite(p.lon)||!Number.isFinite(p.offset)||p.offset>500)return 'region';
   return p.subject==='detail'?'detail':'landscape';
 }
 export function groundDistance(a,b){

@@ -12,7 +12,7 @@ assert.equal(count(...[1,2,3,4].map(i=>site(i))),4);
 assert.equal(count(site(1),site(1,{id:12})),1);
 for(const variant of [{source:site(1).source},{previewSHA256:'1'},{id:1},{lon:90.0001}])
   assert.equal(count(site(1),site(2,variant)),1);
-for(const variant of [{area:'regional'},{subject:'detail'},{offset:501},{lon:null},{lat:undefined},
+for(const variant of [{area:'regional'},{track:{derived:true}},{subject:'detail'},{offset:501},{lon:null},{lat:undefined},
   {lon:90.007},{lon:90.004,accuracy:140},{meters:501}])
   assert.equal(count(site(1,variant)),0);
 assert.equal(sourceKind(site(1,{subject:'detail'})),'detail');

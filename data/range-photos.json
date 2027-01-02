@@ -1921,7 +1921,28 @@
         "altitude": 4560.8,
         "mm35": 50
       },
-      "name": "三千公里石碑"
+      "name": "三千公里石碑",
+      "track": {
+        "source": "https://www.openstreetmap.org/user/liuxingy2017/traces/11428011",
+        "at": 1723532244,
+        "samples": [
+          [
+            1723532244,
+            93.1889262,
+            35.2656997
+          ],
+          [
+            1723532245,
+            93.188841,
+            35.2656782
+          ]
+        ],
+        "meters": 47080,
+        "drive": 15387,
+        "spot": 17,
+        "offset": 1,
+        "gap": 23.5
+      }
     },
     {
       "id": 152489352,
@@ -2069,7 +2090,28 @@
         "altitude": 4433.4,
         "mm35": 50
       },
-      "name": "无名四号桥"
+      "name": "无名四号桥",
+      "track": {
+        "source": "https://www.openstreetmap.org/user/liuxingy2017/traces/11428011",
+        "at": 1723524556,
+        "samples": [
+          [
+            1723524556,
+            93.6069683,
+            35.4372592
+          ],
+          [
+            1723524558,
+            93.6067408,
+            35.4370721
+          ]
+        ],
+        "meters": 3281,
+        "drive": 1065,
+        "spot": 3,
+        "offset": 3,
+        "gap": 81.4
+      }
     },
     {
       "id": 152533825,
@@ -2093,7 +2135,28 @@
         "time": "2024-08-13T14:47:28",
         "mm35": 50
       },
-      "name": "楚玛尔河大桥"
+      "name": "楚玛尔河大桥",
+      "track": {
+        "source": "https://www.openstreetmap.org/user/liuxingy2017/traces/11428011",
+        "at": 1723531648,
+        "samples": [
+          [
+            1723531647,
+            93.3022338,
+            35.3081807
+          ],
+          [
+            1723531649,
+            93.3022967,
+            35.3079155
+          ]
+        ],
+        "meters": 35327,
+        "drive": 11387,
+        "spot": 14,
+        "offset": 24,
+        "gap": 47.5
+      }
     },
     {
       "id": 152533612,
@@ -2118,7 +2181,28 @@
         "altitude": 4431.3,
         "mm35": 50
       },
-      "name": "清水河大桥"
+      "name": "清水河大桥",
+      "track": {
+        "source": "https://www.openstreetmap.org/user/liuxingy2017/traces/11428011",
+        "at": 1723524578,
+        "samples": [
+          [
+            1723524577,
+            93.604135,
+            35.4349556
+          ],
+          [
+            1723524579,
+            93.6038467,
+            35.4347168
+          ]
+        ],
+        "meters": 3663,
+        "drive": 1189,
+        "spot": 4,
+        "offset": 5,
+        "gap": 176.1
+      }
     },
     {
       "id": 166461282,
@@ -2134,9 +2218,32 @@
       "previewURL": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/58/%E6%9B%B2%E9%BA%BB%E8%8E%B1_%E5%8F%AF%E5%8F%AF%E8%A5%BF%E9%87%8C%E8%97%8F%E7%BE%9A%E7%BE%8A%E8%A7%82%E6%99%AF%E5%8F%B0%E9%99%84%E8%BF%91%E7%9A%84109%E5%9B%BD%E9%81%93.jpg/960px-%E6%9B%B2%E9%BA%BB%E8%8E%B1_%E5%8F%AF%E5%8F%AF%E8%A5%BF%E9%87%8C%E8%97%8F%E7%BE%9A%E7%BE%8A%E8%A7%82%E6%99%AF%E5%8F%B0%E9%99%84%E8%BF%91%E7%9A%84109%E5%9B%BD%E9%81%93.jpg",
       "previewSHA256": "2cccb79ceba59261a07e1972f64bdf0cb9c441e38b492fe776369669d1b5932c",
       "originalSHA1": "429c9a3cecc945fa59bacb069c5f1bf02e138d8d",
-      "area": "青藏公路沿线　·　仅供区域外观参考",
+      "area": "按轨迹与相机时刻估位，原片无坐标",
       "spot": 0,
-      "name": "青藏公路沿线 · 23"
+      "name": "藏羚羊观景台 · G109",
+      "track": {
+        "source": "https://www.openstreetmap.org/user/liuxingy2017/traces/11428011",
+        "at": 1723532487,
+        "samples": [
+          [
+            1723532479,
+            93.1862167,
+            35.2652357
+          ],
+          [
+            1723532499,
+            93.1862409,
+            35.2652619
+          ]
+        ],
+        "meters": 47331,
+        "drive": 15484,
+        "spot": 18,
+        "offset": 1,
+        "time": "2024-08-13T15:01:27",
+        "derived": true,
+        "motion60": 20
+      }
     },
     {
       "id": 166444677,
@@ -2196,7 +2303,28 @@
         "time": "2024-08-13T15:14:46",
         "mm35": 50
       },
-      "name": "五道梁公路"
+      "name": "五道梁公路",
+      "track": {
+        "source": "https://www.openstreetmap.org/user/liuxingy2017/traces/11428011",
+        "at": 1723533286,
+        "samples": [
+          [
+            1723533285,
+            93.0817534,
+            35.2208574
+          ],
+          [
+            1723533287,
+            93.0816979,
+            35.2207561
+          ]
+        ],
+        "meters": 59233,
+        "drive": 19712,
+        "spot": 20,
+        "offset": 5,
+        "gap": 0.5
+      }
     },
     {
       "id": 152561476,
@@ -2577,7 +2705,28 @@
         "time": "2024-08-14T14:04:36",
         "mm35": 50
       },
-      "name": "青藏线直路与草场"
+      "name": "青藏线直路与草场",
+      "track": {
+        "source": "https://www.openstreetmap.org/user/liuxingy2017/traces/11436944",
+        "at": 1723615476,
+        "samples": [
+          [
+            1723615475,
+            93.2267248,
+            35.2809701
+          ],
+          [
+            1723615477,
+            93.2268123,
+            35.2810084
+          ]
+        ],
+        "meters": 43236,
+        "drive": 14183,
+        "spot": 16,
+        "offset": 3,
+        "gap": 19.7
+      }
     },
     {
       "id": 152958456,
@@ -2601,7 +2750,28 @@
         "time": "2024-08-14T14:01:22",
         "mm35": 50
       },
-      "name": "荒原远眺"
+      "name": "荒原远眺",
+      "track": {
+        "source": "https://www.openstreetmap.org/user/liuxingy2017/traces/11436944",
+        "at": 1723615282,
+        "samples": [
+          [
+            1723615281,
+            93.198081,
+            35.2687642
+          ],
+          [
+            1723615288,
+            93.1981505,
+            35.2687883
+          ]
+        ],
+        "meters": 46178,
+        "drive": 15089,
+        "spot": 17,
+        "offset": 1,
+        "gap": 3.4
+      }
     },
     {
       "id": 166518602,
@@ -2932,7 +3102,28 @@
         "altitude": 4431.1,
         "mm35": 50
       },
-      "name": "清水河河滩"
+      "name": "清水河河滩",
+      "track": {
+        "source": "https://www.openstreetmap.org/user/liuxingy2017/traces/11428011",
+        "at": 1723524599,
+        "samples": [
+          [
+            1723524599,
+            93.6014263,
+            35.4327321
+          ],
+          [
+            1723524601,
+            93.6013417,
+            35.4326574
+          ]
+        ],
+        "meters": 3992,
+        "drive": 1291,
+        "spot": 5,
+        "offset": 6,
+        "gap": 52.3
+      }
     },
     {
       "id": 152958641,
@@ -2957,7 +3148,28 @@
         "altitude": 4422.8,
         "mm35": 25
       },
-      "name": "索南达杰保护站碑"
+      "name": "索南达杰保护站碑",
+      "track": {
+        "source": "https://www.openstreetmap.org/user/liuxingy2017/traces/11436944",
+        "at": 1723618403,
+        "samples": [
+          [
+            1723618403,
+            93.6006452,
+            35.432386
+          ],
+          [
+            1723618407,
+            93.600657,
+            35.4323329
+          ]
+        ],
+        "meters": 4068,
+        "drive": 1318,
+        "spot": 6,
+        "offset": 30,
+        "gap": 16.4
+      }
     },
     {
       "id": 152958640,
@@ -2982,7 +3194,28 @@
         "altitude": 4422.8,
         "mm35": 25
       },
-      "name": "索南达杰保护站正面"
+      "name": "索南达杰保护站正面",
+      "track": {
+        "source": "https://www.openstreetmap.org/user/liuxingy2017/traces/11436944",
+        "at": 1723618398,
+        "samples": [
+          [
+            1723618398,
+            93.6006538,
+            35.4324886
+          ],
+          [
+            1723618400,
+            93.6006462,
+            35.4324367
+          ]
+        ],
+        "meters": 4059,
+        "drive": 1315,
+        "spot": 6,
+        "offset": 37,
+        "gap": 5.1
+      }
     },
     {
       "id": 153801258,
@@ -3180,7 +3413,28 @@
         "time": "2024-08-14T14:12:40",
         "mm35": 50
       },
-      "name": "楚玛尔河滩"
+      "name": "楚玛尔河滩",
+      "track": {
+        "source": "https://www.openstreetmap.org/user/liuxingy2017/traces/11436944",
+        "at": 1723615960,
+        "samples": [
+          [
+            1723615960,
+            93.3025517,
+            35.3070793
+          ],
+          [
+            1723615961,
+            93.3025354,
+            35.3071423
+          ]
+        ],
+        "meters": 35438,
+        "drive": 11420,
+        "spot": 14,
+        "offset": 28,
+        "gap": 32.3
+      }
     },
     {
       "id": 152958457,
@@ -3204,7 +3458,28 @@
         "time": "2024-08-14T14:04:41",
         "mm35": 50
       },
-      "name": "公路旁草原"
+      "name": "公路旁草原",
+      "track": {
+        "source": "https://www.openstreetmap.org/user/liuxingy2017/traces/11436944",
+        "at": 1723615481,
+        "samples": [
+          [
+            1723615481,
+            93.2269562,
+            35.2810679
+          ],
+          [
+            1723615483,
+            93.2270236,
+            35.2810977
+          ]
+        ],
+        "meters": 43217,
+        "drive": 14177,
+        "spot": 16,
+        "offset": 3,
+        "gap": 38.9
+      }
     },
     {
       "id": 367800713,
@@ -3249,6 +3524,580 @@
       "accuracy": 193,
       "provider": "iNaturalist",
       "subject": "detail"
+    },
+    {
+      "id": 166458649,
+      "title": "曲麻莱 青藏公路沿线可可西里与雪山风光 02.jpg",
+      "license": "CC BY-SA 4.0",
+      "terms": "https://creativecommons.org/licenses/by-sa/4.0",
+      "author": "Liuxingy",
+      "source": "https://commons.wikimedia.org/wiki/File:%E6%9B%B2%E9%BA%BB%E8%8E%B1_%E9%9D%92%E8%97%8F%E5%85%AC%E8%B7%AF%E6%B2%BF%E7%BA%BF%E5%8F%AF%E5%8F%AF%E8%A5%BF%E9%87%8C%E4%B8%8E%E9%9B%AA%E5%B1%B1%E9%A3%8E%E5%85%89_02.jpg",
+      "previewURL": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/b1/%E6%9B%B2%E9%BA%BB%E8%8E%B1_%E9%9D%92%E8%97%8F%E5%85%AC%E8%B7%AF%E6%B2%BF%E7%BA%BF%E5%8F%AF%E5%8F%AF%E8%A5%BF%E9%87%8C%E4%B8%8E%E9%9B%AA%E5%B1%B1%E9%A3%8E%E5%85%89_02.jpg/960px-%E6%9B%B2%E9%BA%BB%E8%8E%B1_%E9%9D%92%E8%97%8F%E5%85%AC%E8%B7%AF%E6%B2%BF%E7%BA%BF%E5%8F%AF%E5%8F%AF%E8%A5%BF%E9%87%8C%E4%B8%8E%E9%9B%AA%E5%B1%B1%E9%A3%8E%E5%85%89_02.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+      "previewSHA256": "9c0508fa1064a379b6c4e55c97207cc82335102855dd8e13547fc1d08a0b9f77",
+      "originalSHA1": "a6facc91e7cfe3635c10b10908764915b2dfee55",
+      "aspect": 1.5,
+      "date": "2024-08-13",
+      "lat": null,
+      "lon": null,
+      "spot": 0,
+      "track": {
+        "source": "https://www.openstreetmap.org/user/liuxingy2017/traces/11428011",
+        "at": 1723524425,
+        "samples": [
+          [
+            1723524425,
+            93.6194302,
+            35.4509684
+          ],
+          [
+            1723524427,
+            93.6193592,
+            35.4508693
+          ]
+        ],
+        "meters": 1372,
+        "drive": 445,
+        "spot": 2,
+        "offset": 3,
+        "time": "2024-08-13T12:47:05",
+        "derived": true,
+        "motion60": 797
+      },
+      "name": "冻土地带与远山",
+      "area": "按轨迹与相机时刻估位，原片无坐标"
+    },
+    {
+      "id": 166458655,
+      "title": "曲麻莱 青藏公路沿线可可西里与雪山风光 05.jpg",
+      "license": "CC BY-SA 4.0",
+      "terms": "https://creativecommons.org/licenses/by-sa/4.0",
+      "author": "Liuxingy",
+      "source": "https://commons.wikimedia.org/wiki/File:%E6%9B%B2%E9%BA%BB%E8%8E%B1_%E9%9D%92%E8%97%8F%E5%85%AC%E8%B7%AF%E6%B2%BF%E7%BA%BF%E5%8F%AF%E5%8F%AF%E8%A5%BF%E9%87%8C%E4%B8%8E%E9%9B%AA%E5%B1%B1%E9%A3%8E%E5%85%89_05.jpg",
+      "previewURL": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/1d/%E6%9B%B2%E9%BA%BB%E8%8E%B1_%E9%9D%92%E8%97%8F%E5%85%AC%E8%B7%AF%E6%B2%BF%E7%BA%BF%E5%8F%AF%E5%8F%AF%E8%A5%BF%E9%87%8C%E4%B8%8E%E9%9B%AA%E5%B1%B1%E9%A3%8E%E5%85%89_05.jpg/960px-%E6%9B%B2%E9%BA%BB%E8%8E%B1_%E9%9D%92%E8%97%8F%E5%85%AC%E8%B7%AF%E6%B2%BF%E7%BA%BF%E5%8F%AF%E5%8F%AF%E8%A5%BF%E9%87%8C%E4%B8%8E%E9%9B%AA%E5%B1%B1%E9%A3%8E%E5%85%89_05.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+      "previewSHA256": "31f7cdfabd2fd1142b24b0dfa985b126ebeeca853de14ceb8e9eefa3596f3a34",
+      "originalSHA1": "5f07362906143a7cd5f31a856f55697aac5573a4",
+      "aspect": 1.5,
+      "date": "2024-08-13",
+      "lat": null,
+      "lon": null,
+      "spot": 0,
+      "track": {
+        "source": "https://www.openstreetmap.org/user/liuxingy2017/traces/11428011",
+        "at": 1723524697,
+        "samples": [
+          [
+            1723524696,
+            93.5896601,
+            35.4232544
+          ],
+          [
+            1723524698,
+            93.5894832,
+            35.423133
+          ]
+        ],
+        "meters": 5512,
+        "drive": 1825,
+        "spot": 6,
+        "offset": 7,
+        "time": "2024-08-13T12:51:37",
+        "derived": true,
+        "motion60": 961
+      },
+      "name": "清水河以南的高原",
+      "area": "按轨迹与相机时刻估位，原片无坐标"
+    },
+    {
+      "id": 166459079,
+      "title": "青藏铁路楚玛尔河站 01.jpg",
+      "license": "CC BY-SA 4.0",
+      "terms": "https://creativecommons.org/licenses/by-sa/4.0",
+      "author": "Liuxingy",
+      "source": "https://commons.wikimedia.org/wiki/File:%E9%9D%92%E8%97%8F%E9%93%81%E8%B7%AF%E6%A5%9A%E7%8E%9B%E5%B0%94%E6%B2%B3%E7%AB%99_01.jpg",
+      "previewURL": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/80/%E9%9D%92%E8%97%8F%E9%93%81%E8%B7%AF%E6%A5%9A%E7%8E%9B%E5%B0%94%E6%B2%B3%E7%AB%99_01.jpg/960px-%E9%9D%92%E8%97%8F%E9%93%81%E8%B7%AF%E6%A5%9A%E7%8E%9B%E5%B0%94%E6%B2%B3%E7%AB%99_01.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+      "previewSHA256": "72465876e616f20c6af7fe1bd887955165a0ae205b9040c4635a44294cc008fb",
+      "originalSHA1": "b4a04af7e977f34b34f0da3ccbfa93460e96fc29",
+      "aspect": 1.5,
+      "date": "2024-08-13",
+      "lat": null,
+      "lon": null,
+      "spot": 0,
+      "track": {
+        "source": "https://www.openstreetmap.org/user/liuxingy2017/traces/11428011",
+        "at": 1723525340,
+        "samples": [
+          [
+            1723525340,
+            93.4875514,
+            35.3777135
+          ],
+          [
+            1723525341,
+            93.4874334,
+            35.3776569
+          ]
+        ],
+        "meters": 16120,
+        "drive": 5105,
+        "spot": 9,
+        "offset": 3,
+        "time": "2024-08-13T13:02:20",
+        "derived": true,
+        "motion60": 999
+      },
+      "name": "楚玛尔河站 · 太阳能板",
+      "area": "按轨迹与相机时刻估位，原片无坐标"
+    },
+    {
+      "id": 166459080,
+      "title": "青藏铁路楚玛尔河站 02.jpg",
+      "license": "CC BY-SA 4.0",
+      "terms": "https://creativecommons.org/licenses/by-sa/4.0",
+      "author": "Liuxingy",
+      "source": "https://commons.wikimedia.org/wiki/File:%E9%9D%92%E8%97%8F%E9%93%81%E8%B7%AF%E6%A5%9A%E7%8E%9B%E5%B0%94%E6%B2%B3%E7%AB%99_02.jpg",
+      "previewURL": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/92/%E9%9D%92%E8%97%8F%E9%93%81%E8%B7%AF%E6%A5%9A%E7%8E%9B%E5%B0%94%E6%B2%B3%E7%AB%99_02.jpg/960px-%E9%9D%92%E8%97%8F%E9%93%81%E8%B7%AF%E6%A5%9A%E7%8E%9B%E5%B0%94%E6%B2%B3%E7%AB%99_02.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+      "previewSHA256": "c278251eb57eebd501d9250fe8b760c44513951054eac280edd7dccf37803e31",
+      "originalSHA1": "2ba531ae85c8469e1a63c885bfdfeca7f4ad870e",
+      "aspect": 1.5,
+      "date": "2024-08-13",
+      "lat": null,
+      "lon": null,
+      "spot": 0,
+      "track": {
+        "source": "https://www.openstreetmap.org/user/liuxingy2017/traces/11428011",
+        "at": 1723525343,
+        "samples": [
+          [
+            1723525343,
+            93.4872619,
+            35.3775623
+          ],
+          [
+            1723525344,
+            93.4871513,
+            35.3775002
+          ]
+        ],
+        "meters": 16151,
+        "drive": 5115,
+        "spot": 9,
+        "offset": 2,
+        "time": "2024-08-13T13:02:23",
+        "derived": true,
+        "motion60": 991
+      },
+      "name": "楚玛尔河站 · 铁塔",
+      "area": "按轨迹与相机时刻估位，原片无坐标"
+    },
+    {
+      "id": 166459276,
+      "title": "治多 六十九道班附近的青藏公路北侧的湖水 01.jpg",
+      "license": "CC BY-SA 4.0",
+      "terms": "https://creativecommons.org/licenses/by-sa/4.0",
+      "author": "Liuxingy",
+      "source": "https://commons.wikimedia.org/wiki/File:%E6%B2%BB%E5%A4%9A_%E5%85%AD%E5%8D%81%E4%B9%9D%E9%81%93%E7%8F%AD%E9%99%84%E8%BF%91%E7%9A%84%E9%9D%92%E8%97%8F%E5%85%AC%E8%B7%AF%E5%8C%97%E4%BE%A7%E7%9A%84%E6%B9%96%E6%B0%B4_01.jpg",
+      "previewURL": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/76/%E6%B2%BB%E5%A4%9A_%E5%85%AD%E5%8D%81%E4%B9%9D%E9%81%93%E7%8F%AD%E9%99%84%E8%BF%91%E7%9A%84%E9%9D%92%E8%97%8F%E5%85%AC%E8%B7%AF%E5%8C%97%E4%BE%A7%E7%9A%84%E6%B9%96%E6%B0%B4_01.jpg/960px-%E6%B2%BB%E5%A4%9A_%E5%85%AD%E5%8D%81%E4%B9%9D%E9%81%93%E7%8F%AD%E9%99%84%E8%BF%91%E7%9A%84%E9%9D%92%E8%97%8F%E5%85%AC%E8%B7%AF%E5%8C%97%E4%BE%A7%E7%9A%84%E6%B9%96%E6%B0%B4_01.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+      "previewSHA256": "fc9dd3781541dd6671946b63db5a61e62999aa73f47eab5ba2e3b257d658ff1d",
+      "originalSHA1": "6dc9b8e92d91028b06a79add260f7d17952240e7",
+      "aspect": 1.5,
+      "date": "2024-08-13",
+      "lat": null,
+      "lon": null,
+      "spot": 0,
+      "track": {
+        "source": "https://www.openstreetmap.org/user/liuxingy2017/traces/11428011",
+        "at": 1723525375,
+        "samples": [
+          [
+            1723525375,
+            93.4833285,
+            35.3756758
+          ],
+          [
+            1723525376,
+            93.4831622,
+            35.3755968
+          ]
+        ],
+        "meters": 16565,
+        "drive": 5240,
+        "spot": 9,
+        "offset": 3,
+        "time": "2024-08-13T13:02:55",
+        "derived": true,
+        "motion60": 947
+      },
+      "name": "六十九道班北侧水面",
+      "area": "按轨迹与相机时刻估位，原片无坐标"
+    },
+    {
+      "id": 166459812,
+      "title": "治多 楚玛尔河附近的青藏公路北侧可可西里与雪山 01.jpg",
+      "license": "CC BY-SA 4.0",
+      "terms": "https://creativecommons.org/licenses/by-sa/4.0",
+      "author": "Liuxingy",
+      "source": "https://commons.wikimedia.org/wiki/File:%E6%B2%BB%E5%A4%9A_%E6%A5%9A%E7%8E%9B%E5%B0%94%E6%B2%B3%E9%99%84%E8%BF%91%E7%9A%84%E9%9D%92%E8%97%8F%E5%85%AC%E8%B7%AF%E5%8C%97%E4%BE%A7%E5%8F%AF%E5%8F%AF%E8%A5%BF%E9%87%8C%E4%B8%8E%E9%9B%AA%E5%B1%B1_01.jpg",
+      "previewURL": "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/d9/%E6%B2%BB%E5%A4%9A_%E6%A5%9A%E7%8E%9B%E5%B0%94%E6%B2%B3%E9%99%84%E8%BF%91%E7%9A%84%E9%9D%92%E8%97%8F%E5%85%AC%E8%B7%AF%E5%8C%97%E4%BE%A7%E5%8F%AF%E5%8F%AF%E8%A5%BF%E9%87%8C%E4%B8%8E%E9%9B%AA%E5%B1%B1_01.jpg/960px-%E6%B2%BB%E5%A4%9A_%E6%A5%9A%E7%8E%9B%E5%B0%94%E6%B2%B3%E9%99%84%E8%BF%91%E7%9A%84%E9%9D%92%E8%97%8F%E5%85%AC%E8%B7%AF%E5%8C%97%E4%BE%A7%E5%8F%AF%E5%8F%AF%E8%A5%BF%E9%87%8C%E4%B8%8E%E9%9B%AA%E5%B1%B1_01.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+      "previewSHA256": "64db2e8921441b3bf2cb1f8f5cb6b933a7ed809743d61f319d5b0ceaa924a623",
+      "originalSHA1": "e9d8f4727c293d2031dd4120f8ba357767401772",
+      "aspect": 1.5,
+      "date": "2024-08-13",
+      "lat": null,
+      "lon": null,
+      "spot": 0,
+      "track": {
+        "source": "https://www.openstreetmap.org/user/liuxingy2017/traces/11428011",
+        "at": 1723525742,
+        "samples": [
+          [
+            1723525741,
+            93.4237376,
+            35.362528
+          ],
+          [
+            1723525761,
+            93.4237376,
+            35.362528
+          ]
+        ],
+        "meters": 22203,
+        "drive": 7044,
+        "spot": 10,
+        "offset": 9,
+        "time": "2024-08-13T13:09:02",
+        "derived": true,
+        "motion60": 623
+      },
+      "name": "楚玛尔河沿线雪山",
+      "area": "按轨迹与相机时刻估位，原片无坐标"
+    },
+    {
+      "id": 166459969,
+      "title": "青藏铁路可可西里站 01.jpg",
+      "license": "CC BY-SA 4.0",
+      "terms": "https://creativecommons.org/licenses/by-sa/4.0",
+      "author": "Liuxingy",
+      "source": "https://commons.wikimedia.org/wiki/File:%E9%9D%92%E8%97%8F%E9%93%81%E8%B7%AF%E5%8F%AF%E5%8F%AF%E8%A5%BF%E9%87%8C%E7%AB%99_01.jpg",
+      "previewURL": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/36/%E9%9D%92%E8%97%8F%E9%93%81%E8%B7%AF%E5%8F%AF%E5%8F%AF%E8%A5%BF%E9%87%8C%E7%AB%99_01.jpg/960px-%E9%9D%92%E8%97%8F%E9%93%81%E8%B7%AF%E5%8F%AF%E5%8F%AF%E8%A5%BF%E9%87%8C%E7%AB%99_01.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+      "previewSHA256": "6f4276851ffdde45c6d5594f03f0c95033bcde6b21b2ec3c3ec044b349855d4a",
+      "originalSHA1": "b6dcd0c6fc57f1b999769210dc55bddfafa363aa",
+      "aspect": 1.5,
+      "date": "2024-08-13",
+      "lat": null,
+      "lon": null,
+      "spot": 0,
+      "track": {
+        "source": "https://www.openstreetmap.org/user/liuxingy2017/traces/11428011",
+        "at": 1723526516,
+        "samples": [
+          [
+            1723526516,
+            93.3283564,
+            35.3284923
+          ],
+          [
+            1723526517,
+            93.3282959,
+            35.3284549
+          ]
+        ],
+        "meters": 31813,
+        "drive": 10029,
+        "spot": 13,
+        "offset": 1,
+        "time": "2024-08-13T13:21:56",
+        "derived": true,
+        "motion60": 576
+      },
+      "name": "可可西里站 · 路侧",
+      "area": "按轨迹与相机时刻估位，原片无坐标"
+    },
+    {
+      "id": 166459970,
+      "title": "青藏铁路可可西里站 02.jpg",
+      "license": "CC BY-SA 4.0",
+      "terms": "https://creativecommons.org/licenses/by-sa/4.0",
+      "author": "Liuxingy",
+      "source": "https://commons.wikimedia.org/wiki/File:%E9%9D%92%E8%97%8F%E9%93%81%E8%B7%AF%E5%8F%AF%E5%8F%AF%E8%A5%BF%E9%87%8C%E7%AB%99_02.jpg",
+      "previewURL": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/7d/%E9%9D%92%E8%97%8F%E9%93%81%E8%B7%AF%E5%8F%AF%E5%8F%AF%E8%A5%BF%E9%87%8C%E7%AB%99_02.jpg/960px-%E9%9D%92%E8%97%8F%E9%93%81%E8%B7%AF%E5%8F%AF%E5%8F%AF%E8%A5%BF%E9%87%8C%E7%AB%99_02.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+      "previewSHA256": "3e70281af715921ec1da1484a71fe8f30a7bef84047738f9b0b35d0574308e1a",
+      "originalSHA1": "a8b5ef061da401d1127561b9bfd34d5def91666c",
+      "aspect": 1.5,
+      "date": "2024-08-13",
+      "lat": null,
+      "lon": null,
+      "spot": 0,
+      "track": {
+        "source": "https://www.openstreetmap.org/user/liuxingy2017/traces/11428011",
+        "at": 1723526609,
+        "samples": [
+          [
+            1723526588,
+            93.3270768,
+            35.3263362
+          ],
+          [
+            1723526610,
+            93.3270768,
+            35.3263362
+          ]
+        ],
+        "meters": 32051,
+        "drive": 10101,
+        "spot": 13,
+        "offset": 119,
+        "time": "2024-08-13T13:23:29",
+        "derived": true,
+        "motion60": 91
+      },
+      "name": "可可西里站 · 站房",
+      "area": "按轨迹与相机时刻估位，原片无坐标"
+    },
+    {
+      "id": 166460441,
+      "title": "曲麻莱 青藏铁路楚玛尔河桥 02.jpg",
+      "license": "CC BY-SA 4.0",
+      "terms": "https://creativecommons.org/licenses/by-sa/4.0",
+      "author": "Liuxingy",
+      "source": "https://commons.wikimedia.org/wiki/File:%E6%9B%B2%E9%BA%BB%E8%8E%B1_%E9%9D%92%E8%97%8F%E9%93%81%E8%B7%AF%E6%A5%9A%E7%8E%9B%E5%B0%94%E6%B2%B3%E6%A1%A5_02.jpg",
+      "previewURL": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/94/%E6%9B%B2%E9%BA%BB%E8%8E%B1_%E9%9D%92%E8%97%8F%E9%93%81%E8%B7%AF%E6%A5%9A%E7%8E%9B%E5%B0%94%E6%B2%B3%E6%A1%A5_02.jpg/960px-%E6%9B%B2%E9%BA%BB%E8%8E%B1_%E9%9D%92%E8%97%8F%E9%93%81%E8%B7%AF%E6%A5%9A%E7%8E%9B%E5%B0%94%E6%B2%B3%E6%A1%A5_02.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+      "previewSHA256": "98f78ffe0e855b97c9f0b589bbd539c02c4d985e286d67a7137e7eb0d93e7166",
+      "originalSHA1": "fdd8312a948829a7cecd959f467c74a5f79c6d63",
+      "aspect": 1.5,
+      "date": "2024-08-13",
+      "lat": null,
+      "lon": null,
+      "spot": 0,
+      "track": {
+        "source": "https://www.openstreetmap.org/user/liuxingy2017/traces/11428011",
+        "at": 1723530683,
+        "samples": [
+          [
+            1723529887,
+            93.3069637,
+            35.3142958
+          ],
+          [
+            1723531571,
+            93.3068672,
+            35.3142544
+          ]
+        ],
+        "meters": 34343,
+        "drive": 10879,
+        "spot": 14,
+        "offset": 8,
+        "time": "2024-08-13T14:31:23",
+        "derived": true,
+        "motion60": 0
+      },
+      "name": "楚玛尔河铁路桥",
+      "area": "按轨迹与相机时刻估位，原片无坐标"
+    },
+    {
+      "id": 166460747,
+      "title": "曲麻莱 双机NJ2牵引货列上行通过青藏铁路楚玛尔河桥.jpg",
+      "license": "CC BY-SA 4.0",
+      "terms": "https://creativecommons.org/licenses/by-sa/4.0",
+      "author": "Liuxingy",
+      "source": "https://commons.wikimedia.org/wiki/File:%E6%9B%B2%E9%BA%BB%E8%8E%B1_%E5%8F%8C%E6%9C%BANJ2%E7%89%B5%E5%BC%95%E8%B4%A7%E5%88%97%E4%B8%8A%E8%A1%8C%E9%80%9A%E8%BF%87%E9%9D%92%E8%97%8F%E9%93%81%E8%B7%AF%E6%A5%9A%E7%8E%9B%E5%B0%94%E6%B2%B3%E6%A1%A5.jpg",
+      "previewURL": "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c4/%E6%9B%B2%E9%BA%BB%E8%8E%B1_%E5%8F%8C%E6%9C%BANJ2%E7%89%B5%E5%BC%95%E8%B4%A7%E5%88%97%E4%B8%8A%E8%A1%8C%E9%80%9A%E8%BF%87%E9%9D%92%E8%97%8F%E9%93%81%E8%B7%AF%E6%A5%9A%E7%8E%9B%E5%B0%94%E6%B2%B3%E6%A1%A5.jpg/960px-%E6%9B%B2%E9%BA%BB%E8%8E%B1_%E5%8F%8C%E6%9C%BANJ2%E7%89%B5%E5%BC%95%E8%B4%A7%E5%88%97%E4%B8%8A%E8%A1%8C%E9%80%9A%E8%BF%87%E9%9D%92%E8%97%8F%E9%93%81%E8%B7%AF%E6%A5%9A%E7%8E%9B%E5%B0%94%E6%B2%B3%E6%A1%A5.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+      "previewSHA256": "0cd11ad15bfb8f2fd9fd373af7f46a5d0e8630d61e90068fa42b7cb338c2158f",
+      "originalSHA1": "94f493c7706af85740ffde74a763b5b5cedb6fdc",
+      "aspect": 1.5,
+      "date": "2024-08-13",
+      "lat": null,
+      "lon": null,
+      "spot": 0,
+      "track": {
+        "source": "https://www.openstreetmap.org/user/liuxingy2017/traces/11428011",
+        "at": 1723530751,
+        "samples": [
+          [
+            1723529887,
+            93.3069637,
+            35.3142958
+          ],
+          [
+            1723531571,
+            93.3068672,
+            35.3142544
+          ]
+        ],
+        "meters": 34343,
+        "drive": 10879,
+        "spot": 14,
+        "offset": 8,
+        "time": "2024-08-13T14:32:31",
+        "derived": true,
+        "motion60": 0
+      },
+      "name": "铁路桥 · 客运列车",
+      "area": "按轨迹与相机时刻估位，原片无坐标"
+    },
+    {
+      "id": 166460746,
+      "title": "曲麻莱 HXN3牵引货列下行通过青藏铁路楚玛尔河桥.jpg",
+      "license": "CC BY-SA 4.0",
+      "terms": "https://creativecommons.org/licenses/by-sa/4.0",
+      "author": "Liuxingy",
+      "source": "https://commons.wikimedia.org/wiki/File:%E6%9B%B2%E9%BA%BB%E8%8E%B1_HXN3%E7%89%B5%E5%BC%95%E8%B4%A7%E5%88%97%E4%B8%8B%E8%A1%8C%E9%80%9A%E8%BF%87%E9%9D%92%E8%97%8F%E9%93%81%E8%B7%AF%E6%A5%9A%E7%8E%9B%E5%B0%94%E6%B2%B3%E6%A1%A5.jpg",
+      "previewURL": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/76/%E6%9B%B2%E9%BA%BB%E8%8E%B1_HXN3%E7%89%B5%E5%BC%95%E8%B4%A7%E5%88%97%E4%B8%8B%E8%A1%8C%E9%80%9A%E8%BF%87%E9%9D%92%E8%97%8F%E9%93%81%E8%B7%AF%E6%A5%9A%E7%8E%9B%E5%B0%94%E6%B2%B3%E6%A1%A5.jpg/960px-%E6%9B%B2%E9%BA%BB%E8%8E%B1_HXN3%E7%89%B5%E5%BC%95%E8%B4%A7%E5%88%97%E4%B8%8B%E8%A1%8C%E9%80%9A%E8%BF%87%E9%9D%92%E8%97%8F%E9%93%81%E8%B7%AF%E6%A5%9A%E7%8E%9B%E5%B0%94%E6%B2%B3%E6%A1%A5.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+      "previewSHA256": "af720c8bb720d4732dd4423b4279cd7d97511e5a0994cdf98038426fc0918bf9",
+      "originalSHA1": "542a63d5767fcdf38371b0ea753dde5425ebff1d",
+      "aspect": 1.5,
+      "date": "2024-08-13",
+      "lat": null,
+      "lon": null,
+      "spot": 0,
+      "track": {
+        "source": "https://www.openstreetmap.org/user/liuxingy2017/traces/11428011",
+        "at": 1723531226,
+        "samples": [
+          [
+            1723529887,
+            93.3069637,
+            35.3142958
+          ],
+          [
+            1723531571,
+            93.3068672,
+            35.3142544
+          ]
+        ],
+        "meters": 34346,
+        "drive": 10880,
+        "spot": 14,
+        "offset": 8,
+        "time": "2024-08-13T14:40:26",
+        "derived": true,
+        "motion60": 0
+      },
+      "name": "楚玛尔河桥 · 货运列车",
+      "area": "按轨迹与相机时刻估位，原片无坐标"
+    },
+    {
+      "id": 166461283,
+      "title": "曲麻莱 可可西里藏羚羊观景台附近望向青藏铁路与雪山.jpg",
+      "license": "CC BY-SA 4.0",
+      "terms": "https://creativecommons.org/licenses/by-sa/4.0",
+      "author": "Liuxingy",
+      "source": "https://commons.wikimedia.org/wiki/File:%E6%9B%B2%E9%BA%BB%E8%8E%B1_%E5%8F%AF%E5%8F%AF%E8%A5%BF%E9%87%8C%E8%97%8F%E7%BE%9A%E7%BE%8A%E8%A7%82%E6%99%AF%E5%8F%B0%E9%99%84%E8%BF%91%E6%9C%9B%E5%90%91%E9%9D%92%E8%97%8F%E9%93%81%E8%B7%AF%E4%B8%8E%E9%9B%AA%E5%B1%B1.jpg",
+      "previewURL": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/65/%E6%9B%B2%E9%BA%BB%E8%8E%B1_%E5%8F%AF%E5%8F%AF%E8%A5%BF%E9%87%8C%E8%97%8F%E7%BE%9A%E7%BE%8A%E8%A7%82%E6%99%AF%E5%8F%B0%E9%99%84%E8%BF%91%E6%9C%9B%E5%90%91%E9%9D%92%E8%97%8F%E9%93%81%E8%B7%AF%E4%B8%8E%E9%9B%AA%E5%B1%B1.jpg/960px-%E6%9B%B2%E9%BA%BB%E8%8E%B1_%E5%8F%AF%E5%8F%AF%E8%A5%BF%E9%87%8C%E8%97%8F%E7%BE%9A%E7%BE%8A%E8%A7%82%E6%99%AF%E5%8F%B0%E9%99%84%E8%BF%91%E6%9C%9B%E5%90%91%E9%9D%92%E8%97%8F%E9%93%81%E8%B7%AF%E4%B8%8E%E9%9B%AA%E5%B1%B1.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+      "previewSHA256": "3b04607371af2bfbc453685569ca150fbeeafe98826cb56bf0906add11ad629d",
+      "originalSHA1": "0e5edb0f911e76d0d8638b1c52f2969da4161636",
+      "aspect": 1.5,
+      "date": "2024-08-13",
+      "lat": null,
+      "lon": null,
+      "spot": 0,
+      "track": {
+        "source": "https://www.openstreetmap.org/user/liuxingy2017/traces/11428011",
+        "at": 1723532493,
+        "samples": [
+          [
+            1723532479,
+            93.1862167,
+            35.2652357
+          ],
+          [
+            1723532499,
+            93.1862409,
+            35.2652619
+          ]
+        ],
+        "meters": 47330,
+        "drive": 15484,
+        "spot": 18,
+        "offset": 0,
+        "time": "2024-08-13T15:01:33",
+        "derived": true,
+        "motion60": 19
+      },
+      "name": "观景台 · 远处雪山",
+      "area": "按轨迹与相机时刻估位，原片无坐标"
+    },
+    {
+      "id": 166461558,
+      "title": "治多与曲麻莱 俯瞰五道梁与109国道.jpg",
+      "license": "CC BY-SA 4.0",
+      "terms": "https://creativecommons.org/licenses/by-sa/4.0",
+      "author": "Liuxingy",
+      "source": "https://commons.wikimedia.org/wiki/File:%E6%B2%BB%E5%A4%9A%E4%B8%8E%E6%9B%B2%E9%BA%BB%E8%8E%B1_%E4%BF%AF%E7%9E%B0%E4%BA%94%E9%81%93%E6%A2%81%E4%B8%8E109%E5%9B%BD%E9%81%93.jpg",
+      "previewURL": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/76/%E6%B2%BB%E5%A4%9A%E4%B8%8E%E6%9B%B2%E9%BA%BB%E8%8E%B1_%E4%BF%AF%E7%9E%B0%E4%BA%94%E9%81%93%E6%A2%81%E4%B8%8E109%E5%9B%BD%E9%81%93.jpg/960px-%E6%B2%BB%E5%A4%9A%E4%B8%8E%E6%9B%B2%E9%BA%BB%E8%8E%B1_%E4%BF%AF%E7%9E%B0%E4%BA%94%E9%81%93%E6%A2%81%E4%B8%8E109%E5%9B%BD%E9%81%93.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+      "previewSHA256": "fdb8e84d92a2de1f505ae0953c21d22f77d496b8ad7348e7ea79d86e8d42711d",
+      "originalSHA1": "41143c1678bf7a069fcd70125517acf1c1c89ec3",
+      "aspect": 1.5,
+      "date": "2024-08-13",
+      "lat": null,
+      "lon": null,
+      "spot": 0,
+      "track": {
+        "source": "https://www.openstreetmap.org/user/liuxingy2017/traces/11428011",
+        "at": 1723533134,
+        "samples": [
+          [
+            1723533127,
+            93.0858957,
+            35.2376165
+          ],
+          [
+            1723533138,
+            93.0858897,
+            35.2375748
+          ]
+        ],
+        "meters": 57292,
+        "drive": 18868,
+        "spot": 20,
+        "offset": 2,
+        "time": "2024-08-13T15:12:14",
+        "derived": true,
+        "motion60": 696
+      },
+      "name": "五道梁与青藏公路",
+      "area": "按轨迹与相机时刻估位，原片无坐标"
+    },
+    {
+      "id": 166677455,
+      "title": "治多 巴斯公卡藏羚羊保护区附近的水泊 02.jpg",
+      "license": "CC BY-SA 4.0",
+      "terms": "https://creativecommons.org/licenses/by-sa/4.0",
+      "author": "Liuxingy",
+      "source": "https://commons.wikimedia.org/wiki/File:%E6%B2%BB%E5%A4%9A_%E5%B7%B4%E6%96%AF%E5%85%AC%E5%8D%A1%E8%97%8F%E7%BE%9A%E7%BE%8A%E4%BF%9D%E6%8A%A4%E5%8C%BA%E9%99%84%E8%BF%91%E7%9A%84%E6%B0%B4%E6%B3%8A_02.jpg",
+      "previewURL": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/3e/%E6%B2%BB%E5%A4%9A_%E5%B7%B4%E6%96%AF%E5%85%AC%E5%8D%A1%E8%97%8F%E7%BE%9A%E7%BE%8A%E4%BF%9D%E6%8A%A4%E5%8C%BA%E9%99%84%E8%BF%91%E7%9A%84%E6%B0%B4%E6%B3%8A_02.jpg/960px-%E6%B2%BB%E5%A4%9A_%E5%B7%B4%E6%96%AF%E5%85%AC%E5%8D%A1%E8%97%8F%E7%BE%9A%E7%BE%8A%E4%BF%9D%E6%8A%A4%E5%8C%BA%E9%99%84%E8%BF%91%E7%9A%84%E6%B0%B4%E6%B3%8A_02.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+      "previewSHA256": "63ad6f198e30f7000f1fce34f99e9af8548da87d1550b235c62b665e1b73f92e",
+      "originalSHA1": "ee2b0a5a564a58dcd5a3177fd110caf6bceb68c9",
+      "aspect": 1.5,
+      "date": "2024-08-14",
+      "lat": null,
+      "lon": null,
+      "spot": 0,
+      "track": {
+        "source": "https://www.openstreetmap.org/user/liuxingy2017/traces/11436944",
+        "at": 1723618153,
+        "samples": [
+          [
+            1723618128,
+            93.6006035,
+            35.4330276
+          ],
+          [
+            1723618164,
+            93.6006035,
+            35.4330276
+          ]
+        ],
+        "meters": 4022,
+        "drive": 1301,
+        "spot": 5,
+        "offset": 82,
+        "time": "2024-08-14T14:49:13",
+        "derived": true,
+        "motion60": 38
+      },
+      "name": "保护站附近水泊",
+      "area": "按轨迹与相机时刻估位，原片无坐标"
     }
   ],
   "g318": [
