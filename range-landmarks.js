@@ -3,7 +3,7 @@
 import * as T from 'three';
 import {route,path,roadY,sector} from './route.js';
 import {model} from './plateau.js';
-import {landmarkPose,siteHeading} from './range-sites.js';
+import {landmarkPose,sitePosition} from './range-sites.js';
 
 const ochre=0xb5773a,red=0x902e27,stone=0x9f9384,ink=0x35383b,cream=0xe8d7b9;
 function board(parent,x,y,z,w,h,bg,fg,lines){
@@ -32,89 +32,222 @@ function slab(parent,url,polygon,ratio,scale,x,y,z,depth,base){
   const face=new T.ShapeGeometry(shape),p=face.attributes.position;
   for(let i=0;i<p.count;i++)face.attributes.uv.setXY(i,p.getX(i)/scale+.5,p.getY(i)*ratio/scale);
   const tex=new T.TextureLoader().load(url);tex.colorSpace=T.SRGBColorSpace;
-  const print=new T.Mesh(face,new T.MeshStandardMaterial({map:tex,color:new T.Color(1.49,1.49,1.49),roughness:.98}));
+  const print=new T.Mesh(face,new T.MeshStandardMaterial({map:tex,color:new T.Color(1.79,1.79,1.79),roughness:.98}));
   print.position.set(x,y,z);print.receiveShadow=true;parent.add(print);
 }
 
 function reserve(group,url){
   slab(group,url,[[.319,.62],[.355,.41],[.382,.389],[.4,.344],[.43,.367],[.448,.384],[.658,.429],[.69,.47],[.745,.59],[.726,.712],[.35,.69]],4/3,9.2,-.23,-1.22,.23,1.35,0x816d59);
-  slab(group,url,[[.172,.749],[.217,.626],[.39,.597],[.514,.553],[.59,.618],[.66,.722],[.633,.774],[.282,.758]],4/3,8.4,-.05,-1.08,1.05,.72,0x957a65);
+  slab(group,url,[[.172,.749],[.217,.626],[.39,.597],[.514,.553],[.59,.618],[.66,.722],[.633,.774],[.282,.758]],4/3,8.4,-.05,-.65,1.05,.72,0x957a65);
   if(!url)board(group,0,2.03,.26,2.89,.59,'#867363','#831d1b',['可可西里国家级自然保护区','索南达杰保护站']);
-  return model(({box,add})=>{
-    box(0,.18,0,7.8,1.04,3.5,stone);
+  return model(({box,add,oval})=>{
+    box(0,-.22,0,6.72,1.82,3.48,stone);
+    box(0,.707,0,6.78,.089,3.53,0xbab0a5);
+    for(let j=0;j<58;j++){
+      const h=.09+.46*Math.sin(j*23.1)**4;
+      box(-3.28+j*.115,.675-h*.5,1.742,.056+.033*Math.cos(j),h,.009,j%2?0x847965:0x978877);
+    }
+    box(0,-.105,-2.8,26,.2,14,0x96887a);
+    for(let i=-6;i<=6;i++){
+      const x=i*1.94;
+      box(x,.32,-4,.105,1.05,.105,cream);
+      for(let j=0;j<2;j++)box(x,.41+j*.32,-4,.112,.176,.112,red);
+      if(i<6)add(new T.TubeGeometry(new T.QuadraticBezierCurve3(new T.Vector3(0,0,0),new T.Vector3(.97,-.36,0),new T.Vector3(1.94,0,0)),12,.014,4),0x876c57,x,.805,-4);
+    }
     box(.8,.48,-6.6,18,1.9,3,red);
     box(-1,1.45,-13,26,4.1,6,0xb4a086);
     box(-1,3.66,-13,26.3,.66,6.6,red);
     for(let i=-6;i<6;i++)box(i*1.94,2,-9.91,1.25,1.32,.12,0x384753);
-    const line=(pts,w)=>add(new T.TubeGeometry(new T.CatmullRomCurve3(pts.map(([u,v])=>new T.Vector3(u,v,0))),26,w,8),0xcc9c37,3.1,1.4,-5);
-    line([[0,0],[.22,1.45],[.05,2.51],[-.68,3.04],[-1.46,2.58],[-2.03,2.31],[-1.27,2],[-.74,1.63],[-1.05,.7],[-2,0]],.123);
-    line([[-.35,2.94],[-.1,3.63],[.12,4.68],[.47,5.31]],.112);
-    line([[-.55,2.9],[-.39,3.66],[-.21,4.61],[.17,5.43]],.09);
-    line([[-1.95,2.27],[-1.2,2.22],[-.87,2.59],[-1.3,2.7]],.064);
+    for(let j=0;j<47;j++)box(j*.55-13.7,3.59,-9.64,.26,.102,.24,cream);
+    for(const side of [-1,1]){
+      for(let j=0;j<3;j++){
+        const x=side*(5.7+j*1.42);
+        oval(x,1.69,-5.53,.46,.196,.14,0xc99938);
+        oval(x-.4,1.89,-5.53,.082,.29,.087,0xc99938,.44);
+        for(let k of [-1,1])box(x+.28*k,1.46,-5.53,.055,.48,.069,0xc08d2f);
+      }
+    }
+    oval(3.75,4.99,-5,.13,.137,.098,0x523b1e);
+    oval(3.77,5.02,-4.933,.054,.041,.037,cream);
+    oval(4.29,5.49,-5,.15,.41,.101,0xd3ab3e,-.42);
+    const line=(pts,w)=>add(new T.TubeGeometry(new T.CatmullRomCurve3(pts.map(([u,v])=>new T.Vector3(u,v,0))),26,w,8),0xd0a636,4.67,1.4,-5);
+    line([[.22,0],[.27,1.45],[.32,2.7],[-.02,3.51],[-.76,3.9],[-1.34,3.78],[-1.88,3.24],[-2.59,2.8],[-2.5,2.49],[-1.53,2.27],[-1.25,1.86],[-1.94,.93],[-2.37,0]],.123);
+    line([[-.93,3.82],[-.76,4.79],[-.18,6.04],[.7,7.94]],.111);
+    line([[-.82,3.81],[-.55,4.77],[.15,6.31],[.76,7.96]],.072);
+    line([[-2.55,2.73],[-2,2.79],[-1.67,3.08],[-1.08,2.99],[-.75,3.25],[-.67,3.81]],.066);
   });
 }
 
 function passStone(group,url){
-  slab(group,url,[[.209,.59],[.227,.204],[.267,.159],[.371,.126],[.5,.16],[.615,.188],[.66,.325],[.62,.616],[.481,.651],[.344,.639]],.75,5.6,.32,-2.35,.38,1.31,0x565a57);
+  slab(group,url,[[.209,.59],[.227,.204],[.267,.159],[.371,.126],[.43,.133],[.49,.112],[.54,.121],[.57,.156],[.615,.188],[.62,.243],[.65,.306],[.665,.565],[.596,.638],[.481,.651],[.344,.639]],.75,5.6,.32,-2.35,.38,1.31,0x565a57);
   if(!url)board(group,0,2,.42,.63,2.48,'#545a58','#b73326',['色','季','拉','山','口']);
+  slab(group,url,[[.666,.54],[.673,.264],[.736,.233],[.773,.241],[.805,.284],[.823,.49],[.74,.602]],.75,5.6,.32,-2.52,.08,1.09,0x434744);
+  slab(group,url,[[.833,.528],[.828,.385],[.87,.369],[.905,.37],[.927,.525]],.75,5.6,.32,-2.34,-.15,.94,0x404842);
   return model(({add,box})=>{
-    box(.1,-.1,0,5.8,.66,3.8,0x66635f);
-    for(let i=0;i<14;i++){
-      const x=i*.31-1.97;
-      const h=i<10?1.96:.85+Math.sin(i*2)*.57;
-      add(new T.DodecahedronGeometry(1,0).scale(.56,h,.69).rotateZ(Math.cos(i*4)*.14),i%2?0x646866:0x585854,x,h*.69,-.84);
+    box(.1,-.28,0,5.8,.94,3.8,0x625f5d);
+    for(let i=0;i<9;i++){
+      const x=i*.31-1.18,h=3.16+.43*Math.sin(i*.8);
+      add(new T.CylinderGeometry(.24,.31,h,5).rotateZ(Math.cos(i*4)*.032),i%2?0x4a5351:0x393d3b,x,h*.49,-1.06);
     }
-    for(let i=0;i<12;i++)add(new T.IcosahedronGeometry(.36,0),0x77736e,Math.cos(i*3)*2.22,.33,Math.sin(i)*1.36);
+    for(let i=0;i<33;i++){
+      const h=.14+.32*Math.sin(i*31.07)**2;
+      add(new T.IcosahedronGeometry(h,0).rotateX(i),i%2?0x666762:0x4b4c4b,Math.cos(i*3)*2.27,.21,Math.sin(i)*1.35);
+    }
+    for(let j=0;j<4;j++){
+      const points=[[-.86,.71,1.53],[-.43,.61-j*.055,1.75],[-.05+j*.045,.66,1.69],[.12+j*.04,.82,1.41]];
+      add(new T.TubeGeometry(new T.CatmullRomCurve3(points.map(v=>new T.Vector3(...v))),14,.039,6),j%2?cream:0xf6f4ed,0,0,0);
+    }
+    for(const [x,h,z] of [[2.41,1.5,1.09],[1.7,1.76,.594],[-.54,.76,1.44]])
+      add(new T.DodecahedronGeometry(1).scale(.54,h*.64,.39).rotateZ(.193*x),0x43494a,x,h*.38,z);
   });
 }
 
-function gate(group,check){
+function milestone(group){
+  // Slightly domed, chamfered granite marker at the road edge.
+  const profile=new T.Shape();
+  profile.moveTo(-.275,-.56);profile.lineTo(-.275,1.062);
+  profile.quadraticCurveTo(-.274,1.145,-.187,1.145);
+  profile.lineTo(.187,1.145);profile.quadraticCurveTo(.275,1.145,.275,1.062);
+  profile.lineTo(.275,-.56);
+  board(group,0,.683,.16,.513,.765,'#e4ded0','#922927',['109 国道','3000']);
+  return model(({add,box})=>{
+    add(new T.ExtrudeGeometry(profile,{depth:.286,bevelSize:.011,bevelThickness:.011,bevelSegments:3}),0xe9e2d2,0,0,-.143);
+    box(0,-.058,0,.638,.19,.393,0x928779);
+    for(let i=0;i<10;i++)add(new T.IcosahedronGeometry(.038+.032*Math.sin(i),0),stone,.41*Math.cos(i),.041,.28*Math.sin(i));
+  });
+}
+
+// One atlas and draw call per facade. Each quadrilateral is an individual
+// sign, inset in a 3D structure. Original texture credits travel in the pack.
+function signage(group,url,panels){
+  if(!url)return;
+  const pos=[],uv=[],tri=[];
+  for(const [x,y,z,w,h,corner] of panels){
+    const i=pos.length/3;
+    pos.push(x-w/2,y+h/2,z,x+w/2,y+h/2,z,x+w/2,y-h/2,z,x-w/2,y-h/2,z);
+    for(let k=0;k<8;k+=2)uv.push(corner[k]/960,1-corner[k+1]/640);
+    tri.push(i,i+2,i+1,i,i+3,i+2);
+  }
+  const face=new T.BufferGeometry();
+  face.setAttribute('position',new T.Float32BufferAttribute(pos,3));
+  face.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+  face.setIndex(tri);face.computeVertexNormals();
+  const tex=new T.TextureLoader().load(url);tex.colorSpace=T.SRGBColorSpace;tex.anisotropy=4;
+  const prints=new T.Mesh(face,new T.MeshStandardMaterial({map:tex,roughness:.8,color:new T.Color(1.43,1.43,1.43)}));
+  prints.receiveShadow=true;group.add(prints);
+}
+function gate(group,check,url){
   if(check){
-    board(group,6.84,3,1.984,2.77,1.47,'#106650','#f1eee2',['珠 峰 保 护 区','切 进 山 检 查 站']);
+    signage(group,url,[
+      [6.075,2.26,1.988,.55,3.48,[564,332,604,329,611,572,569,570]],
+      [8.65,3.23,2.01,3.06,1.74,[651,327,844,307,854,441,657,443]],
+      [-6.08,2.26,1.988,.55,3.48,[199,367,219,366,211,528,192,525]],
+      [-5.95,5.55,1.991,1.08,.56,[206,261,234,253,235,281,205,286]]
+    ]);
+    if(!url)board(group,8.65,3.23,2.01,3.06,1.74,'#106650','#f1eee2',['珠 峰 保 护 区','切 进 山 检 查 站']);
     return model(({box})=>{
       for(const side of [-1,1]){
-        box(side*7,3,0,3.84,8,3.9,0x686764);
-        for(let j=0;j<12;j++)box(side*7,j*.52+.28,1.956,3.84,.044,.02,0x514f4c);
-        box(side*7,7.2,0,4.17,.49,4.13,red);
-        box(side*7,7.51,0,4.53,.17,4.42,ink);
+        box(side*7.88,3,0,5.6,8,3.9,0x373939);
+        box(side*7.88,7.2,0,5.92,.49,4.13,red);
+        box(side*7.88,7.51,0,6.19,.17,4.42,ink);
+        box(side*7.88,6.28,0,5.69,.128,4.023,0xb9a78d);
+        box(side*5.085,3.1,0,.02,6.6,3.87,cream);
+        box(side*12.83,2.29,-.61,4.32,6.39,3.86,0x515556);
+        box(side*12.83,5.65,-.61,4.75,.455,4.32,red);
+        box(side*12.83,5.94,-.61,4.87,.162,4.54,ink);
       }
-      box(0,7.48,0,12.1,2.16,3.9,0x76736e);
+      box(0,7.48,0,12.1,2.16,3.9,0x383939);
+      box(0,6.461,0,10.16,.14,3.918,cream);
       for(const side of [-1,1])for(let j=0;j<2;j++)box(0,8.47+j*.31,side*2,12.4+j*.52,.28,.76,j?ink:red);
-      for(let i=-15;i<=15;i++)box(.365*i,6.66,2.12,.18,.24,.55,cream);
+      // Alternating half-bond masonry and recessed mortar. Keep the
+      // central opening clear of road traffic in both route layouts.
+      for(let j=0;j<30;j++)for(let i=-19;i<=19;i++){
+        const x=i*.56+(j%2)*.28,y=j*.281+.139;
+        if(Math.abs(x)<5.36&&y<6.56||Math.abs(x)>5.8&&y>6.84||Math.abs(x)>10.46)continue;
+        const t=Math.sin(i*12.917+j*71.445);
+        box(x,y,1.957,.536,.257,.034+.012*t,new T.Color(0x626766).multiplyScalar(1+t*.231));
+      }
+      for(const side of [-1,1]){
+        box(0,6.609,side*1.989,10.32,.412,.128,cream);
+        for(let j=0;j<3;j++){
+          box(0,6.84+j*.19,side*2.1,10.57+j*.33,.123,.535+j*.16,0x683422);
+          for(let i=-16;i<=16;i++)box(.32*i,6.78+j*.19,side*(2.19+j*.057),.117,.12,.44,i%2?0x9a5941:cream);
+        }
+      }
     });
   }
-  board(group,0,7.24,.8,5.4,1.24,'#eed395','#93211c',['日土欢迎您']);
-  return model(({box,add})=>{
-    const roof=(x,y,w)=>{
-      for(const k of [-1,1]){
-        const plank=new T.BoxGeometry(.52*w,.33,2.13).rotateZ(k*.113);
-        add(plank,red,x+k*w*.246,y,0);
-        add(new T.BoxGeometry(.16*w,.27,2.13).rotateZ(k*.43),red,x+k*w*.56,y+w*.059,0);
-        if(w>4)box(x+k*w*.32,y+.43,0,.18,.77,.18,ochre);
+  const panels=[[0,7.24,.83,4.18,1.52,[437,324,569,324,569,375,437,375]]];
+  for(const side of [-1,1]){
+    const a=side<0?325:663,b=side<0?192:799;
+    panels.push([5.41*side,4.51,.512,.658,4.95,[a,355,a+20,355,a+20,504,a,504]],
+      [9.65*side,4.045,.512,.654,4.02,[b,386,b+20,386,b+20,504,b,504]],
+      [7.54*side,5.93,.515,3.36,.67,[219,385,319,385,319,405,219,405]],
+      [3.55*side,6.74,.754,2.86,.72,[351,355,434,355,434,376,351,376]]);
+  }
+  signage(group,url,panels);
+  if(!url)board(group,0,7.24,.831,4.18,1.52,'#eed395','#93211c',['日土欢迎您']);
+  return model(({box,add,oval})=>{
+    const gold=0xe0af4d,earth=0x7d3224;
+    const finial=(x,y,h)=>{
+      add(new T.CylinderGeometry(.115,.247,h*.76,16),gold,x,y+h*.38,0);
+      for(let j=0;j<4;j++)oval(x,y+h*(.19+.212*j),0,.29-j*.043,h*.09,.29-j*.043,gold);
+      add(new T.ConeGeometry(.14,h*.274,12),gold,x,y+h*.863,0);
+    };
+    const roof=(x,y,w,rise)=>{
+      const point=(u,z)=>new T.Vector3(w*u*.5,.94*(1-Math.abs(z))+.33*u**4,z);
+      const beam=(pts,r,c)=>add(new T.TubeGeometry(new T.CatmullRomCurve3(pts),16,r,6),c,x,y,0);
+      for(const s of [-1,1]){
+        for(const z of [s,s*.21]){
+          const rail=Array.from({length:13},(_,i)=>point(i/6-1,z));
+          beam(rail,.109,earth);
+          beam(rail.map(v=>v.clone().add(new T.Vector3(0,.089,.024*s))),.043,ochre);
+        }
+        for(let j=0,n=Math.ceil(w/.189);j<=n;j++){
+          const a=2*j/n-1;
+          add(new T.BoxGeometry(w/n+.012,.143,1.38).rotateX(.755*s),j%2?0x813220:0x913d2b,x+w*a/2,y+.426+.33*a**4,s*.5);
+          add(new T.CylinderGeometry(.076,.085,1.445,6).rotateX(-.814*s),0xa24b32,x+w*a/2,y+.503+.33*a**4,.52*s);
+        }
+        beam([point(.77*s,.08),point(.97*s,.08).setY(1.18),point(s,.1).setY(1.43)],.114,earth);
       }
-      add(new T.ConeGeometry(.29,1.16,10),0xd1a14b,x,y+.64,0);
+      box(x,y-.142,0,w*.774,.3,1.28,0x6a2d22);
+      for(let j=-3;j<=3;j++)box(x+j*w*.107,y-.144,.665,.121,.087,.148,gold);
+      if(rise)finial(x,y+.944,rise);
     };
     for(const k of [-1,1]){
       for(const x of [5.41,9.65]){
-        box(k*x,2.9,0,.91,8.8,.98,cream);
-        box(k*x,3.28,.506,.63,3.52,.051,0x214580);
-        box(k*x,.15,0,1.42,2.97,1.55,0xc4b590);
-        roof(k*x,x<6?7.23:6.59,2.36);
+        const h=x<6?8.65:7.78;
+        box(k*x,h/2,0,.91,h,.98,cream);
+        box(k*x,4.04,.496,.649,4.02,.018,0x214580);
+        box(k*x,.49,0,1.42,3.08,1.55,0xd8c99d);
+        roof(k*x,h,2.65,x<6?1.1:1.08);
       }
-      box(k*7.6,5.78,0,4.3,.74,.93,red);
-      box(k*7.6,5.76,.5,3.12,.46,.09,0x213776);
-      for(let j=-4;j<=4;j++)box(k*7.6+j*.32,5.76,.58,.14,.14,.14,ochre);
+      box(k*7.6,5.93,0,4.3,.83,.93,red);
+      box(k*7.6,5.93,.48,3.29,.66,.05,0x213776);
+      for(let j=-9;j<=9;j++)add(new T.CylinderGeometry(.102,.109,1.21,8).rotateX(-.815),earth,k*7.6+j*.187,6.74,.42);
+      oval(k*7.6,7.51,0,.63,.267,.205,gold);
+      oval(k*6.98,7.78,0,.13,.449,.135,gold,-k*.56);
+      oval(k*6.79,8.07,0,.215,.116,.11,gold);
+      for(const side of [-1,1])box(k*(7.6+side*.43),7.17,0,.104,.461,.124,gold);
     }
     box(0,7.15,0,10.8,1.53,1.45,red);
-    box(0,7.11,.746,8.9,.94,.06,0x253872);
-    box(0,8.95,0,5.97,1.65,1.37,red);
-    roof(0,8.29,8.34);roof(0,9.98,6.7);
-    for(let j=-2;j<=2;j++)add(new T.ConeGeometry(.23,1.21,8),ochre,j,10.64,0);
+    for(let i=-28;i<=28;i++)add(new T.CylinderGeometry(.094,.103,.982,8).rotateX(-.643),earth,i*.18,7.61,.503);
+    for(let j=-2;j<=2;j++)oval(j*.81,8.355,.711,.076,.076,.042,gold);
+    box(0,6.74,.733,9.88,.81,.033,0x253872);
+    box(0,7.24,.77,4.32,1.61,.101,0x862325);
+    box(0,8.95,0,4.18,2.28,1.37,red);
+    roof(0,8.89,7.54,0);roof(0,10.57,5.92,1.79);
+    for(const k of [-1,1])finial(k*.86,11.42,1.43);
     // The 2012 photo is along Hebei Street, 252 m off G219. The street
     // stays a town detail, never a fictional gate across the highway.
-    box(0,-.088,-19,18,.24,114,0x85827b);
+    box(0,-.088,-8,18,.24,128,0x85827b);
+    for(let j=-1;j<=1;j++){
+      const h=4.5+.84*Math.cos(j*4);
+      box(j*9,h*.5,-70,8.9,h,6,0xc1a995);
+      box(j*9,h,-70,9.07,.28,6.45,j?0x9e5641:0x48556a);
+      for(let v=-3;v<=3;v+=2)box(j*9+v,2.37,-66.961,1.41,1.51,.135,0x3d4e55);
+    }
     for(const side of [-1,1]){
-      box(side*8.3,.073,-19,1.45,.22,114,0xc1b9ae);
+      box(side*8.3,.073,-8,1.45,.22,128,0xc1b9ae);
       for(let j=0;j<6;j++){
         const z=-10-j*10,h=4.3+2*Math.sin(j*6.87+side)**2;
         box(side*14,h*.5-1,z,8.4,h+2,9.5,j%2?0xc9b9a6:0xe0d5bd);
@@ -135,21 +268,43 @@ function gate(group,check){
 
 function hor(){
   return model(({box,add})=>{
-    for(let j=0;j<7;j++)box(0,.25+j*.26,0,4-j*.32,j===0?1.8:.4,4-j*.32,0xe6e4d9);
-    add(new T.CylinderGeometry(1.04,.67,1.12,16),0xf0eee1,0,2.4,0);
-    add(new T.CylinderGeometry(.62,1.05,.53,16),0xe9e6dc,0,3.21,0);
-    add(new T.SphereGeometry(.124,12,7),0xc79434,0,5.63,0);
-    for(let j=0;j<14;j++)add(new T.CylinderGeometry(.28-j*.014,.3-j*.014,.145,10),j%2?ochre:0xb88231,0,3.5+.15*j,0);
-    box(7,.91,-3,5.05,3.34,4.47,0x977457);
-    box(7,2.69,-3,5.46,.25,4.83,0x43332d);
-    for(let j=0;j<11;j++)box(4.8+.43*j,2.5,-.58,.18,.18,.57,0x755343);
-    for(let j=0;j<110;j++)add(new T.IcosahedronGeometry(.16+(j%5)*.07,0),j%2?0x887566:0x6b6b65,Math.sin(j*1.72)*3.06,.09+(j%4)*.094,Math.cos(j*1.72)*2.76);
+    const plaster=0xeae7d9;
+    box(0,.149,0,3.35,1.82,3.1,plaster);
+    box(0,1.065,0,4,.21,3.3,0xe9e4d6);
+    for(let j=0;j<6;j++)box(0,1.224+j*.139,0,3.65-j*.405,.156,3.24-j*.332,j%2?plaster:0xebeae2);
+    const bowl=[[.72,1.995],[.76,2.12],[.91,2.45],[1.026,2.765],[1.024,2.91],[.946,3.13],[.83,3.286],[.64,3.411],[.22,3.47],[0,3.47]];
+    add(new T.LatheGeometry(bowl.map(v=>new T.Vector2(...v)),40),0xf1f0e8,0,0,0);
+    add(new T.CylinderGeometry(.256,.301,.12,22),ochre,0,3.49,0);
+    for(let j=0;j<13;j++){
+      const r=.204-j*.012,y=3.608+j*.15;
+      add(new T.CylinderGeometry(r-.014,r+.012,.171,16),0xb78019,0,y,0);
+      add(new T.CylinderGeometry(r+.047,r+.036,.055,18),0x7f4e15,0,y-.045,0);
+    }
+    add(new T.ConeGeometry(.084,.29,14),0xd99e37,0,5.615,0);
+    box(8.74,.87,-2.67,2.44,3.34,4.32,0x9e8267);
+    box(6.2,.74,-2.67,.32,2.98,4.32,0x805c3e);
+    box(7.012,.65,-4.61,1.57,3.23,.214,0x34261e);
+    box(6.83,2.21,-2.67,1.72,.22,4.45,0x664531);
+    box(8.724,2.646,-2.67,2.59,.214,4.52,0x45342a);
+    for(let j=0;j<25;j++){
+      const x=6.08+.155*j,h=x>7.48?2.48:2.117;
+      add(new T.CylinderGeometry(.082,.092,1.38,7).rotateX(Math.PI/2),j%2?0x523622:0x80583c,x,h,-.93+.089*Math.cos(j*7.2));
+      if(x>7.51)box(x,1.1,-.495,.109,2.37+.018*Math.cos(j),.032,j%2?0xb69d83:0x9c8467);
+    }
+    for(let j=0;j<205;j++){
+      const along=j<112;
+      add(new T.IcosahedronGeometry(.097+(j%5)*.044,0).rotateZ(j),j%2?0x887566:0x6b6b65,along?Math.sin(j*1.72)*3.06:2.3+.084*(j-112),.09+(j%4)*.084,along?Math.cos(j*1.72)*2.76:1.15+.5*Math.cos(j));
+    }
     for(const x of [-4.6,0,4,7.9])box(x,.66,3,.073,2.6+.027*x*x,.073,0x5e4939);
-    for(let j=-12;j<=21;j++){
-      const h=.97+.00286*j*j+.145*Math.sin(j*.47);
-      const cloth=new T.BoxGeometry(.36,.38+.087*Math.sin(j*2.7),.036).rotateX(.18*Math.cos(j)).rotateZ(.134*Math.sin(j));
-      add(cloth,[0x406874,0xb6946a,0x725448,0x728674,cream][(j+20)%5],j*.36,h,3);
-      box(j*.36,h+.21,3,.39,.038,.04,0x524c3e);
+    for(let layer=0;layer<2;layer++)for(let j=-12;j<=21;j++){
+      const h=.929+.0016*j*j+.144*Math.sin(j*.47)+(layer?.285:0);
+      const cloth=new T.BoxGeometry(.366,.437+.107*Math.sin(j*2.7),.016,4,4,1);
+      const p=cloth.attributes.position;
+      for(let i=0;i<p.count;i++)p.setZ(i,p.getZ(i)+(.25-p.getY(i))*.165*Math.sin(p.getX(i)*19+j));
+      cloth.computeVertexNormals();
+      cloth.rotateX(.28*Math.cos(j)).rotateZ(.137*Math.sin(j));
+      add(cloth,[0x708579,0xb39b78,0x875c4b,0x4b7264,cream][(j+20+layer)%5],j*.36,h,3-.24*layer);
+      box(j*.36,h+.21,3-.24*layer,.39,.025,.035,0x524c3e);
     }
   });
 }
@@ -279,6 +434,20 @@ export function rangeLandmarks(scene,assets,land){
   if(!route.sheet?.ranges)return null;
   const items=[],walking=[],obstacles=[];
   const mat=new T.MeshStandardMaterial({roughness:.91,vertexColors:true});
+  // World-space grain survives merging and avoids UV seams on the curved
+  // plaster, timber and stone. Only these static opaque batches use it.
+  mat.onBeforeCompile=shader=>{
+    shader.uniforms.localRock={value:land.rock};
+    shader.vertexShader='varying vec3 vLocal;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n vLocal=position;');
+    shader.fragmentShader='varying vec3 vLocal;uniform sampler2D localRock;\n'+shader.fragmentShader.replace('#include <color_fragment>',`
+      #include <color_fragment>
+      vec3 wt=abs(normalize(cross(dFdx(vLocal),dFdy(vLocal))));
+      wt=wt*wt;
+      float grain=dot(wt,vec3(texture2D(localRock,vLocal.zy*.43).r,
+        texture2D(localRock,vLocal.xz*.43).r,texture2D(localRock,vLocal.xy*.43).r));
+      diffuseColor.rgb*=clamp(.786+grain*1.24,.72,1.34)*mix(.7,1.,smoothstep(-.43,.54,vLocal.y));
+    `);
+  };
   function group(name,s,end=s,radius=580){
     const node=new T.Group();node.name=name;node.visible=false;scene.add(node);
     items.push({node,s,end,radius});return node;
@@ -292,18 +461,18 @@ export function rangeLandmarks(scene,assets,land){
     else vault(item,s,t,w.name==='新藏公路'?'新藏公路隧道':w.name,land.rock);
   }
   for(const key of Object.keys(landmarkPose[sector]??{})){
-    const [m,d,,,,name]=landmarkPose[sector][key];
-    const s=route.station(m),p=path.point(s,d),node=group(name,s,s,940);
+    const p=sitePosition(sector,+key,route),{s,d}=p,node=group(p.name,s,s,940);
     node.position.set(p.x,d?path.height(p.x,p.z):roadY(s),p.z);
-    node.rotation.y=-siteHeading(+key,p,d);
+    node.rotation.y=-p.yaw;
+    node.userData.referenceId=+key;
     const url=assets['range-'+key+'.jpg'];
     const geo=key==='152958641'?reserve(node,url):key==='59619785'?passStone(node,url):
-      key==='144956615'?hor():key==='152533828'?model(({box})=>{
-        box(0,.36,0,.55,1.57,.31,0xe4dcc1);
-        board(node,0,.72,.16,.52,.71,'#e7decc','#922927',['109 国道','3000']);
-      }):gate(node,key==='54469968');
+      key==='144956615'?hor():key==='152533828'?milestone(node):gate(node,key==='54469968',url);
     const body=new T.Mesh(geo,mat);body.castShadow=body.receiveShadow=true;node.add(body);
-    if(d)obstacles.push({x:d,z:-s,r:key==='85457514'?10:key==='152533828'?.29:1.9});
+    if(d){
+      const slot=path.nearest(p.x,p.z);
+      obstacles.push({x:slot?.d??d,z:-(slot?.s??s),r:key==='85457514'?10:key==='152533828'?.29:1.9});
+    }
     else for(const side of [-1,1])obstacles.push({x:6.75*side,z:-s,r:1.71});
   }
   return {obstacles,walking,update(dt,s){for(const it of items)it.node.visible=s>=it.s-it.radius&&s<=it.end+it.radius}};

@@ -1,7 +1,8 @@
 import * as T from 'three';
 import {path,route,roadY,sector} from './route.js';
 import stations from './data/range-stations.json' with {type:'json'};
-import {landmarkPose,siteHeading} from './range-sites.js';
+import frames from './data/landmark-frames.json' with {type:'json'};
+import {landmarkPose,sitePosition} from './range-sites.js';
 
 const size=192;
 const toGeo=m=>{
@@ -65,16 +66,12 @@ export function rangeView(photo,fromCamera,north){
     target=look(eye,T.MathUtils.degToRad(origin.azimuth),0);
     label='原片机位';detail='按相机位置和校正朝向取景。眼高、俯仰和拍摄时间未复测。';
   }else if(ref){
-    const [m,d,range,rise,lens]=ref;s=route.station(m);
-    const q=path.point(s,d);
-    // Presentation axes also used by the corresponding in-world meshes.
-    const yaw=siteHeading(key,q,d);
-    target=at(q,rise);
-    const x=q.x-Math.sin(yaw)*range,z=q.z+Math.cos(yaw)*range;
-    eye=new T.Vector3(x,Math.max(path.height(x,z)+1.47,target.y-rise+1.42),z);
-    if(key===144956615){target.x+=3.26*Math.cos(yaw);target.z+=3.26*Math.sin(yaw);}
-    if(key===54469968){eye.x+=3.35;eye.z-=3.6}
-    fov=lens;label=ref[5];detail='按照片外形重建。建筑尺寸及取景方向为估算。';
+    const q=sitePosition(sector,key,route);s=q.s;
+    const base=new T.Vector3(q.x,q.d?path.height(q.x,q.z):roadY(s),q.z);
+    const toWorld=(x,y,z)=>new T.Vector3(x,y,z).applyAxisAngle(new T.Vector3(0,1,0),-q.yaw).add(base);
+    const [x,y,z,aim,h,angle]=frames[key].camera;
+    eye=toWorld(x,y,z);target=toWorld(aim,h,0);
+    fov=angle;label=q.name;detail='按历史照片估算，尺寸及周边地貌未经现场测绘。';
   }else{
     eye=at(p,1.63);
     if(photo.azimuth > 360){
@@ -100,5 +97,27 @@ export function rangeView(photo,fromCamera,north){
   }
   const yaw=(360+T.MathUtils.radToDeg(Math.atan2(target.x-eye.x,eye.z-target.z)))%360;
   const pitch=T.MathUtils.radToDeg(Math.atan2(target.y-eye.y,Math.hypot(target.x-eye.x,target.z-eye.z)));
-  return {eye,target,s,fov:+fov.toFixed(1),label,detail,yaw,pitch,altitude:route.altitude(s)+eye.y-roadY(s)};
+  return {eye,target,s,fov:ref&&!fromCamera?fov:+fov.toFixed(1),label,detail,yaw,pitch,altitude:route.altitude(s)+eye.y-roadY(s)};
+}
+
+// Reproject in the actual scene after rendering. Coordinates are measured
+// on the licensed JPEG, errors are percentages of its diagonal. Additional
+// checkpoints were not used to solve the camera. This is a framing check,
+// not an image recognition score or a survey of an object's dimensions.
+export function measureFrame(photo,scene,cam,label){
+  const ref=frames[photo.id];
+  if(!ref)return null;
+  const group=scene.getObjectByName(label);
+  if(!group?.visible||group.userData.referenceId!==photo.id)throw Error('地标缺失 '+label);
+  const [w,h]=ref.size,diag=Math.hypot(w,h);
+  const project=([u,v,x,y,z])=>{
+    const p=new T.Vector3(x,y,z).applyMatrix4(group.matrixWorld).project(cam);
+    if(Math.abs(p.z)>1)throw Error('地标超出景深 '+label);
+    const a=w*(1+p.x)/2,b=h*(1-p.y)/2;
+    return [u,v,+a.toFixed(1),+b.toFixed(1),+(100*Math.hypot(u-a,v-b)/diag).toFixed(3)];
+  };
+  const points=ref.marks.map(project),checks=ref.checks.map(project);
+  const rms=marks=>+Math.sqrt(marks.reduce((s,p)=>s+p[4]**2,0)/marks.length).toFixed(2);
+  const max=Math.max(...points.concat(checks).map(p=>p[4]));
+  return {size:ref.size,count:points.length,rms:rms(points),checkRms:rms(checks),max,points,checks};
 }

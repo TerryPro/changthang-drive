@@ -83,3 +83,62 @@ export function detailFilter(mesh, geometries, wind=0) {
     }
   };
 }
+
+// Reserve a prefix of each spruce batch for potential shadow casters.
+// The colour pass draws the union of the camera and sun frusta. The light
+// pass only needs the prefix. Instance buffers are uploaded once per frame.
+export function forestFilter(mesh,levels){
+  const matrices=mesh.instanceMatrix.array.slice(),colors=mesh.instanceColor.array.slice();
+  const count=mesh.count,order=new Int32Array(count),retained=new Int32Array(count);
+  const spheres=[],prev=new T.Frustum(),lastSun=new T.Frustum();
+  const bounds=new T.Box3(),sphere=new T.Sphere(),m=new T.Matrix4();
+  for(const level of levels){
+    if(!level.boundingBox)level.computeBoundingBox();
+    bounds.union(level.boundingBox);
+  }
+  bounds.getBoundingSphere(sphere);
+  sphere.radius+=.12;
+  const batch=new T.Sphere().makeEmpty();
+  for(let j=0;j<count;j++){
+    const local=sphere.clone().applyMatrix4(m.fromArray(matrices,16*j));
+    spheres.push(local);batch.union(local);retained[j]=j;
+  }
+  const apron=2.5;
+  const safe=(a,b)=>{
+    for(let i=0;i<6;i++){
+      const p=a.planes[i],q=b.planes[i];
+      const drift=Math.abs(p.distanceToPoint(batch.center)-q.distanceToPoint(batch.center));
+      if(drift+batch.radius*p.normal.distanceTo(q.normal)>=apron)return false;
+    }
+    return true;
+  };
+  for(const local of spheres)local.radius+=apron;
+  mesh.instanceMatrix.setUsage(T.DynamicDrawUsage);
+  mesh.instanceColor.setUsage(T.DynamicDrawUsage);
+  let cached=false,split=false,total=count,casters=count;
+  mesh.onBeforeShadow=()=>{mesh.count=casters};
+  mesh.onAfterShadow=()=>{mesh.count=total};
+  return (eye,light)=>{
+    if(eye&&cached&&split===!!light&&safe(eye,prev)&&(!light||safe(light,lastSun)))return;
+    split=!!light;cached=!!eye;
+    if(eye)prev.copy(eye);
+    if(light)lastSun.copy(light);
+    let head=0,tail=count;
+    for(let i=0;i<count;i++){
+      if(light&&light.intersectsSphere(spheres[i]))order[head++]=i;
+      else if(!eye||eye.intersectsSphere(spheres[i]))order[--tail]=i;
+    }
+    total=head+count-tail;
+    casters=light?head:total;
+    let changed=false;
+    for(let j=0;j<total;j++){
+      const i=order[j<head?j:count-1-(j-head)];
+      if(retained[j]===i)continue;
+      retained[j]=i;changed=true;
+      for(let k=0;k<16;k++)mesh.instanceMatrix.array[16*j+k]=matrices[16*i+k];
+      for(let k=0;k<3;k++)mesh.instanceColor.array[3*j+k]=colors[3*i+k];
+    }
+    mesh.count=total;
+    if(changed)mesh.instanceMatrix.needsUpdate=mesh.instanceColor.needsUpdate=true;
+  };
+}

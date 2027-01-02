@@ -23,6 +23,7 @@ export function createMirrors(root, rearview, geometry, layout = sideMirror) {
     mesh.visible = false;
     parent.add(mesh);
     const camera = new THREE.PerspectiveCamera(side ? 47 : 19, width/height, 0.075, 1500);
+    camera.layers.enable(2);
     const offset = side ? new THREE.Vector3(x,y,z+0.048) : new THREE.Vector3(0,1.8,2.5);
     const tilt = new THREE.Quaternion().setFromEuler(new THREE.Euler(
       side ? -0.153 : -0.05, Math.PI + side*0.19, 0, 'YXZ'));

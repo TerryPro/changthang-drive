@@ -1,5 +1,6 @@
-// Only verified, unmodified Wikimedia Commons previews. Originals, extra
+// Only verified, unmodified Commons and iNaturalist previews. Originals, extra
 // photos in a user's album and executable content never enter the build.
+import {sourceLink} from '../field-evidence.js';
 import {readFile,writeFile,mkdir} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
@@ -10,6 +11,16 @@ const cache=join(root,'.tools','namco','preview');
 const {photos:namco}=JSON.parse(await readFile(join(root,'data','namco-photos.json'),'utf8'));
 const routes=JSON.parse(await readFile(join(root,'data','range-photos.json'),'utf8'));
 const photos=[...namco,...Object.values(routes).flat()];
+function validateSource(p){
+  const u=new URL(p.previewURL);
+  const known=p.provider==='iNaturalist'?
+    u.host==='inaturalist-open-data.s3.amazonaws.com'&&u.pathname==='/photos/'+p.id+'/large.jpg'&&
+      ['CC0','CC BY 4.0','CC BY-SA 4.0'].includes(p.license):
+    ['upload.wikimedia.org','thumb.wikimedia.org'].includes(u.host);
+  if(!Number.isSafeInteger(p.id)||!sourceLink(p)||!known||u.protocol!=='https:'||u.username||u.password)
+    throw Error('Invalid photo source '+p.id);
+}
+for(const p of photos)validateSource(p);
 const valid=(p,data)=>createHash('sha256').update(data).digest('hex')===p.previewSHA256;
 export async function namcoPack(dir){
   const found=[];
@@ -37,7 +48,7 @@ if(process.argv[1]&&resolve(process.argv[1])===fileURLToPath(import.meta.url)){
     const saved=await readFile(out).catch(()=>null);
     if(saved&&valid(photo,saved))continue;
     const url=new URL(photo.previewURL);
-    if(url.protocol!=='https:'||!['upload.wikimedia.org','thumb.wikimedia.org'].includes(url.host))throw Error('Invalid preview URL');
+    validateSource(photo);
     for(let attempt=0;attempt<4;attempt++){
       const res=await fetch(url,{headers:{'User-Agent':'ChangthangDrive/7.1 (https://github.com/TerryPro/changthang-drive)'},signal:AbortSignal.timeout(50000)}).catch(()=>null);
       if(res?.ok){

@@ -1,6 +1,7 @@
 import * as T from 'three';
 import {path,route,sector,LENGTH,isPass,spurOffset,roadY,belowWater} from './route.js';
 import {firTree,firMaterial} from './alpine.js';
+import {boundsFor,detailFilter,forestFilter} from './visibility.js';
 import {heightAt} from './terrain.js';
 
 // All rigid details are registered in the metre frame, independent of the
@@ -13,6 +14,7 @@ export function createPassDetails(scene,land,sites){
   const canopy=forest?firTree(98):null,farTree=forest?firTree(33):null,bark=forest?firMaterial():null;
   const intermediate=forest?firTree(58):null;
   const distant=forest?treeSilhouette(canopy):null;
+  const sun=forest?scene.children.find(o=>o.isDirectionalLight&&o.castShadow):null;
   const stone=land.boulder.geometry;
   const matAO=new T.MeshBasicMaterial({transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-1});
   const c=document.createElement('canvas');c.width=c.height=64;
@@ -102,6 +104,18 @@ export function createPassDetails(scene,land,sites){
         m.boundingSphere.radius+=1.4;
         m.name='鲁朗林区 · 云杉';
         m.userData.firCell=true;
+        // A mirror has a narrow viewing cone. Give it a separate compact
+        // instance buffer so it never overwrites the main pass or shadows.
+        const proxy=new T.InstancedMesh(b.geo,b.mat,m.count);
+        proxy.instanceMatrix.copy(m.instanceMatrix);
+        proxy.instanceColor=m.instanceColor.clone();
+        proxy.boundingSphere=m.boundingSphere.clone();proxy.receiveShadow=true;
+        proxy.layers.set(2);proxy.matrixAutoUpdate=false;
+        proxy.name='林区镜像';
+        proxy.userData.filter=detailFilter(proxy,[canopy,farTree,intermediate,distant.geo]);
+        m.userData.filterTrees=forestFilter(m,[canopy,farTree,intermediate,distant.geo]);
+        m.layers.set(1);
+        m.add(proxy);
       }
       root.add(m);meshes.push(m);
     }
@@ -110,12 +124,62 @@ export function createPassDetails(scene,land,sites){
   const verge=grasses(root,land.tuft);
   const markers=scenicSigns(root,land.boulder);
   if(sites)obstacles.push(...sites.obstacles);
+  let active=-1,prior=-Infinity;
+  const previous=scene.onBeforeRender;
+  scene.onBeforeRender=function(renderer,world,cam,...args){
+    previous.call(this,renderer,world,cam,...args);
+    if(cam.layers.isEnabled(1))verge.cull(boundsFor(cam));
+    if(!forest)return;
+    const colour=cam.layers.isEnabled(1);
+    if(!colour&&!cam.layers.isEnabled(2))return;
+    const frustum=boundsFor(cam);
+    // The scene transforms are current, but Three updates its shadow
+    // matrix later. Ultra cascades use the original, unfiltered buffers.
+    const regular=colour&&sun?.visible&&sun.castShadow;
+    if(regular)sun.shadow.updateMatrices(sun);
+    const light=regular?sun.shadow.getFrustum():null;
+    for(let j=Math.max(0,active-5);j<=Math.min(batches.length-1,active+5);j++){
+      for(const m of batches[j].meshes){
+        if(!m.visible||!m.userData.firCell)continue;
+        if(colour){
+          if(m.castShadow&&!regular)m.userData.filterTrees(null,null);
+          else m.userData.filterTrees(frustum,m.castShadow?light:null);
+          continue;
+        }
+        const proxy=m.children[0];
+        if(!frustum.intersectsSphere(m.boundingSphere))continue;
+        // Match the main pass LOD. Only drop individual trees that cannot
+        // be seen through the mirror. No change to foliage detail.
+        proxy.geometry=m.geometry;
+        proxy.material=m.material;
+        proxy.userData.filter(frustum);
+      }
+    }
+  };
   return {obstacles,update(dt,station){
     markers(dt,station);verge(station);sites?.update(dt,station);
+    // The simulation runs in several substeps per displayed frame. Avoid
+    // reclassifying every invisible tree cell at each physics tick.
+    if(Math.abs(prior-station)<1)return;
+    prior=station;
     const here=forest?path.point(station):null;
-    for(const b of batches)for(const m of b.meshes){
+    const bin=Math.floor(station/300);
+    if(bin!==active){
+      for(let j=0;j<batches.length;j++){
+        const inside=Math.abs(j-bin)<=5;
+        if(inside===(active>=0&&Math.abs(j-active)<=5)&&active>=0)continue;
+        for(const m of batches[j].meshes){
+          if(inside){if(m.parent!==root)root.add(m)}
+          else m.removeFromParent();
+        }
+      }
+      active=bin;
+    }
+    for(let j=Math.max(0,bin-5);j<=Math.min(batches.length-1,bin+5);j++)for(const m of batches[j].meshes){
+      const b=batches[j];
       const dist=Math.abs(b.s-station);
       m.visible=dist<(m.geometry===stone?480:sector==='g318'?1200:880);
+      if(!m.visible)continue;
       if(m.userData.firCell){
         // The limit is beyond the detailed shadow zone. A tight hairpin
         // still keeps close trees at full detail even at a long chainage.
@@ -137,7 +201,7 @@ export function createPassDetails(scene,land,sites){
 function grasses(root,tuft){
   const tiles=new Map(),dummy=new T.Object3D(),colour=new T.Color();
   let last;
-  return s=>{
+  const update=s=>{
     const c=Math.floor(s/36);
     if(c===last)return;
     last=c;
@@ -167,8 +231,13 @@ function grasses(root,tuft){
         grass.setMatrixAt(grass.count,dummy.matrix);grass.setColorAt(grass.count++,colour);
       }
       grass.receiveShadow=true;grass.computeBoundingSphere();root.add(grass);tiles.set(j,grass);
+      if(grass.count)grass.userData.filter=detailFilter(grass,[tuft.geometry],.38);
     }
   };
+  update.cull=frustum=>{
+    for(const grass of tiles.values())if(frustum.intersectsSphere(grass.boundingSphere))grass.userData.filter?.(frustum);
+  };
+  return update;
 }
 
 // Distance wayfinding is deliberately separate from real highway kilometre

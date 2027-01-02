@@ -18,9 +18,11 @@ export function createEquipment(scene,car,d,renderer){
   const vapor=new T.Points(steam,new T.PointsMaterial({color:0xb9c8d1,transparent:true,opacity:.15,size:.086,depthWrite:false}));
   vapor.frustumCulled=false;car.add(vapor);
   const inset=new T.PerspectiveCamera(68,1.6,.08,620);
+  inset.layers.enable(2);
   const scratch=new T.Vector3();
   const probe=new T.WebGLCubeRenderTarget(96,{type:T.HalfFloatType,generateMipmaps:true,minFilter:T.LinearMipmapLinearFilter});
   const cube=new T.CubeCamera(.18,3200,probe);
+  cube.layers.enable(2);
   let nextReflection=-1;
   function update(dt,settings,state,vehicle) {
     const cfg=d.power.tune;

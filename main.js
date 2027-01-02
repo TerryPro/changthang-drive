@@ -23,7 +23,7 @@ import { createJourney } from './journey.js';
 import { createNature, createTracks } from './nature.js';
 import { createTerrain, heightAt } from './terrain.js';
 import {rangeLandmarks} from './range-landmarks.js';
-import {rangeView} from './range-reference.js';
+import {rangeView,measureFrame} from './range-reference.js';
 import {referenceView} from './namco-views.js';
 import {createNamcoLandmarks} from './namco-landmarks.js';
 import {createPassDetails} from './road-furniture.js';
@@ -1162,8 +1162,10 @@ function renderReference(photo,spot,output,fromCamera,north=false){
   const h=Math.floor(w/aspect),dpr=renderer.getPixelRatio();
   const previous=renderer.getViewport(new THREE.Vector4());
   const buffer=renderer.getRenderTarget(),visible=chassis.visible;
+  const shadow=scene.getObjectByName('drive-contact-shadow'),wasVisible=shadow?.visible;
   try{
     chassis.visible=false;
+    if(shadow)shadow.visible=false;
     if(north){scene.fog.density=0;sky.visible=relief.ridge.visible=false;}
     land.update(0,north?{position:target}:cam);props.update(0,s);relief.update(s);
     nature(s,QUALITY[settings.quality].detail,drive,0,cam);
@@ -1174,11 +1176,13 @@ function renderReference(photo,spot,output,fromCamera,north=false){
     output.getContext('2d').drawImage(canvas,0,canvas.height-h,w,h,0,0,w,h);
   }finally{
     scene.fog.density=fog;sky.visible=skyVisible;relief.ridge.visible=ridgeVisible;
+    if(shadow)shadow.visible=wasVisible;
     chassis.visible=visible;renderer.setRenderTarget(buffer);renderer.setViewport(previous);
     // The driving loop is paused while this modal is open. Retain the
     // preview tiles for nearby photos and restore the road once on exit.
   }
-  return {label,detail,yaw,pitch,fov,altitude};
+  const fit=route.sheet.ranges&&!fromCamera&&!north?measureFrame(photo,scene,cam,label):null;
+  return {label,detail,yaw,pitch,fov,altitude,fit};
 }
 
 function resize() {

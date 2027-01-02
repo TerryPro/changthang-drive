@@ -1,3 +1,5 @@
+import {sourceKind,sourceLink} from '../field-evidence.js';
+import {landmarkPose} from '../range-sites.js';
 import {fixedViews} from '../namco-views.js';
 import others from '../data/range-photos.json' with {type:'json'};
 import {stationRecords,satelliteImages} from '../range-reference.js';
@@ -20,7 +22,7 @@ export async function createRoutePhotos({route,state,action,jump,assets,compare,
 
   // A map window may be kilometres away from the nearest photo assigned
   // to its group. Trigger the card only at the recorded photo chainage.
-  const prompts=extra?photos.filter(p=>!p.area&&photoURL(p)).map(p=>({
+  const prompts=extra?photos.filter(p=>sourceKind(p)==='landscape'&&photoURL(p)).map(p=>({
     station:route.station(p.meters),place:places[p.spot-1],image:p,m:p.meters,name:p.name
   })):places;
   const root=document.getElementById('ui');
@@ -64,17 +66,20 @@ export async function createRoutePhotos({route,state,action,jump,assets,compare,
     const tab=document.createElement('button');
     tab.textContent=p.name;
     const tag=document.createElement('small');
-    tag.textContent=km(p.m)+'　·　'+(extra?'卫星'+(p.images.length>1?' + '+(p.images.length-1)+' 张实拍':''):p.images.length+' 张');
+    const count=extra?p.images.filter(f=>!f.control&&sourceKind(f)==='landscape').length:0;
+    tag.textContent=km(p.m)+'　·　'+(extra?'卫星'+(count?' + '+count+' 张路景':''):p.images.length+' 张');
     tab.append(tag);tab.onclick=()=>show(p,0);get('nav').append(tab);
     return tab;
   });
   let current,index,closest=places[0],last=null,timer,resume=false,go=false;
   const highlights=extra?new Map(places.filter((p,i)=>[0,4,9,14,19].includes(i)).map(p=>[p.id,p.name])):new Map([[52543326,'山口碑'],[56977910,'弯道镜'],[61701477,'湖盆公路'],[54470916,'湖岸雪峰'],[56977918,'接驳站'],[83335830,'扎西多寺'],[23470683,'半岛俯瞰']]);
+  if(extra)for(const [id,[,,name]] of Object.entries(landmarkPose[route.id]??{}))highlights.set(+id,name);
   for(const [id,title] of highlights){
     const at=places.find(p=>p.images.some(f=>f.id===id));
     const b=document.createElement('button');b.textContent=title;b.dataset.focus=id;
     b.onclick=() => show(at,at.images.findIndex(f=>f.id===id));
-    get('.field-focus').append(b);
+    if(extra&&id>0)get('.field-focus').prepend(b);
+    else get('.field-focus').append(b);
   }
   const stack=get('.field-stack'),tuning=get('.field-tuning'),select=get('select');
   const exif=get('.field-exif');
@@ -96,8 +101,9 @@ export async function createRoutePhotos({route,state,action,jump,assets,compare,
   const collections=[...places,region];
   if(extra){
     for(const [label,go] of [
-      ['沿线实拍 '+photos.filter(f=>!f.area).length+' 张',()=>{
-        const picked=places.filter(p=>p.images.length>1).sort((a,b)=>Math.abs(a.m-(current.m??closest.m))-Math.abs(b.m-(current.m??closest.m)))[0];if(picked)show(picked,1);
+      ['路景实拍 '+photos.filter(f=>sourceKind(f)==='landscape').length+' 张',()=>{
+        const ground=f=>!f.control&&sourceKind(f)==='landscape';
+        const picked=places.filter(p=>p.images.some(ground)).sort((a,b)=>Math.abs(a.m-(current.m??closest.m))-Math.abs(b.m-(current.m??closest.m)))[0];if(picked)show(picked,picked.images.findIndex(ground));
       }],
       ['区域参考 '+region.images.length+' 张',()=>show(region,0)]
     ]){
@@ -106,7 +112,7 @@ export async function createRoutePhotos({route,state,action,jump,assets,compare,
     }
   }
   for(const p of collections)for(const f of p.images){
-    const o=new Option((f.area?'':km(f.meters)+'　')+f.name+
+    const o=new Option((f.area?'':km(f.meters)+'　')+(f.subject==='detail'?'[生态] ':'')+f.name+
       (f.camera?.azimuth!=null&&f.camera?.east!=null?'　· EXIF':''),String(f.id));
     groups[f.control||fixedViews.includes(f.id)?0:f.area?2:1].append(o);
   }
@@ -139,12 +145,13 @@ export async function createRoutePhotos({route,state,action,jump,assets,compare,
   let request=0,stacked=false;
   function draw(){
     cancelAnimationFrame(request);
+    delete shot.dataset.fit;
     const photo=current.images[index];
     const sourcePose=exif.getAttribute('aria-pressed')==='true';
-    const enabled=!photo.area&&split.getAttribute('aria-pressed')==='true';
+    const enabled=!photo.area&&photo.subject!=='detail'&&split.getAttribute('aria-pressed')==='true';
     if(photo.area&&(document.activeElement===split||document.activeElement===stack))select.focus({preventScroll:true});
-    stack.disabled=!!photo.area||(!photo.control&&!photoURL(photo));
-    split.disabled=!!photo.area;
+    stack.disabled=!!photo.area||photo.subject==='detail'||(!photo.control&&!photoURL(photo));
+    split.disabled=!!photo.area||photo.subject==='detail';
     const overlay=enabled&&stacked&&!stack.disabled;
     stack.setAttribute('aria-pressed',String(overlay));
     panel.classList.toggle('field-layer',overlay);
@@ -158,9 +165,10 @@ export async function createRoutePhotos({route,state,action,jump,assets,compare,
     request=requestAnimationFrame(()=>{
       if(!dialog.open)return;
       try{
-        const {label,detail,yaw,pitch,fov,altitude}=compare(current.images[index],current,shot,sourcePose,aerialMode());
-        description.textContent=label+'　·　'+detail;
-        get('.field-chooser small').textContent=aerialMode()?'北向上　·　边长 1.92 km　·　10 m 采样':(sourcePose?'按原片定位　':'游戏估算　')+Math.round(altitude)+' m　朝向 '+yaw.toFixed(1)+'°　仰角 '+pitch.toFixed(1)+'°　视场 '+fov+'°';
+        const {label,detail,yaw,pitch,fov,altitude,fit}=compare(current.images[index],current,shot,sourcePose,aerialMode());
+        if(fit)shot.dataset.fit=JSON.stringify(fit);
+        description.textContent=label+'　·　'+detail+(fit?'　'+fit.count+' 点构图偏差 RMS '+fit.rms+'%（画面对角线）':'');
+        get('.field-chooser small').textContent=aerialMode()?'北向上　·　边长 1.92 km　·　10 m 采样':(sourcePose?'按原片定位　':'游戏估算　')+Math.round(altitude)+' m　朝向 '+yaw.toFixed(1)+'°　仰角 '+pitch.toFixed(1)+'°　视场 '+Number(fov.toFixed(1))+'°';
         shot.style.visibility='';
       }catch(e){description.textContent='游戏取景失败，可继续浏览实拍。';console.error(e)}
     });
@@ -219,7 +227,12 @@ export async function createRoutePhotos({route,state,action,jump,assets,compare,
       get('figure b').textContent='卫星合成 · 北向上';
       get('p').textContent=km(photo.meters)+'　·　'+photo.lat.toFixed(5)+'°N '+photo.lon.toFixed(5)+'°E　·　独立地貌参考';
     }
-    get('.field-go').hidden = !!photo.area;
+    if(photo.subject==='detail'){
+      get('figure b').textContent='生态参考';
+      get('.field-chooser small').textContent='仅用于生态与材质观察，不计作道路机位';
+    }
+    if(photo.accuracy)get('p').textContent+='　·　定位精度约 '+photo.accuracy+' m';
+    get('.field-go').hidden=!!photo.area||photo.subject==='detail';
     const metadata=photo.camera;
     if(metadata){
       const details=['相机 '+metadata.time.replace('T',' ')];
@@ -230,7 +243,7 @@ export async function createRoutePhotos({route,state,action,jump,assets,compare,
     }
     get('.field-credit span').textContent=photo.author+'　来源页 '+photo.date;
     const [source,terms]=dialog.querySelectorAll('a');
-    source.href=photo.control?photo.source:photo.source.startsWith('https://commons.wikimedia.org/wiki/')?photo.source:'https://commons.wikimedia.org/';
+    source.href=photo.control?photo.source:sourceLink(photo)??'https://commons.wikimedia.org/';
     terms.href=photo.terms.startsWith('https://creativecommons.org/')?photo.terms:'https://creativecommons.org/';
     terms.textContent=photo.license;
     const end=!photo.area&&Number.isFinite(photo.meters)&&route.station(photo.meters)>route.length-500;
@@ -260,7 +273,7 @@ export async function createRoutePhotos({route,state,action,jump,assets,compare,
   previous.onclick=()=>show(current,index-1);
   next.onclick=()=>show(current,index+1);
   get('.field-close').onclick=()=>dialog.close();
-  get('.field-go').onclick=()=>{if(!current.images[index].area){go=true;dialog.close()}};
+  get('.field-go').onclick=()=>{if(!current.images[index].area&&current.images[index].subject!=='detail'){go=true;dialog.close()}};
   // A reference-only image disables the active comparison button. In
   // Chromium focus can then fall to body, outside the modal's key path.
   window.addEventListener('keydown',e=>{

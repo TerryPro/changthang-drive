@@ -1,5 +1,6 @@
 // Local 3D66 build only. The regular build excludes both this module and its assets.
 import * as T from 'three';
+import {prepareCabinCulling} from './vehicle-visibility.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
@@ -24,7 +25,7 @@ export async function loadLocalTank(assets) {
     }),
   ]);
   const parts = new Map();
-  // Preserve complete original panels instead of splitting merged triangles at runtime.
+  // Door and tailgate panels keep their original pivot and material groups.
   parts.panels=[];
   model.scene.updateMatrixWorld(true);
   model.scene.traverse(obj => {
@@ -232,6 +233,9 @@ export function createLocalTank(scene,{parts,maps},music) {
     if(interior) obj.castShadow=false;
     if(part==='glass'||part==='staticMirror') panes.push(obj);
   }
+  root.traverse(o=>{
+    if(o.isMesh&&['paint','seats','rubber','door','trim','satin','reflector'].includes(o.name))prepareCabinCulling(o);
+  });
   const beams={head:[],fog:[]};
   for(const side of [-1,1]) {
     beams.head.push(new T.Vector3(side*0.558,0.879,-2.16));

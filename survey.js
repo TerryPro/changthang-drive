@@ -454,6 +454,7 @@ export function createSurveyWorld(scene,fields,uniforms,roadMat,waterMat,noise){
       parent.add(m);shapes.push(m);return m;
     }
     const ground=add(g,mat,landscape);
+    g.computeBoundingBox();g.boundingBox.expandByScalar(.25);
     const mx=(tx+.5)*TILE,mz=(tz+.5)*TILE;
     ground.onBeforeRender=(_r,_s,cam)=>{
       const dx=cam.position.x-mx,dz=cam.position.z-mz;
@@ -465,7 +466,13 @@ export function createSurveyWorld(scene,fields,uniforms,roadMat,waterMat,noise){
       const geo=new T.BufferGeometry(),pos=xyz.slice(0,count*3);
       for(let i=1;i<pos.length;i+=3)pos[i]=path.lakeAt?.(pos[i-1],pos[i+1])??waterLevel;
       geo.setAttribute('position',new T.BufferAttribute(pos,3));geo.setAttribute('aDepth',new T.BufferAttribute(depth,1));
-      geo.setIndex(wet);geo.computeBoundingSphere();add(geo,waterMat,water);
+      // Partial shoreline tiles share a complete ground grid, but only
+      // indexed water vertices can contribute to reflections and ripples.
+      const box=new T.Box3(),v=new T.Vector3();
+      for(const i of wet)box.expandByPoint(v.fromArray(pos,3*i));
+      geo.setIndex(wet);geo.boundingBox=box.expandByScalar(.25);
+      geo.boundingSphere=box.getBoundingSphere(new T.Sphere());
+      add(geo,waterMat,water);
     }
     return {shapes,tx,tz};
   }
@@ -502,6 +509,15 @@ export function createSurveyWorld(scene,fields,uniforms,roadMat,waterMat,noise){
   const terminal=LENGTH+(route.sheet.namco?0:60);
   for(let i=-60;i<terminal;i+=240)ribbon(i,Math.min(i+240,terminal),false);
   for(const b of spurs)ribbon(b.start,b.end,true);
+  // Static terrain is already in world coordinates. AABB rejection keeps
+  // flat tiles behind the eye out of the draw list in each optical pass.
+  // The eye can be inside a tile. Never use the previous pass for a mirror.
+  const beforeRender=scene.onBeforeRender;
+  scene.onBeforeRender=function(renderer,world,cam,...args){
+    beforeRender.call(this,renderer,world,cam,...args);
+    const f=boundsFor(cam);
+    for(const {shapes} of tiles.values())for(const m of shapes)m.visible=f.intersectsBox(m.geometry.boundingBox);
+  };
   let priorX,priorZ,scale=1,pending=[];
   function update(dt,camera){
     uniforms.uTime.value+=dt;

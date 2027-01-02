@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>高原实景验收 · 羌塘驾驶 V7.1</title>
+<title>高原实景验收 · 羌塘驾驶 V7.1.1</title>
 <style>
 :root{color-scheme:dark;--l:#354d53;--g:#9de1cb;--a:#f2ce8c;--muted:#aec0c4;background:#0a191e;color:#f1f5ee;font:14px/1.55 system-ui,'Microsoft YaHei UI',sans-serif}
 *{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 0 0,#203d41,transparent 70%)}
@@ -30,6 +30,8 @@ figure,img{width:100%;height:clamp(280px,min(35vw,49vh),720px);object-fit:contai
 figcaption{position:absolute;left:14px;top:14px;border-radius:5px;background:#0c232bdc;border:1px solid #8aaca344;box-shadow:0 1px 7px #06131630;padding:5px 10px;font-size:12px}
 figure+figure figcaption{left:auto;right:14px;color:#392813;background:#ffdfaa}
 #pair.layer{grid-template-columns:1fr}#pair.layer figure{grid-area:1/1}#pair.layer #b{opacity:var(--opacity,.5)}
+figure svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+#pair.layer svg{z-index:1}
 #fade:not([hidden]){display:flex;justify-content:center;align-items:center;gap:12px;padding:9px}
 input{accent-color:var(--g);width:min(50vw,480px)}
 .info{align-items:flex-start;margin:13px 0}
@@ -41,6 +43,11 @@ a{color:var(--a);text-underline-offset:4px}#warn{color:var(--a)}
 details{margin:16px 0;border:1px solid var(--l);background:#13292f;border-radius:10px;padding:12px 17px}
 summary{color:var(--a);cursor:pointer}
 .scroll{overflow:auto}
+#runs{display:grid;gap:14px;margin-top:16px}
+#runs strong{font-size:14px;color:#d7ebed}
+#runs svg{display:block;width:100%;height:112px;background:#091b21;border-radius:6px;margin:6px auto}
+#runs a{font-size:12px}
+#runs article{min-width:0}#runs span{float:right;font-weight:600}
 table{width:100%;font-variant-numeric:tabular-nums;border-collapse:collapse;text-align:left;white-space:nowrap;margin:13px 0}
 th,td{padding:8px 12px;border-bottom:1px solid #30454d}
 th{font-weight:400;color:var(--muted);font-size:12px}
@@ -55,23 +62,26 @@ main{padding:14px 1.2vw}}
 .modes,.info{margin:8px 0}figcaption{top:6px;font-size:11px}#cnt{font-size:11px}.metrics{font-size:12px}}
 </style></head>
 <body><main>
-<header><div><small>Changthang Drive　 /　 V7.1　·　实景探索</small><h1>六条线路 · 实景验收</h1></div>
-<div class="metrics"><div><b>120</b>固定地点</div><div><b>960</b>光照画面</div><div><b id="near"></b>沿线实拍</div><div><b id="region"></b>区域参考</div></div></header>
+<header><div><small>Changthang Drive　 /　 V7.1.1　·　实景探索</small><h1>六条线路 · 实景验收</h1></div>
+<div class="metrics"><div><b>120</b>固定地点</div><div><b>960</b>光照画面</div><div><b id="near"></b>沿线路景</div><div><b id="region"></b>候选点 / 120</div></div></header>
 <nav></nav>
-<section><div id="type" class="group"><button>地标与实拍</button><button>北向卫星图</button><button>四种光照</button><button>区域图库</button></div>
+<section><div id="type" class="group"><button>地标与实拍</button><button>北向卫星图</button><button>四种光照</button><button>区域与生态</button></div>
 <div class="group"><button id="prev" aria-label="上一处">←</button><select id="pick" aria-label="选择核验点"></select><button id="next" aria-label="下一处">→</button><span id="cnt"></span></div></section>
 <div class="modes"><div id="scale" class="group"><button>精华驾驶</button><button>原长驾驶</button></div><div id="title"></div>
-<div id="tools" class="group"><button id="camera">原片机位</button><button id="layer">透明叠图</button></div><div id="lights" class="group"><button>晴天</button><button>阴天</button><button>黄昏</button><button>夜晚</button></div></div>
-<div id="pair"><figure><img id="a" alt="游戏画面"><figcaption id="one"></figcaption></figure><figure><img id="b" alt="参照图"><figcaption id="two"></figcaption></figure></div>
+<div id="tools" class="group"><button id="marks" hidden>核对特征点</button><button id="camera">原片机位</button><button id="layer">透明叠图</button></div><div id="lights" class="group"><button>晴天</button><button>阴天</button><button>黄昏</button><button>夜晚</button></div></div>
+<div id="pair"><figure><img id="a" alt="游戏画面"><svg id="pa"></svg><figcaption id="one"></figcaption></figure><figure><img id="b" alt="参照图"><svg id="pb"></svg><figcaption id="two"></figcaption></figure></div>
 <label id="fade" hidden>左图<input type="range" min="0" max="100" value="50" aria-label="右图不透明度">右图 <output>50%</output></label>
 <div class="info"><div><strong id="meters"></strong><p id="pose"></p><p id="warn"></p></div><div><strong id="gps"></strong><p id="caption"></p>
 <div id="source"><a id="url" target="_blank" rel="noreferrer">原作</a>　<a id="license" target="_blank" rel="noreferrer"></a></div></div></div>
 <details id="summary"><summary>验收记录　·　路线测量、地面照片覆盖和电脑性能</summary>
-<div class="scroll"><table><thead><tr><th>线路</th><th>参考里程</th><th>高程</th><th>最大纵坡</th><th>桥 / 隧</th><th>沿线 / 区域</th><th>有实拍的分组</th><th>电脑 FPS</th><th>P95 帧时</th><th>Mate 70</th></tr></thead><tbody></tbody></table></div>
-<p>电脑为 Chrome、1280 × 720 固定、高画质电影光影、坦克 300 主驾。每次取 10 秒行驶样本，有复测记录时列出较低的帧率及较高的帧时，目标为平均至少 45 FPS，95% 帧时不超过 33.3 毫秒。单段采样不能保证全程流畅度。手机真机未测。</p>
-<p>每条线两种模式均有 20 个固定取景点。光照测试覆盖晴天、阴天、黄昏、夜晚。游戏坐标、地面照片与卫星图在不同页面单列。距参考线超过 500 米或无坐标的照片仅用于区域外观。其余照片按距它最近的参考里程分组，分组不能证明机位重合。</p>
+<div class="scroll"><table><thead><tr><th>线路</th><th>参考里程</th><th>高程</th><th>最大纵坡</th><th>桥 / 隧</th><th>路景 / 生态 / 区域</th><th>候选点</th><th>电脑 FPS</th><th>P95 帧时</th><th>Mate 70</th></tr></thead><tbody></tbody></table></div>
+<p>电脑为 Chrome、1280 × 720 固定、高画质电影光影、坦克 300 主驾。表中列出两次 10 秒行驶样本的较低帧率与较高帧时，目标为平均至少 45 FPS，95% 帧时不超过 33.3 毫秒。连续驾驶另列于帧时记录，单段采样不能保证全程流畅度。手机真机未测。</p>
+<p>每线 20 个固定地点。候选实拍须距道路、距地点及沿线里程差均在 500 米以内，有精度记录时计入定位误差。25 米内的多个机位只计一次。候选仍须核实视线、季节和地物，卫星图、区域照及生态特写均不计入。<a href="实拍核验点.csv" download>下载地点清单</a>　<a href="实拍核验点.geojson" download>导出 GeoJSON</a></p>
+<p>构图误差按实拍对角线归一化。圆圈为拟合点，菱形为另行标注的复核点。距表面数值只检查标注点是否贴合游戏模型。标记来自模型坐标投影，无法自动确认物体遮挡、地理位置或实物尺寸。</p>
 <p>相机俯仰、建筑尺寸和部分物件位置为历史照片辅助估算。缺少同位置证据的地点仍待复核。成像资料来自不同季节，游戏中的模拟交通与建筑并不表示当前道路状态。</p>
 </details>
+<details id="timeline"><summary>帧时记录　·　<span id="perfRoute"></span></summary>
+<div id="runs"></div><p>横轴为行驶时间，纵轴为每帧耗时。虚线标示 33.3 毫秒。绿色竖线表示单帧在此值以内，橙色表示超出，红色表示超过 50 毫秒。按每轮的平均 FPS 和 P95 共同判断。连续驾驶同时检查每个 10 秒分段。</p></details>
 <footer><span>© OpenStreetMap 贡献者 · Copernicus DEM GLO-30 · ESA WorldCover / Sentinel-2</span><span>左右方向键切换地点　·　同目录图片请一并保留</span></footer></main>
 <script>
 const data=/*CATALOG*/;
@@ -81,7 +91,28 @@ const flag=(e,v)=>e.setAttribute('aria-pressed',String(!!v));
 const paint=(p,n)=>Array.from(p.children).forEach((b,i)=>flag(b,i===n));
 let row=1,type=0,mode=0,idx=0,light=2,stack=false,exif=false,list=[];
 const all=data.flatMap(x=>x.photos);
-put('near',all.filter(p=>!p.area).length);put('region',all.filter(p=>p.area).length);
+const scenePhoto=p=>p.evidence==='landscape';
+put('near',all.filter(scenePhoto).length);put('region',data.reduce((n,r)=>n+r.audit.covered,0));
+let showMarks=false;
+function project(fit){
+  $('marks').hidden=!fit;flag($('marks'),fit&&showMarks);
+  for(const key of ['pa','pb']){
+    const layer=$(key);layer.replaceChildren();
+    if(!fit||!showMarks)continue;
+    layer.setAttribute('viewBox','0 0 '+fit.size.join(' '));
+    const offset=key==='pa'?2:0;
+    const tone=offset?'#32f7df':'#ffcf49';
+    let i=0;
+    for(const [shapes,test] of [[fit.points,false],[fit.checks,true]])for(const point of shapes){
+      const x=point[offset],y=point[offset+1];
+      const group=document.createElementNS('http://www.w3.org/2000/svg','g');
+      group.setAttribute('transform','translate('+x+' '+y+')');
+      group.innerHTML='<path d="'+(test?'M0 -11L11 0L0 11L-11 0Z':'M-9 0a9 9 0 1 0 18 0a9 9 0 1 0 -18 0')+'" fill="#08272c88" stroke="'+tone+'" stroke-width="3"/><text x="13" y="-7" fill="'+tone+'" stroke="#07272c" stroke-width="3" paint-order="stroke" font-size="19">'+(++i)+'</text>';
+      layer.append(group);
+    }
+  }
+}
+$('marks').onclick=()=>{showMarks=!showMarks;draw()};
 const nav=document.querySelector('nav');
 data.forEach((r,i)=>{
   const b=document.createElement('button');
@@ -89,21 +120,60 @@ data.forEach((r,i)=>{
   name.textContent=r.code+'　'+r.name;sub.textContent=r.subtitle;b.append(name,sub);nav.append(b);
   b.onclick=()=>{row=i;load()};
   const cell=document.createElement('tr');
-  const near=r.photos.filter(p=>!p.area),coverage=new Set(near.map(f=>f.spot)).size;
+  const near=r.photos.filter(scenePhoto),coverage=r.audit.covered;
   const rate=r.rate,w=r.meta.ways;
   const columns=[r.name,r.meters/1000+' km','30 m',(100*r.meta.maxGrade).toFixed(2)+'%',
     w.filter(p=>p.kind==='bridge').length+' / '+w.filter(p=>p.kind==='tunnel').length,
-    near.length+' / '+(r.photos.length-near.length),coverage+' / 20',rate?rate.fps.toFixed(1):'待测',
+    near.length+' / '+r.audit.details+' / '+r.audit.regional,coverage+' / 20',rate?rate.fps.toFixed(1):'待测',
     rate?rate.p95.toFixed(1)+' ms':'待测','待测'];
-  columns.forEach((v,j)=>{const td=document.createElement('td');td.textContent=v;if(j===7||j===8)td.className=rate?.pass?'ok':'no';
+  columns.forEach((v,j)=>{const td=document.createElement('td');td.textContent=v;if(j===7||j===8)td.className=rate?.pass&&r.timings.every(t=>t.pass)?'ok':'no';
+    if(j===7||j===8)td.title=rate?.measurements.map((v,k)=>'第 '+(k+1)+' 轮　'+v.fps+' FPS　P95 '+v.p95+' ms').join('\n')??'';
     if(j===6||j===9)td.className='no';cell.append(td)});
   document.querySelector('tbody').append(cell);
 });
+function timeline(r){
+  put('perfRoute',r.name);
+  $('runs').replaceChildren();
+  $('timeline').hidden=!r.timings.length;
+  for(const v of r.timings){
+    const el=document.createElement('article');
+    const top=Math.max(60,Math.ceil(v.max/10)*10);
+    const paths=['','',''];
+    let t=0;
+    for(const dt of v.times){
+      t+=dt;
+      const x=Math.min(999,999*t/v.ms);
+      paths[dt>50?2:dt>33.3?1:0]+='M'+x.toFixed(2)+' 100V'+(100-100*dt/top).toFixed(2);
+    }
+    const limit=100-3330/top;
+    el.innerHTML='<span class="'+(v.pass?'ok':'no')+'">'+(v.pass?'单次达标':'超标')+'</span>'+
+      '<strong>'+v.kind+'　·　'+v.fps.toFixed(2)+' FPS　·　P95 '+v.p95+' ms</strong>'+
+      '<svg preserveAspectRatio="none" viewBox="0 0 1000 100" role="img" aria-label="0 至 '+top+' 毫秒帧时">'+
+      paths.map((path,i)=>'<path stroke="'+['#70cebd','#efb55c','#ff705b'][i]+'" stroke-width="1.3" d="'+path+'"/>').join('')+
+      '<path d="M0 '+limit+'H1000" stroke="#e5d08a" stroke-dasharray="6 5"/></svg>'+
+      '<p>0 – '+(v.ms/1000).toFixed(2)+' 秒　·　'+v.frames+' 帧　·　P99 '+v.p99+' ms　·　最长 '+v.max+' ms　·　超过 50 ms 共 '+v.slow+' 帧</p>';
+    if(v.windows.length){
+      const parts=document.createElement('p');
+      parts.textContent='每 10 秒的 FPS / P95 毫秒　';
+      v.windows.forEach((win,i)=>{
+        const time=document.createElement('b');time.className=win.pass?'ok':'no';
+        time.textContent=(i*10)+'–'+((i+1)*10)+'s　'+win.fps+' / '+win.p95;
+        parts.append(time,'　　');
+      });
+      el.append(parts);
+    }
+    const src=document.createElement('a');
+    src.href=v.file;
+    src.textContent='查看逐帧原始记录';el.append(src);
+    $('runs').append(el);
+  }
+}
 function load(){
-  const r=data[row],near=r.photos.filter(p=>!p.area);
+  const r=data[row],near=r.photos.filter(scenePhoto);
+  timeline(r);
   $('type').children[0].disabled=!near.length;
   if(!near.length&&!type)type=1;
-  list=type===0?near:type===3?r.photos.filter(p=>p.area):r.stops;
+  list=type===0?near:type===3?r.photos.filter(p=>!scenePhoto(p)):r.stops;
   if(type===0)list.sort((a,b)=>a.meters-b.meters);
   idx=type===0?Math.max(0,list.findIndex(p=>p.id===r.first)):0;
   stack=false;exif=false;
@@ -127,14 +197,17 @@ function draw(){
   }else if(type===2){
     a=head('road');ca='晴天 · 基准';b=head('road',['clear_day','cloud_day','clear_dusk','clear_night'][light]);cb=['晴天','阴天','黄昏','夜晚'][light];
   }else{
-    a='photos/'+p.id+'.jpg';b='photos/'+list[(idx+1)%list.length].id+'.jpg';ca='区域参考';cb='下一张 · 点击切换';
+    a='photos/'+p.id+'.jpg';b='photos/'+list[(idx+1)%list.length].id+'.jpg';ca=p.evidence==='detail'?'生态特写':'区域参考';cb='下一张 · 点击切换';
   }
   $('a').src=a;$('b').src=b;put('one',ca);put('two',cb);
   $('pair').classList.toggle('layer',stack);$('fade').hidden=!stack;flag($('layer'),stack);
   put('meters',type===3?r.subtitle:'实地参考 '+km(p.meters)+'　·　精华驾驶 '+km(p.drive));
-  put('pose',type===3?p.area:r.frames[a]);
-  put('warn',type===0?([152958641,59619785].includes(p.id)?
-    '碑面采用原照局部贴图，裁切后的碑面沿用原作许可。周围地貌及机位为近似复原。':'历史机位与模型有偏差，原片中的季节与天气可能不同。'):
+  const fit=r.fits[a],site=controls?r.audit.points[-p.n-1]:null;
+  project(fit);
+  const note=fit?'　·　拟合 '+fit.count+' 点 RMS '+fit.rms+'%　复核 '+fit.checks.length+' 点 RMS '+fit.checkRms+'%　最大离面距离 '+(Math.max(...fit.mesh.distances)*100).toFixed(1)+'\u00a0cm':'';
+  put('pose',type===3?(p.area??'生态特写，不计入道路机位'):r.frames[a]+note+(site?(site.id?'　·　候选实拍距点 '+site.distance+' m':'　·　本站缺实拍'):''));
+  put('warn',type===0?([152958641,59619785,54469968,85457514].includes(p.id)?
+    '铭牌或石面使用原照局部贴图，沿用原作许可。周围地貌及机位为近似复原。':'历史机位与模型有偏差，原片中的季节与天气可能不同。'):
     type===1?((r.id==='wild'?'本段无近线地面照片。':'')+(mode?'原长模式按参考里程定位，卫星影像边长 1.92 km。':'精华模式已压缩弯道距离，核对地理位置建议切换原长。')):
     type===3?'此区只供外观参考。右图为下一张预览，点击可查看其资料。':'各时段均使用相同的游戏机位。');
   put('gps',Number.isFinite(p.lat)?p.lat.toFixed(5)+'° N　'+p.lon.toFixed(5)+'° E'+(Number.isFinite(p.offset)?'　·　距线 '+p.offset+' m':''):'未提供位置');

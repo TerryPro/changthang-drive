@@ -26,7 +26,7 @@ await mkdir(outputRoot,{recursive:true});
 const out=(...p)=>path.join(outputRoot,...p);
 
 const localTank = process.argv.includes('--local-tank');
-const OUT = localTank ? '羌塘无人区-V7.1写实版.html' : '羌塘无人区.html';
+const OUT = localTank ? '羌塘无人区-V7.1.1写实版.html' : '羌塘无人区.html';
 // --web：输出 dist/（JS 外置，便于 CDN 缓存），不改写离线版
 const WEB = process.argv.includes('--web');
 const FULL=process.argv.includes('--full');
@@ -213,7 +213,7 @@ const parts = {
   STYLE: safeStyle(css.outputFiles[0].text),
 };
 let page = template;
-if (localTank) page = page.replace('<title>羌塘无人区', '<title>羌塘无人区 V7.1 写实版（本地）');
+if (localTank) page = page.replace('<title>羌塘无人区', '<title>羌塘无人区 V7.1.1 写实版（本地）');
 let jsName;
 if (split) {
   const tag = '<script>/*BUNDLE*/</script>';
@@ -232,7 +232,7 @@ ${localTank ? 'Private build. 3D66 model 24328785 and textures are excluded from
 - sky.webp: "Everestpanoram.jpg" by W. Mason Fuller (public domain), Kloppenheim 06 and Kloofendal 48d Partly Cloudy (Poly Haven, CC0).
 - Ground textures: dry_ground_rocks, rocky_trail, gravelly_sand, cliff_side, brown_mud_rocks_01 (Poly Haven, CC0).
 - V5 seven scenic sectors and V3 relief and tracks produced using Copernicus WorldDEM-90 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.
-- V7.1 terrain, seven route surveys and summit insets produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA. All rights reserved.
+- V7.1.1 terrain, seven route surveys and summit insets produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA. All rights reserved.
 - X105 route, water and local ways © OpenStreetMap contributors, ODbL 1.0. https://github.com/TerryPro/changthang-drive/blob/main/data/expeditions.json
 - Atlas: ESA WorldCover project 2020–2021. Contains modified Copernicus Sentinel data (2020, 2021) processed by ESA WorldCover consortium, CC BY 4.0. https://esa-worldcover.org/en/data-access
 - Adapted OSM atlas database: https://github.com/TerryPro/changthang-drive/blob/main/data/atlas.json (ODbL 1.0)
@@ -244,9 +244,10 @@ ${localTank ? 'Private build. 3D66 model 24328785 and textures are excluded from
 - HD edition uses Poly Haven asphalt_04, rocky_trail, dry_ground_rocks, cliff_side, brown_mud_rocks_01, snow_01 (CC0), Basis Universal (Apache 2.0) and meshoptimizer (MIT).
 - Driving music: three original instrumentals generated with Sound, mixed for this game.
 
-Field reference images from Wikimedia Commons. Each retains its separate license.
+Field reference images from Wikimedia Commons and iNaturalist. Each retains its separate license.
 The mapped lettering on the 3D pass stone adapts the image by 白云悠悠, CC BY-SA 3.0. The mapped face is shared under the same terms.
 The Sonam Dargye plaque uses Liuxingy (CC BY-SA 4.0), the Sejila marker uses ping lin (CC BY-SA 3.0).
+The Rutog gateway uses Eric Feng (CC BY-SA 2.0) and the historical checkpoint uses guan (CC BY 3.0).
 Their cropped faces remain under their respective licenses. Each source is linked below.
 ${safeComment(locationPhotos.map(({photo:p})=>[p.title,p.author,p.source,p.license,p.terms].join(' | ')).join('\n'))}
 

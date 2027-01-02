@@ -5,6 +5,8 @@ import {writeFile,mkdir} from 'node:fs/promises';
 // Each run uses a fresh browser profile on a random loopback port.
 const folder=(process.env.BENCH_DIR||'.tools/bench')+'/';
 const version=process.argv[2]||'live';
+const seconds=Number(process.env.SAMPLE_SECONDS||10);
+if(!Number.isInteger(seconds)||seconds<10||seconds>1800)throw Error('Expected 10–1800 seconds');
 if(!/^[a-z0-9_-]+$/i.test(version))throw Error('Invalid test name');
 await mkdir(folder,{recursive:true});
 const local=process.env.LOCAL_TANK!=='0';
@@ -25,12 +27,13 @@ try{
   const optics=process.env.OPTICS==='native'?'native':'film';
   const quality=['medium','high','ultra'].includes(process.env.QUALITY)?process.env.QUALITY:'high';
   const url=host.url+'?drive=1&route='+sector+'&alignment='+alignment+'&car=tank300&weather=clear&time=day&resolution='+resolution+'&quality='+quality+'&optics='+optics;
-  await page.goto(url,{timeout:120000});
+  const navigation=await page.goto(url,{timeout:120000});
   await page.waitForSelector('#loader.done',{state:'attached',timeout:110000});
   const run=await page.evaluate(()=>{
     const g=document.querySelector('#view').getContext('webgl2');
     return {title:document.title,url:location.search,version:navigator.userAgent,visibility:document.visibilityState,film:g.getExtension('EXT_color_buffer_float')!==null,gpu:g.getParameter(g.getExtension('WEBGL_debug_renderer_info').UNMASKED_RENDERER_WEBGL),width:g.drawingBufferWidth,height:g.drawingBufferHeight,tests:[]}
   });
+  run.launch=new URL(navigation.url()).search;
   console.log(JSON.stringify(run));
   if((optics==='film'&&!run.film)||run.visibility!=='visible'||(resolution==='fixed'&&(run.width!==width||run.height!==height))||/swiftshader|software/i.test(run.gpu))throw Error('Environment');
   await page.keyboard.press('j');
@@ -40,17 +43,17 @@ try{
     if(mode==='chase')await page.keyboard.press('c');
     if(mode==='passenger')await page.keyboard.press('z');
     await page.waitForTimeout(1750);
-    const d=await page.evaluate(async(mode)=>{
+    const d=await page.evaluate(async({mode,seconds})=>{
       const speed=()=>document.querySelector('#speed').innerText;
       const raf=()=>new Promise(r=>requestAnimationFrame(()=>r(performance.now())));
       const start=await raf(),from=speed(),times=[];
       let prev=start;
-      while(prev-start<10000){
+      while(prev-start<seconds*1000){
         const now=await raf();times.push(now-prev);prev=now;
       }
       const g=document.querySelector('#view').getContext('webgl2');
       return {mode,from,to:speed(),buffer:[g.drawingBufferWidth,g.drawingBufferHeight],frames:times.length,ms:Math.round(prev-start),fps:+(times.length*1000/(prev-start)).toFixed(2),p95Ms:+[...times].sort((a,b)=>a-b)[Math.ceil(.95*times.length)-1].toFixed(2),gl:g.getError(),times};
-    },mode);
+    },{mode,seconds});
     const {times,...summary}=d;console.log(JSON.stringify(summary));
     if(d.gl||err.length||!(d.to>0))throw Error('Failed driving check '+JSON.stringify({summary,err}));
     run.tests.push(d);

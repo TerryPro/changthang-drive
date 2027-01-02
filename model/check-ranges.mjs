@@ -1,4 +1,4 @@
-// V7.1 field verification. One fresh tab per layout. Use the actual dialog,
+// V7.1.1 field verification. One fresh tab per layout. Use the actual dialog,
 // satellite windows and renderer, not pre-rendered screenshots.
 import {chromium} from 'playwright';
 import {serveSource} from './dev.mjs';
@@ -11,7 +11,38 @@ import stations from '../data/range-stations.json' with {type:'json'};
 import images from '../data/range-photos.json' with {type:'json'};
 import surveys from '../data/expeditions.json' with {type:'json'};
 import manifest from '../free-assets.json' with {type:'json'};
+import frames from '../data/landmark-frames.json' with {type:'json'};
 import {landmarkPose} from '../range-sites.js';
+import {sourceKind,sourceLink,coverage,controlPoint,groundDistance} from '../field-evidence.js';
+
+// Inspect actual triangles. A saved camera or a correctly positioned empty
+// group does not prove the model contains any corresponding feature.
+async function inspectModel({id,frame}){
+  const {Vector3,Triangle,Matrix4}=await import('three');
+  let site;
+  game.scene.traverseVisible(obj=>{if(obj.userData.referenceId===id)site=obj});
+  if(!site)throw Error('No visible model '+id);
+  const inv=site.matrixWorld.clone().invert(),transform=new Matrix4();
+  const points=frame.marks.concat(frame.checks).map(m=>new Vector3(...m.slice(2)));
+  const nearest=points.map(()=>Infinity);
+  const tri=new Triangle(),v=new Vector3();
+  let triangles=0;
+  site.traverseVisible(obj=>{
+    if(!obj.isMesh||obj.isInstancedMesh)return;
+    const g=obj.geometry,attr=g.attributes.position,indices=g.index?.array;
+    const begin=g.drawRange.start,lim=Math.min(begin+g.drawRange.count,indices?.length??attr.count);
+    transform.multiplyMatrices(inv,obj.matrixWorld);
+    const read=(p,i)=>p.fromBufferAttribute(attr,indices?indices[i]:i).applyMatrix4(transform);
+    for(let i=begin;i<lim;i+=3){
+      read(tri.a,i);read(tri.b,i+1);read(tri.c,i+2);triangles++;
+      for(let j=0;j<points.length;j++){
+        const d=tri.closestPointToPoint(points[j],v).distanceToSquared(points[j]);
+        if(d<nearest[j])nearest[j]=d;
+      }
+    }
+  });
+  return {triangles,distances:nearest.map(d=>+Math.sqrt(d).toFixed(4))};
+}
 
 const out=process.env.CHANGTHANG_QA||'.tools/v71';
 await mkdir(out,{recursive:true});
@@ -25,9 +56,23 @@ for(const id of keys){
   assert(images[id].length>=50&&images[id].length<=100);
   for(const p of images[id]){
     assert(!seen.has(p.previewSHA256));seen.add(p.previewSHA256);
-    assert(p.source.startsWith('https://commons.wikimedia.org/wiki/File:')&&p.author&&p.license&&p.terms);
-    if(!p.area)assert(Number.isFinite(p.offset)&&p.offset<=500&&p.meters>=0&&p.meters<=r.length);
+    assert(sourceLink(p)&&p.author&&p.license&&p.terms);
+    if(p.provider==='iNaturalist')assert(p.previewURL==='https://inaturalist-open-data.s3.amazonaws.com/photos/'+p.id+'/large.jpg'&&p.license&&p.accuracy>0);
+    if(!p.area){
+      assert(sourceKind(p)!=='region'&&Number.isFinite(p.offset)&&p.offset>=0&&p.offset<=500&&p.meters>=0&&p.meters<=r.length);
+      const cur=controlPoint(r,p.meters),distance=groundDistance(p,cur);
+      // Recheck against the independent north-up map, allowing rounding of
+      // pixels, metres and ellipsoidal vs spherical distance at 500 m.
+      assert(distance<=500&&Math.abs(distance-p.offset)<3,'misregistered '+p.id+' at '+p.meters);
+      const best=Math.min(...stations[id].map(s=>Math.abs(s[0]-p.meters)));
+      assert.equal(Math.abs(stations[id][p.spot-1][0]-p.meters),best);
+      const k=Math.min(r.samples.length-2,Math.floor(p.meters/25)),u=p.meters/25-k;
+      assert(Math.abs(p.drive-r.samples[k][4]*(1-u)-r.samples[k+1][4]*u)<=.501);
+    }
   }
+  const record=coverage(r,stations[id],images[id]);
+  assert.equal(record.eligible+record.details+record.regional,images[id].length);
+  console.log(id,'candidate locations',record.covered+'/20','scenes',record.eligible,'details',record.details);
   for(const prefix of ['survey','control']){
     const name=prefix+'-'+id+'.bin';
     const bytes=await readFile(new URL('../assets/'+name,import.meta.url));
@@ -83,7 +128,7 @@ try{
     assert.equal(profile.length,mode==='scenic'?20000:surveys[id].length);
     assert.deepEqual(profile.hazards,[]);
     const places=stations[id],photos=images[id];
-    const alert=photos.find(f=>!f.area&&f.meters>300&&f.meters<surveys[id].length-500);
+    const alert=photos.find(f=>sourceKind(f)==='landscape'&&f.meters>300&&f.meters<surveys[id].length-500);
     if(alert){
       await page.evaluate(m=>{game.reset(game.route.station(m));game.step(.12)},alert.meters);
       await page.locator('#field-card img').evaluate(i=>i.decode());
@@ -115,13 +160,22 @@ try{
           const [r,g,b]=ctx.getImageData(i*c.width/12,j*c.height/12,1,1).data;
           levels.push(r+g+b);
         }
-        return {data:c.toDataURL('image/jpeg',.87).split(',')[1],
+        return {fit:c.dataset.fit?JSON.parse(c.dataset.fit):null,data:c.toDataURL('image/jpeg',.87).split(',')[1],
           satellite:kind==='north'?img.src.split(',')[1]:'',view:label.innerText,detail:q('.field-description').innerText,
           range:Math.max(...levels)-Math.min(...levels),gl:game.renderer.getContext().getError(),
           time:game.settings.time,weather:game.drive.sky.weather};
       },{n,kind});
       assert.equal(record.gl,0);assert.equal(record.time,time);assert.equal(record.weather,weather);
       assert(record.range>2,id+' blank frame '+n+' '+kind+' '+time);
+      if(kind==='ground'&&landmarkPose[id]?.[n]){
+        const f=record.fit;
+        f.mesh=await page.evaluate(inspectModel,{id:n,frame:frames[n]});
+        const gap=Math.max(...f.mesh.distances);
+        console.log('fit',mode,n,f.rms,f.checkRms,f.max,'max pin-to-surface m',gap);
+        assert(f.mesh.triangles>100&&Number.isFinite(gap)&&gap<=.15,
+          'detached feature point '+n+' '+f.mesh.distances.join(','));
+        assert(f&&f.count>=5&&f.rms<=4&&f.checkRms<=4&&f.max<=8,'landmark framing outside tolerance '+n);
+      }else assert(!record.fit);
       const name=[mode,id,kind,weather,time,n].join('_')+'.jpg';
       const frame=Buffer.from(record.data,'base64');
       if(kind==='road'){
@@ -147,17 +201,19 @@ try{
         if(weather==='clear'&&time==='day')await evidence(-n,'north',weather,time);
       }
       if(weather==='clear'&&time==='day'){
-        const actual=photos.filter(p=>!p.area).sort((a,b)=>a.meters-b.meters);
+        const actual=photos.filter(p=>sourceKind(p)==='landscape').sort((a,b)=>a.meters-b.meters);
         for(const f of actual){
           if(quick&&!landmarkPose[id]?.[f.id])continue;
           await evidence(f.id,'ground',weather,time);
           if(f.camera?.azimuth!=null)await evidence(f.id,'exif',weather,time);
         }
-        const region=photos.find(f=>f.area);
-        await page.locator('#field-dialog select').selectOption(String(region.id));
-        await page.locator('#field-dialog figure img').evaluate(img=>img.decode());
-        assert(!await page.locator('.field-go').isVisible());
-        assert(!await page.locator('.field-pair canvas').isVisible());
+        for(const sample of [photos.find(p=>p.area),...photos.filter(p=>sourceKind(p)==='detail')]){
+          await page.locator('#field-dialog select').selectOption(String(sample.id));
+          await page.locator('#field-dialog figure img').evaluate(img=>img.decode());
+          assert(!await page.locator('.field-go').isVisible());
+          assert(!await page.locator('.field-pair canvas').isVisible());
+          assert(await page.locator('.field-stack').isDisabled());
+        }
         await page.locator('#field-dialog select').selectOption('-1');
         await page.locator('.field-stack').evaluate(b=>b.click());
         await page.waitForFunction(()=>document.querySelector('.field-chooser small').textContent.includes('北向上'));

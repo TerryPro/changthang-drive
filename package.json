@@ -1,6 +1,6 @@
 {
   "name": "changthang-drive",
-  "version": "7.1.0",
+  "version": "7.1.1",
   "description": "",
   "private": true,
   "type": "module",
@@ -12,7 +12,9 @@
     "photos:routes": "node model/namco-pack.mjs",
     "bench:v71": "node model/bench-ranges.mjs",
     "report:v71": "node model/export-ranges.mjs",
-    "test:v71": "node model/check-surfaces.mjs && node model/check-banks.mjs && node model/check-ranges.mjs",
+    "test:field": "node model/check-field-evidence.mjs",
+    "accept:v71": "node model/export-ranges.mjs --strict",
+    "test:v71": "node model/check-field-evidence.mjs && node model/check-visibility.mjs && node model/check-surfaces.mjs && node model/check-banks.mjs && node model/check-ranges.mjs",
     "android": "node mobile/package.mjs",
     "android:local": "node mobile/package.mjs --local-tank",
     "dev": "node model/dev.mjs",
