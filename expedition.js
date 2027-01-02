@@ -1,5 +1,6 @@
 // Survey positions are metres east/north. Rendering uses east / up / south.
 // An arc station always increases in the direction of travel, even on hairpins.
+import {profileOffset,frostSwell} from './corridor-road.js';
 import sheets from './data/expeditions.json' with {type:'json'};
 
 const itinerary={
@@ -156,10 +157,17 @@ export function expedition(id,original) {
       }
       return weight>0?height/weight:base;
     }
+    const bridges=id==='g109'?sheet.ranges.ways.filter(v=>v.kind==='bridge')
+      .map(v=>[station(v.start),station(v.end)]):[];
     function surface(s,d){
       const a=Math.abs(d),h=roadY(s),edge=clamp((a-3.7)/1.35,0,1);
       const bank=clamp((heading(s+12)-heading(s-12))*.07,-.04,.04);
-      const rut=id==='wild'?-.047*Math.exp(-((a-1)**2)/.11)+.016*Math.sin(.91*s+3*d):0;
+      let rut=profileOffset(id,s,d);
+      if(id==='g109'){
+        let heave=frostSwell(s,d);
+        for(const [start,end] of bridges)heave*=clamp(Math.max(start-s,s-end)/9,0,1);
+        rut+=heave;
+      }
       return h+.056-.013*Math.min(a,4)-bank*clamp(d,-4,4)+rut-.105*edge;
     }
     info.path={heading,point,nearest,surface,gradedHeight,curvature:(s,r=4)=>(heading(s+r)-heading(s-r))/(2*r),

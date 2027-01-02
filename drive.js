@@ -6,6 +6,7 @@
 //   steer > 0 turns right. Positive pitch = nose up, positive roll = right side up.
 import { createPowertrain, modes } from './powertrain.js';
 import { route, belowWater } from './route.js';
+import {wetTrack} from './corridor-road.js';
 import {tireProfile} from './road-contact.js';
 import { createAmbience } from './ambience.js';
 import { createEngine, waterAt } from './experience.js';
@@ -70,7 +71,7 @@ export function createDrive(scene, car, obstacles = [], motorSample=null) {
       const w=power.wheels[i];
       const d=Math.min(Math.abs(lat),Math.abs(lat-spurOffset(at)));
       const shoulder=smooth(3.15,4.15,d);
-      w.water=water[i]=waterAt(at,lat,rain,isPass);
+      w.water=water[i]=path&&route.id==='wild'?wetTrack(at,lat,drive.dampness??rain):waterAt(at,lat,rain,isPass);
       w.snow=Math.max(snow,drive.sky?.snow??0,drive.snowpack??0);
       w.mud=Math.max(mud*(1-w.water),shoulder*rain*.65);
       w.gravel=Math.max(shoulder,Math.abs(lat)>4?.65:isPass?0:.24+.65*loose)*(1-w.mud)*(1-w.snow);
@@ -206,9 +207,11 @@ export function createDrive(scene, car, obstacles = [], motorSample=null) {
     if (want === 0 && Math.abs(drive.steer) < 0.004) drive.steer = 0;
 
     const s = -z;
-    const w = isPass ? null : landscape(s);
-    const loose = w ? w[2] + w[6] : 0;
-    const mud = w ? w[5] : 0, snow = w ? w[7] : 0;
+    const dirt=path&&route.id==='wild';
+    const w = isPass||dirt ? null : landscape(s);
+    const loose = dirt ? .56+.21*Math.sin(s*.047) : w ? w[2] + w[6] : 0;
+    const mud = dirt?(drive.dampness??0)*(.45+.3*Math.sin(.031*s)):w ? w[5] : 0;
+    const snow = w ? w[7] : 0;
     const b = basis(h);
     const pool = sampleWheels(s,b,mud,snow,loose);
     const branch = onSpur(s,x);
@@ -344,7 +347,7 @@ export function createDrive(scene, car, obstacles = [], motorSample=null) {
     power.ay=damp(power.ay,yawRate*v,8,dt);
     power.shock=Math.max(impact,power.shock*Math.exp(-10*dt));
     const rough = (car.userData.suspension ?? 1) * smooth(0.5, 14, Math.abs(drive.speed)) *
-      ((isPass ? 0.025 : 0.12 + loose * 0.31 - w[4] * 0.09 + mud*0.17) + offAmt + pool*0.26 + (branch?0.24:0));
+      ((isPass ? 0.025 : 0.12 + loose * 0.31 - (w?.[4]??0) * 0.09 + mud*0.17) + offAmt + pool*0.26 + (branch?0.24:0));
     surface.rough=rough+surface.patch*.055;
     const tireKick=surface.jolt*smooth(.8,13,Math.abs(drive.speed));
     const pos = x * 0.9 - z * 1.7;

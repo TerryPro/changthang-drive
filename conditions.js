@@ -198,6 +198,7 @@ export function environment(scene, sun, fill, car, land) {
     drive.precipitation = snow>0.05 ? 'snow' : wet ? 'rain' : '';
     land.weather.flowTime.value = drive.elapsed;
     land.weather.wet.value = drive.dampness;
+    if(land.weather.rainfall)land.weather.rainfall.value=rain;
     land.weather.flurry.value = Math.max(snow*.48,drive.snowpack);
     land.weather.daylight.value = mix(1-clouds*0.58-dusk*0.18,0.038,night);
     particles(dt,sky);

@@ -35,7 +35,7 @@ try {
   page.on('pageerror',e=>errors.push(e.message));
   page.on('console',m=>{if(m.type()==='error') errors.push(m.text().slice(0,300));});
   await page.route(/^https?:/,route=>{errors.push('Unexpected network request');return route.abort();});
-  const url=pathToFileURL((process.env.CHANGTHANG_OUT?process.env.CHANGTHANG_OUT+'/':'')+('羌塘无人区-V7.1.1写实版.html')).href;
+  const url=pathToFileURL((process.env.CHANGTHANG_OUT?process.env.CHANGTHANG_OUT+'/':'')+('羌塘无人区-V7.1.2写实版.html')).href;
   const step=n=>page.evaluate(n=>{for(let i=0;i<n;i++)game.step(1/60);},n);
   const action=key=>page.evaluate(key=>game.action(key),key);
   const shot=async name=>{

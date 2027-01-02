@@ -1,0 +1,71 @@
+<!doctype html><html lang="zh-CN">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>羌塘驾驶 · 七线风景对照</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#0d1d23;color:#e4eeea;font:15px/1.6 "Microsoft YaHei",system-ui,sans-serif}
+main{max-width:1520px;margin:auto;padding:28px clamp(14px,4vw,62px)}
+header,nav,.group,.bar,footer{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px}
+header{margin-bottom:18px}small{font-size:11px;letter-spacing:.18em;color:#96d6c8}
+h1,h2,p,figure{margin:0}h1{font:600 clamp(25px,3vw,42px)/1.6 SimSun,serif}h2{font-size:22px;font-weight:600}p,footer{color:#aac4c3}
+button{font:inherit;cursor:pointer;color:#bed1d1;background:transparent;border:1px solid #375259;border-radius:7px;padding:6px 13px}
+button:hover,button:focus-visible{outline:1px solid #e6bd79}button[aria-pressed=true]{background:#a3e4d0;color:#153232;border-color:transparent}
+nav{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:1px;border-bottom:1px solid #375259}
+nav button{border:0;text-align:left;padding:12px;border-radius:6px 6px 0 0;font-weight:600}
+nav button[aria-pressed=true]{background:#1b3e43;color:#b8f0df;box-shadow:inset 0 -3px #8ed5c9}
+nav span{display:block;font-size:11px;font-weight:400}
+section{display:grid;grid-template-columns:minmax(0,1fr) minmax(275px,30%);align-items:start;gap:clamp(18px,2.5vw,42px);margin:22px 0}
+figure{position:relative;border-radius:10px;overflow:hidden;background:#071217}
+img{width:100%;height:clamp(420px,65vh,840px);object-fit:contain;display:block}figcaption{position:absolute;top:12px;left:12px;border-radius:6px;background:#0c1d24db;font-size:12px;padding:5px 10px}
+.group{justify-content:flex-start}.bar{margin:0 0 10px;font-size:13px}
+#marks{display:grid;gap:7px;margin:17px 0}#marks button{display:flex;align-items:center;justify-content:space-between;text-align:left;padding:11px 12px}
+aside p{margin:12px 0;font-size:14px}#distance{color:#e7c38f;font-variant-numeric:tabular-nums}#ref{border-top:1px solid #375259;margin-top:22px;padding-top:16px}
+a{color:#a3e4d0;text-underline-offset:5px}#credit{font-size:13px}footer{border-top:1px solid #375259;padding:14px 0;font-size:12px}
+[hidden]{display:none!important}
+@media(max-width:900px){nav{grid-template-columns:repeat(4,1fr)}nav span{display:none}section{grid-template-columns:100%}img{height:min(88vw,66vh)}button,nav button{padding:6px 8px;font-size:13px}.group{gap:4px}#marks{margin:10px 0}section{margin:14px 0}}
+</style></head><body><main>
+<header><div><small>CHANGTHANG DRIVE　 /　 V7.1.2</small><h1>七线风景对照</h1></div><p>本机游戏截图　·　← → 切换取景</p></header>
+<nav aria-label="选择路线"></nav>
+<section><div><div class="bar"><div class="group" id="layout"><button>精华 20 km</button><button>原长里程</button></div><div class="group" id="weather"></div></div>
+<figure><img id="frame" alt="游戏画面"><figcaption id="caption"></figcaption></figure></div>
+<aside><small id="ordinal"></small><h2 id="title"></h2><div id="distance"></div><div id="marks"></div>
+<p id="hint"></p><div id="ref"><a id="link" target="_blank" rel="noreferrer">8264 游记原帖 ↗</a><p id="credit"></p></div>
+</aside></section>
+<footer><span>外观参考未核实拍摄机位，不计入实拍覆盖。建筑、护栏、河床和季节效果均含模拟细节。</span><span>© OpenStreetMap 贡献者　·　Copernicus DEM GLO-30　·　ESA WorldCover</span></footer></main>
+<script>
+const data=/*DATA*/;
+const $=id=>document.getElementById(id),nav=document.querySelector('nav');
+let index=2,mode=0,pick=1,sky=0;
+const weather={clear:'晴天',rain:'雨天',snow:'雪天'};
+const put=(id,value)=>$(id).textContent=value;
+function button(parent,text,fn,sub){
+  const b=document.createElement('button');b.textContent=text;b.onclick=fn;parent.append(b);
+  if(sub){const s=document.createElement('span');s.textContent=sub;b.append(s)}
+}
+const mark=(parent,j)=>[...parent.children].forEach((b,i)=>b.setAttribute('aria-pressed',String(i===j)));
+function render(){
+  const r=data[index];pick=(pick+r.views.length)%r.views.length;
+  const v=r.views[pick],layout=mode?'original':'scenic';
+  if(sky>=v.weather.length)sky=0;
+  const w=v.weather[sky];
+  mark(nav,index);mark($('layout'),mode);mark($('marks'),pick);mark($('weather'),sky);
+  put('ordinal',r.title+'　/　0'+(pick+1));put('title',v.label);
+  put('caption',r.title+'　·　'+(mode?'原长':'精华')+'　·　'+weather[w]);
+  put('distance','原长 '+(v.m/1000).toFixed(2)+' km　·　精华 '+(v.s/1000).toFixed(2)+' km');
+  put('hint',r.hint);$('ref').hidden=!v.source;
+  if(v.source){$('link').href='https://www.8264.com/youji/'+v.source+'.html';put('credit',v.author+'　·　'+v.detail)}
+  $('frame').alt=r.title+' · '+v.label+' · '+weather[w];
+  $('frame').src=[layout,r.id,w,v.spot].join('_')+'.jpg';
+}
+function select(i,j=0){
+  index=i;pick=j;sky=0;
+  const r=data[index];
+  $('marks').replaceChildren();$('weather').replaceChildren();
+  r.views.forEach((v,n)=>button($('marks'),v.label,()=>{pick=n;render()},'0'+(n+1)));
+  r.views[0].weather.forEach((w,n)=>button($('weather'),weather[w],()=>{sky=n;render()}));
+  render();
+}
+data.forEach((r,i)=>button(nav,r.title,()=>select(i),r.code));
+[...$('layout').children].forEach((b,i)=>b.onclick=()=>{mode=i;render()});
+document.onkeydown=e=>{if(['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();pick+=e.key==='ArrowLeft'?-1:1;render()}};
+select(index,pick);
+</script></body></html>

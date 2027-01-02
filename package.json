@@ -1,6 +1,6 @@
 {
   "name": "changthang-drive",
-  "version": "7.1.1",
+  "version": "7.1.2",
   "description": "",
   "private": true,
   "type": "module",
@@ -10,6 +10,8 @@
     "test:namco": "node model/check-route-photos.mjs",
     "photos:namco": "node model/namco-pack.mjs namco",
     "photos:routes": "node model/namco-pack.mjs",
+    "test:corridor": "node model/check-corridor.mjs",
+    "report:corridor": "node model/export-corridor.mjs",
     "bench:v71": "node model/bench-ranges.mjs",
     "report:v71": "node model/export-ranges.mjs",
     "test:field": "node model/check-field-evidence.mjs && node model/track-review.mjs",

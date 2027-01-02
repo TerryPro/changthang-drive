@@ -155,7 +155,9 @@ def bake(k,r):
         peaks.append(dict(node=node,name=name,x=round(x),z=round(-y),cx=cx,cz=cz,span=int(span),height=round(float(heights(pr,np.array([[x,y]]))[0]))))
         # Focus on the local crest only. A higher, unrelated summit farther
         # away must not move the named peak's map position.
-        around=(u.ravel()-x)**2+(v.ravel()+y)**2 <= 1450**2
+        around=(u.ravel()-x)**2+(v.ravel()-y)**2 <= 1450**2
+        if not np.any(around):
+            raise ValueError(f"{k} {name}: summit outside local grid")
         highest=int(np.argmax(np.where(around,ridge,-np.inf)))
         peaks[-1]['crest']=dict(x=int(u.ravel()[highest]),z=-int(v.ravel()[highest]),height=round(float(ridge[highest])))
         detail.append(ridge.round().astype('<i2').tobytes())

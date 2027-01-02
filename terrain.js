@@ -13,6 +13,7 @@ import { crossings } from './experience.js';
 //   scree_diff              brown_mud_rocks_01
 
 import * as THREE from 'three';
+import {rutGLSL} from './corridor-road.js';
 import {repairGLSL} from './road-contact.js';
 import { atmosphere, cloudGLSL, skyGLSL } from './atmosphere.js';
 import { skyUniforms } from './conditions.js';
@@ -684,6 +685,13 @@ const TERRAIN_ALBEDO = /* glsl */`
     float paint = (0.61 + 0.27 * n5)*(1.-.68*repairMask*smoothstep(.4,.72,n5)) * min(1.0, 0.095 / aa);
     float center = 1.0 - smoothstep(0.08 - aa, 0.08 + aa, a);
     float edge = 1.0 - smoothstep(0.072 - aa, 0.072 + aa, abs(a - 3.48));
+    ${path&&sector==='g109'?`
+      float alongAA=clamp(fwidth(s)*.56,.022,3.);
+      float bar=abs(mod(s+2.,11.)-2.);
+      float dashed=mix(1.-smoothstep(1.83-alongAA,1.83+alongAA,bar),.333,smoothstep(1.8,3.,alongAA));
+      center*=dashed;
+      edge*=.32+.46*smoothstep(.41,.69,n3+.13*n5);
+    `:''}
     tar = mix(tar, vec3(0.94, 0.53, 0.055), center * paint);
     tar = mix(tar, vec3(0.84, 0.88, 0.93), edge * paint);
     ${path&&sector==='namco'?`
@@ -708,16 +716,31 @@ const TERRAIN_ALBEDO = /* glsl */`
     tar=mix(matTar,vec3(.31,.255,.19)*(.39+.62*grit),feather);
     `:''}
     ${path&&sector==='g109'?`
-      float dashed=1.-smoothstep(1.8,1.98,abs(mod(s+2.,11.)-2.));
-      float eroded=smoothstep(.37,.74,n3*.65+n5*.35);
-      tar=mix(tar,vec3(.084,.091,.101)*(.63+.52*grit),center*(1.-dashed)+edge*.33*eroded);
       tar*=.88+.23*n2;
+      float approach=${route.station(35377).toFixed(2)}-s;
+      // Transverse paint across the approach to the Chumar bridge.
+      float spacing=abs(mod(approach+.39,.78)-.39);
+      float mark=(1.-smoothstep(.086,.129+aa,spacing))*step(4.,approach)*(1.-step(8.3,approach));
+      mark*=smoothstep(.14,.26,a)*(1.-smoothstep(3.1,3.36,a))*(1.-smoothstep(.13,.6,fwidth(s)));
+      tar=mix(tar,vec3(.81,.79,.69),mark*clamp(.06+.82*n5+.22*(grit-.72),0.,.84));
     `:''}
     ${path&&sector==='g318'?`
       float concrete=smoothstep(${route.station(32776).toFixed(2)},${route.station(32810).toFixed(2)},s);
       float joint=abs(mod(s,5.)-2.5);
       tar=mix(tar,vec3(.22,.213,.197)*(.71+.37*grit+.17*n3)*(1.-.27*(1.-smoothstep(.01,.043+aa,joint))),
               concrete*(1.-max(center,edge))*.81);
+    `:''}
+    ${path&&sector==='g219'?`
+      float wheelFade=smoothstep(.16,.75,n2*.6+n5*.4);
+      tar=mix(tar,vec3(.132,.127,.115)*(.55+.52*grit+.19*n4),.46*(1.-max(center,edge)));
+      tar=mix(tar,vec3(.215,.195,.172)*(.44+.6*grit),smoothstep(3.59,3.91,a+.19*(n3-.5))*wheelFade);
+    `:''}
+    ${path&&sector==='everest'?`
+      float bendDust=smoothstep(2.75,3.9,a+.18*n3)*smoothstep(.35,.83,n1+n2*.2);
+      tar=mix(tar*vec3(.96,.99,1.04),vec3(.21,.18,.135)*(.51+.45*grit),bendDust*.54*(1.-.9*edge));
+    `:''}
+    ${path&&sector==='kailash'?`
+      tar=mix(tar,vec3(.146,.134,.119)*(.6+.38*grit+.14*n4),.44*(1.-max(center,edge)));
     `:''}
     ${repairGLSL}
     col = mix(col, tar, paving);
@@ -751,8 +774,12 @@ const TERRAIN_ALBEDO = /* glsl */`
     vec3 grB = texture2D(tGravel, rot(uv) / 4.1 + 0.19).rgb / M_GRAVEL;
     vec3 gr = mix(grA, grB, smoothstep(0.4, 0.6, n3));
     vec3 fineS = texture2D(tSand, uv / 1.7).rgb / M_SAND;
+    ${path&&sector==='wild'?`
+    float c=.91+.071*sin(.084*s)+.034*sin(.233*s);
+    float xRut=lat-.11*sin(.062*s)-.054*sin(.097*s);
+    float dl=xRut+c,dr=xRut-c;`:`
     float c = 0.95 + (vn(vec2(s / 31.0, 0.5)) - 0.5) * 0.16;
-    float dl = lat + c, dr = lat - c;
+    float dl = lat + c, dr = lat - c;`}
     float rutL = exp(-dl * dl / 0.085), rutR = exp(-dr * dr / 0.085);
     float rut = max(rutL, rutR);
     rut *= .66+.34*smoothstep(.21,.66,n4+.28*n3);
@@ -774,6 +801,18 @@ const TERRAIN_ALBEDO = /* glsl */`
     float wetRut = marsh * (0.48 + 0.52*tracks) * smoothstep(0.14, 0.67, n3 + 0.38*n2);
     rc *= 1.0 - 0.68*wetRut;
     rc = mix(rc, vec3(0.64, 0.72, 0.83) * (0.68 + 0.41*n3), snow * (0.77 - tracks*0.65));
+    ${path&&sector==='wild'?`
+    // The expedition is all high-altitude gravel. Avoid the unrelated
+    // salt flat, permanent snow and red canyon of the classic dirt route.
+    vec3 dust=mix(vec3(.208,.133,.081),vec3(.34,.237,.16),n1b);
+    vec3 stones=gr*dust*(.53+.65*n4);
+    vec3 wheels=dust*(.31+.41*lum(fineS)+.2*n5);
+    rc=mix(stones,wheels,compact);
+    rc=mix(rc,soil*dust*(.72+.41*n3),smoothstep(2.34,3.91,a));
+    rc*=1.-.36*wet*tracks;
+    rc=mix(rc,vec3(.19,.153,.075)*(.52+.55*lum(gr)),smoothstep(1.47,3.87,a+.55*n3)*.64);
+    wetRut=wet*tracks*.6;
+    `:''}
     // 中脊与路边堆积的粗砾
     float ridge = exp(-lat * lat / 0.2) + exp(-pow((a - 2.6) / 0.6, 2.0));
     float stone = smoothstep(0.74, 0.86, vn(rot(uv) / 0.085)) * (1.0 - compact) * (1.0 - smoothstep(14.0, 40.0, dist));
@@ -851,6 +890,9 @@ const TERRAIN_ALBEDO = /* glsl */`
     vec3 firGround=mix(forestMeadow,wall,smoothstep(.08,.43,slope+n5*.08));
     col=mix(col,firGround*(.74+.57*lum(gA)+.16*n4),treeline*.94);
     gRough=mix(gRough,.91,treeline);`:''}
+  ${path&&sector==='wild'?`
+    col=mix(col,vec3(.21,.136,.075)*(.56+.49*lum(gA)+.22*n3),smoothstep(2.8,4.4,abs(lat))*.84);
+  `:''}
   float roadWet = wet * (0.68 + 0.32*n4);
   col *= 1.0 - 0.39*roadWet;
   gRough = mix(gRough, 0.23, roadWet);
@@ -864,7 +906,10 @@ const TERRAIN_ALBEDO = /* glsl */`
     #endif
     float puddle = wet*(1.0-smoothstep(3.0,7.0,abs(mod(s+40.0,83.0)-41.5)))
       *(1.0-smoothstep(0.42,1.1,abs(abs(lat)-rut)));
-    water=max(water,0.63*puddle)*(1.0-smoothstep(3.2,4.1,abs(lat)));
+    ${path&&sector==='wild'?`
+      ${rutGLSL}
+      water=wet*channel*pools;
+    `:`water=max(water,0.63*puddle)*(1.0-smoothstep(3.2,4.1,abs(lat)));`}
     if(water>0.0) {
       float ripple=sin(s*8.0+lat*3.0+flowTime*2.7)*cos(lat*14.0+flowTime*1.3);
       float sheen=pow(1.0-abs(normalize(cameraPosition-vW).y),3.0);
@@ -883,6 +928,15 @@ const TERRAIN_ALBEDO = /* glsl */`
     coat *= mix(0.24,1.0,smoothstep(0.15,0.41,abs(lane-1.74)));
   #endif
   ${typeof __FULL__!=='undefined'&&__FULL__?'col=mix(col,vec3(.78,.87,.98)*(.48+.69*lum(texture2D(tSnow,uv/5.).rgb)),coat);':'col=mix(col,vec3(.69,.78,.92),coat);'}
+  ${path&&sector==='wild'?`if(abs(lat)<3.65){
+    ${rutGLSL}
+    float rim=exp(-pow(abs(wheelGap-.27)*13.,2.));
+    float frost=smoothstep(.02,.65,flurry)*smoothstep(.18,.82,.6*n2+.31*n4+.32*channel);
+    float glaze=frost*clamp(.96*channel+.23*rim+.12*ridge,0.,1.);
+    col=mix(col,vec3(.54,.64,.72)*(.64+.42*n5),glaze);
+    gRough=mix(gRough,.24,glaze);
+    bump*=1.-glaze*.67;
+  }`:''}
   // Wind-sorted mineral grains, with damp crevices and drier exposed peaks.
   if(dist<37.0){
     vec2 grain=texture2D(tNoise,(rot(uv)*21.+n3*.6)/256.).rg-.5;
@@ -908,6 +962,11 @@ const TERRAIN_ALBEDO = /* glsl */`
     ballast*=1.-.38*wet;
     ballast=mix(ballast,vec3(.72,.78,.84),coat);
     col=mix(col,ballast,edge);
+  }`:''}
+  ${path&&sector==='g219'?`if(abs(lat)>3.69){
+    float sel=smoothstep(3.71,4.32,abs(lat)+.11*(n5-.5));
+    vec3 chip=texture2D(tGravel,uv*.84).rgb/M_GRAVEL;
+    col=mix(col,vec3(.254,.238,.207)*chip*(.78+.39*n4)*(1.-.42*wet),sel*.73*(1.-coat));
   }`:''}
   ${path&&sector==='g219'?route.sheet.ranges.ways.filter(w=>w.kind==='tunnel').map(w=>{
     const lo=route.station(w.start),hi=route.station(w.end);
@@ -1443,6 +1502,7 @@ void main() {
 uniform sampler2D tWave, tNoise, tPano;
 uniform sampler2D tBed;
 uniform float uTime, uHasPano, daylight, rainfall;
+uniform float flurry;
 ${skyGLSL}
 uniform vec3 uSun;
 uniform sampler2D reflected;
@@ -1489,7 +1549,14 @@ void main() {
   // A long wind-driven train crosses the shoal at a shallow angle. Filter
   // the shorter component before it reaches the subpixel range.
   float phase=dot(vW.xz,vec2(.62,3.06))+uTime*2.19+gust*4.;
-  float swell=.062*sin(phase)+.043*cos(phase*1.7+.47*vW.x-uTime*1.54);
+${path&&['g219','namco'].includes(sector)?`
+  // Break up the periodic specular bands on long sightlines. Fade the
+  // short wavelets out as their period drops below two screen pixels.
+  phase+=5.*texture2D(tNoise,vW.xz/1560.).g;
+  float footprint=fwidth(phase);
+  float swell=.048*sin(phase)*(1.-smoothstep(.55,2.8,footprint))
+    +.031*cos(phase*1.7+.47*vW.x-uTime*1.54)*(1.-smoothstep(.35,1.67,footprint));
+  `:`float swell=.062*sin(phase)+.043*cos(phase*1.7+.47*vW.x-uTime*1.54);`}
   g+=vec2(.18,1.)*swell*(.5+.59*waveGain)*(1.-smoothstep(38.,185.,dist));
   // Expanding capillary waves where rain strikes the nearby lake.
   if(rainfall>.01 && dist<76.){
@@ -1531,6 +1598,9 @@ void main() {
     float valid=smoothstep(0.,.06,min(edge.x,edge.y))*step(0.,clip.w);
     refl=mix(refl,texture2D(reflected,q).rgb*vec3(.72,.88,.98),valid*.93);
   }
+  ${path&&sector==='g219'?`
+  body=mix(vec3(.045,.281,.27),vec3(.012,.084,.228),smoothstep(.18,3.83,depth+.67*(shimmer-.5)))*cloudShade(vW);
+  `:''}
   float a = clamp(smoothstep(0.0, 1.5, depth) * 0.86 + 0.08, 0.0, 0.95);
   a *= smoothstep(0.0, 0.07, depth);
   if(depth<1.6 && dist<160.) {
@@ -1549,6 +1619,7 @@ void main() {
   refl=mix(refl,vec3(.016,.115,.31),.36*(1.-glint)*(1.-cover));
   a=max(a,smoothstep(.012,.59,depth)*.79);
   `:''}
+  ${path&&sector==='g219'?'a=max(a,smoothstep(.01,.81,depth)*.89);F*=.74;':''}
   float Fe = F * smoothstep(0.0, 0.12, depth);
   float alpha = 1.0 - (1.0 - a) * (1.0 - Fe);
   vec3 col = (body * a * (1.0 - Fe) + refl * Fe) / max(alpha, 0.001);
@@ -1568,6 +1639,33 @@ void main() {
   col = mix(col, vec3(0.69, 0.82, 0.8), lap * 0.55);
   alpha = max(alpha, lap * 0.45);
 
+  ${path&&sector==='namco'?`
+  if(flurry>.01){
+    // Fractured shore ice only in the shallow shelf under snow. Keep deep
+    // water open and preserve the original collision/shoreline data.
+    vec2 shelfUV=vW.xz;
+    float grit=texture2D(tNoise,shelfUV*.008).r;
+    float chunks=texture2D(tNoise,shelfUV*.043).r;
+    float ice=smoothstep(.05,.46,flurry)*(1.-smoothstep(.16,.94,depth+.35*(grit-.5)));
+    float crack=0.;
+    vec2 plane=.42*shelfUV+.055*vec2(chunks,grit);
+    float pixel=min(1.,length(fwidth(plane)));
+    if(dist<78.&&depth<1.1){
+      // Fixed cell centres keep the fracture boundaries locked to the bed.
+      vec2 nearest=vec2(8.);
+      for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){
+        vec2 off=vec2(float(i),float(j));
+        vec2 seed=textureLod(tNoise,(floor(plane)+off+.5)/256.,0.).rg;
+        vec2 q=off+.16+.68*seed-fract(plane);
+        float d=dot(q,q);
+        nearest=d<nearest.x?vec2(d,nearest.x):vec2(nearest.x,min(nearest.y,d));
+      }
+      crack=(1.-smoothstep(.002,.021+pixel,nearest.y-nearest.x))*(1.-smoothstep(.01,.13,pixel));
+    }
+    vec3 sheet=mix(vec3(.26,.40,.49),vec3(.81,.88,.93),clamp(.46*grit+.7*chunks+.34*flurry,0.,1.));
+    col=mix(col,sheet*(1.-.52*crack)+.067*refl,ice);
+    alpha=mix(alpha,.965,ice*smoothstep(.0,.046,depth));
+  }`:''}
   gl_FragColor = vec4(col * daylight + refl * Fe * night * 0.8, alpha);
   #include <colorspace_fragment>
   #include <fog_fragment>
@@ -1646,7 +1744,7 @@ export async function createTerrain(scene, assets, panorama, renderer) {
   if(__FULL__)assets.loader.dispose();
   const noiseTex = makeNoiseTex();
   const uTime = { value: 0 };
-  const weather = { flowTime:{value:0}, wet: { value: 0 }, flurry: { value: 0 }, daylight: { value: 1 } };
+  const weather = { flowTime:{value:0}, rainfall:{value:0}, wet: { value: 0 }, flurry: { value: 0 }, daylight: { value: 1 } };
   const uniforms = {
     ...atmosphere, ...weather,
     tSnow:{value:snowMap??scree}, tAsphalt: {value:asphalt}, tGround: { value: ground }, tGroundN: { value: groundN }, tGravel: { value: gravel }, tGravelN: { value: gravelN },
@@ -1658,7 +1756,7 @@ export async function createTerrain(scene, assets, panorama, renderer) {
     const fields=await loadSurvey(assets);
     const road=makeTerrainMaterial(uniforms);
     const water=makeWaterMaterial({
-      ...skyUniforms,tBed:{value:gravel},rainfall:weather.wet,daylight:weather.daylight,tWave:{value:makeWaveTex()},tNoise:{value:noiseTex},tPano:{value:panorama},
+      flurry:weather.flurry,...skyUniforms,tBed:{value:gravel},rainfall:weather.rainfall,daylight:weather.daylight,tWave:{value:makeWaveTex()},tNoise:{value:noiseTex},tPano:{value:panorama},
       uHasPano:{value:1},uTime,uSun:atmosphere.solar,reflected:{value:null},reflectPV:{value:new THREE.Matrix4()},reflectAmount:{value:0}
     });
     const world=createSurveyWorld(scene,fields,uniforms,road,water,noise);

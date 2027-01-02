@@ -6,7 +6,7 @@ import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import routes from '../data/expeditions.json' with {type:'json'};
 const folder=process.env.BENCH_DIR||'.tools/v71/rates';
-const samples={wild:21200,g109:37600,g318:20250,g219:26350,everest:20600,kailash:39500};
+const samples={wild:21200,g109:37600,g318:20250,g219:26350,everest:20600,kailash:39500,namco:41875};
 const rounds=Number(process.env.ROUNDS||2);
 if(!Number.isInteger(rounds)||rounds<1)throw Error('Invalid count');
 const roads=process.env.ROADS?.split(',')??Object.keys(samples);

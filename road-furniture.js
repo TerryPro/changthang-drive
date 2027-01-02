@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {createCorridor} from './corridor.js';
 import {path,route,sector,LENGTH,isPass,spurOffset,roadY,belowWater} from './route.js';
 import {firTree,firMaterial} from './alpine.js';
 import {boundsFor,detailFilter,forestFilter} from './visibility.js';
@@ -61,19 +62,42 @@ export function createPassDetails(scene,land,sites){
         const rail=isPass&&(Math.abs(k)>.008&&side===-turn||heightAt(p.x+16*side*Math.cos(p.a),p.z+16*side*Math.sin(p.a))<y-2.8);
         if(rail){
           const q=path.point(s+6,4.56*side),dy=roadY(s+6)-y,len=Math.hypot(q.x-p.x,q.z-p.z,dy);
-          piece(cube,p,y+.19,.105,1.14,.14,0x646969,-p.a);
+          const ridge=sector==='everest'&&Math.abs(k)>.008;
+          const railTint=ridge?(s%12?0xd6cec0:0xa23321):0xb6b9b6;
+          piece(cube,p,y-.041,.126,1.65,.161,ridge?0x646367:0x646969,-p.a);
           for(const offset of [.52,.69])piece(cube,{x:(q.x+p.x)/2,z:(q.z+p.z)/2},
-            y+dy*.5+offset,.105,.155,len+.055,0xb6b9b6,-Math.atan2(q.x-p.x,p.z-q.z),Math.asin(dy/len));
+            y+dy*.5+offset,.105,.155,len+.075,railTint,-Math.atan2(q.x-p.x,p.z-q.z),Math.asin(dy/len));
           piece(cube,p,y+.86,.11,.135,.052,0xffc45e,-p.a);
+          if(ridge){
+            piece(cube,p,y+.41,.144,.32,.174,s%12?0x8f3125:0xe2ddcc,-p.a);
+            const rim=path.point(s,4.33*side),tip=path.point(s+6,4.33*side);
+            const base=path.point(s+3,4.33*side);
+            const span=Math.hypot(tip.x-rim.x,tip.z-rim.z);
+            piece(cube,base,y+dy*.5-.32,.44,.71,span+.09,0x777068,-Math.atan2(tip.x-rim.x,rim.z-tip.z),Math.atan2(dy,span));
+          }
           obstacles.push({x:4.56*side,z:-s,r:.14});
-        }else if(s%48===0){
-          piece(cube,p,y+.27,.115,1.24,.115,0xeee8d8,-p.a);
+        }else if(sector!=='wild'&&s%48===0){
+          piece(cube,p,y+.115,.115,1.59,.115,0xeee8d8,-p.a);
           piece(cube,p,y+.68,.12,.22,.12,0xbc3921,-p.a);
         }
         if(isPass&&Math.abs(k)>.011&&side===-turn&&s%24===0){
           const f=path.point(s,5.18*side);
           piece(cube,f,y+.6,.084,2.12,.084,0xa2a8a5);
           piece(face,f,y+1.68,1,1,1,0xffffff,-path.heading(s-10),0,signs[turn>0?1:0]);
+        }
+      }
+      // A low pasture fence on gentle parts of the Baga plain. Clear spans
+      // around junctions, steep banks and the real shore are left open.
+      if(sector==='kailash'&&Math.abs(k)<.002&&s+6<LENGTH&&!spurOffset(s)&&!spurOffset(s+6)){
+        const m=route.distanceAt(s);
+        if((m<7800||m>10100&&m<17100||m>26000&&m<33700)&&s%516<405){
+          const side=m<7800?-1:1,p=path.point(s,12.7*side),q=path.point(s+6,12.7*side);
+          const a=heightAt(p.x,p.z),b=heightAt(q.x,q.z),d=b-a;
+          if(Math.abs(d)<1.28&&!belowWater(p.x,p.z,a,1)&&!belowWater(q.x,q.z,b,1)){
+            piece(cube,p,a+.29,.126,1.96,.126,s%30?0x58483d:0x948776,-p.a);
+            for(const y of [.48,1.08])piece(cube,{x:(p.x+q.x)/2,z:(p.z+q.z)/2},
+              a+d/2+y,.023,.024,Math.hypot(p.x-q.x,p.z-q.z,d)+.026,0x615b51,-Math.atan2(q.x-p.x,p.z-q.z),Math.atan2(d,6));
+          }
         }
       }
       const count=forest?11:4;
@@ -124,6 +148,8 @@ export function createPassDetails(scene,land,sites){
   const verge=grasses(root,land.tuft);
   const markers=scenicSigns(root,land.boulder);
   if(sites)obstacles.push(...sites.obstacles);
+  const corridor=createCorridor(scene);
+  obstacles.push(...corridor.obstacles);
   let active=-1,prior=-Infinity;
   const previous=scene.onBeforeRender;
   scene.onBeforeRender=function(renderer,world,cam,...args){
@@ -157,7 +183,7 @@ export function createPassDetails(scene,land,sites){
     }
   };
   return {obstacles,update(dt,station){
-    markers(dt,station);verge(station);sites?.update(dt,station);
+    markers(dt,station);verge(station);sites?.update(dt,station);corridor.update(station);
     // The simulation runs in several substeps per displayed frame. Avoid
     // reclassifying every invisible tree cell at each physics tick.
     if(Math.abs(prior-station)<1)return;

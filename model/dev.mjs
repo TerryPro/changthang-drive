@@ -31,7 +31,7 @@ export async function serveSource({local=false,source=root,port=0,photoDir}={}){
   if(local)for(const f of ['vehicle.glb','1.jpg','2.jpg','3.jpg','4.jpg','6.jpg'])asset('local/'+f,'media/private-'+f,'.tools/local-tank/'+f);
   mount('model/route-photos.js','model/route-photos.js');
   mount('model/route-photos.css','model/route-photos.css');
-  for(const k of ['namco-photos','range-photos','range-stations','landmark-frames'])mount('data/'+k+'.json','data/'+k+'.json');
+  for(const k of ['namco-photos','range-photos','range-stations','landmark-frames','corridor','field-views'])mount('data/'+k+'.json','data/'+k+'.json');
   for(const {name,key,file} of await namcoPack(photoDir))asset(key,'field/'+name,file);
   const songs=!local?[]:(await readdir(path.join(root,'music'),{withFileTypes:true}).catch(()=>[]))
     .filter(f=>f.isFile()&&/\.mp3$/i.test(f.name)).map(f=>f.name).sort((a,b)=>a.localeCompare(b,'zh',{numeric:true}));

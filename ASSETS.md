@@ -104,3 +104,11 @@
 独立核验页选用 Liuxingy 的 32 张照片与 3 段视频。视频和由其截取的封面均按照原作 [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) 提供，使用 Wikimedia Commons 的 480p 转码，去除音轨，保留画面。每张照片及每段视频的原作、署名、许可与文件指纹保留在目录中。视频只供路况复核，未装入默认游戏资源。游戏中的 14 张新增照片按各自原作许可提供。
 
 查找候选素材时另检索了 [do-me/Flickr-Geo](https://huggingface.co/datasets/do-me/Flickr-Geo) 元数据，来源为 hlky 的 [Flickr](https://huggingface.co/datasets/bigdata-pw/Flickr)，数据库按 [ODC-By 1.0](https://opendatacommons.org/licenses/by/1-0/) 提供。检索只作线索筛选，未将该库的图片或原始数据放入游戏。
+
+### V7.1.2 路侧地物与取景
+
+- [沿线地物](data/corridor.json) 从本项目相同的 Geofabrik 西藏与青海 OpenStreetMap 快照提取。© [OpenStreetMap 贡献者](https://www.openstreetmap.org/copyright)，按 [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/) 提供。使用前述 NORTH 缓存，安装 pyosmium（Python 包 osmium）、NumPy、pyproj、SciPy 和 Shapely 2 后执行 `python model/bake-corridor.py`。保留原始要素编号，米制坐标为局部方位等距投影的向东和向南距离。站点编号使用路网采样的原始里程。
+- buildings 为建筑轮廓的最小外接旋转矩形。lines 只连接有塔位标注的电力线节点，rail 为青藏铁路折线，sites 为观景点和铁路站节点。rivers 为河流中心线与已记录公路桥的交点。两种里程按同一站号映射，压缩后不满足场地或通行条件的建筑会被剔除。观景台的具体摆放会避开平滑后的车道、邻近回头弯和原有山口碑。
+- 建筑的楼高、风格、窗户、栏杆、天线、桥墩、电力线弧垂、路侧护栏与栅栏均为游戏模型。河床深度、水位、坡形和宽度为局部估算。未根据照片新造未知经纬度的铁桥或里程碑。雪天薄冰只改变浅水视觉，不改变涉水限制。
+- [取景与游记链接](data/field-views.json) 指向 8264 作者公开游记。仅凭指示牌、图注和地貌相似性不确认同机位，也未将这些网页配图复制为材质或内置图片。原有铭牌裁切和图册许可仍见上文。
+- [六线高程烘焙](model/bake-71.py) 统一投影北向坐标与 WebGL 南向坐标的符号。命名点附近 1,450 米范围内取 50 米格网的最高样点供取景。该高度有格网误差，不代表山峰公布的真实海拔。复测从实际二进制网格重新取最大值，验证镜头使用的每一处样点。

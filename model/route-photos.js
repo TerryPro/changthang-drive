@@ -1,4 +1,5 @@
 import {sourceKind,sourceLink} from '../field-evidence.js';
+import fieldViews from '../data/field-views.json' with {type:'json'};
 import {landmarkPose} from '../range-sites.js';
 import {fixedViews} from '../namco-views.js';
 import others from '../data/range-photos.json' with {type:'json'};
@@ -81,6 +82,18 @@ export async function createRoutePhotos({route,state,action,jump,assets,compare,
     if(extra&&id>0)get('.field-focus').prepend(b);
     else get('.field-focus').append(b);
   }
+  const features=new Map((fieldViews[route.id]??[]).map(([k,...entry])=>[k,entry]));
+  for(const [id,[name]] of features){
+    const place=places.find(p=>p.images.some(f=>f.id===id));
+    if(!place)continue;
+    const b=get('[data-focus="'+id+'"]')??document.createElement('button');
+    b.textContent=name;b.dataset.focus=id;
+    b.onclick=()=>show(place,place.images.findIndex(f=>f.id===id));
+    get('.field-focus').prepend(b);
+  }
+  const guide=document.createElement('a');
+  guide.className='field-guide';guide.target='_blank';guide.rel='noreferrer';guide.hidden=true;
+  get('.field-credit').append(guide);
   const stack=get('.field-stack'),tuning=get('.field-tuning'),select=get('select');
   const exif=get('.field-exif');
   const aerial=document.createElement('button');
@@ -110,7 +123,7 @@ export async function createRoutePhotos({route,state,action,jump,assets,compare,
       ...(estimate.images.length?[['轨迹估位 '+estimate.images.length+' 张',()=>show(estimate,0)]]:[])
     ]){
       const b=document.createElement('button');b.textContent=label;b.onclick=go;b.disabled=label.includes(' 0 张');
-      get('.field-focus').prepend(b);
+      get('.field-focus').append(b);
     }
   }
   for(const p of collections)for(const f of p.images){
@@ -256,6 +269,14 @@ export async function createRoutePhotos({route,state,action,jump,assets,compare,
       }
     }
     get('.field-credit span').textContent=photo.author+'　来源页 '+photo.date;
+    const entry=features.get(photo.id);
+    guide.hidden=true;guide.removeAttribute('href');
+    if(entry?.[1]&&/^\d+(?:-\d+)?$/.test(entry[1])){
+      guide.href='https://www.8264.com/youji/'+entry[1]+'.html';
+      guide.textContent='　8264 外观参考 ↗';
+      guide.title=entry[2]+' · '+entry[3]+'。仅作外观参考，原机位未核实。';
+      guide.hidden=false;
+    }
     const [source,terms]=dialog.querySelectorAll('a');
     source.href=photo.control?photo.source:sourceLink(photo)??'https://commons.wikimedia.org/';
     terms.href=photo.terms.startsWith('https://creativecommons.org/')?photo.terms:'https://creativecommons.org/';

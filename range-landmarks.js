@@ -1,7 +1,9 @@
 // Historical facades are visual reconstructions. OSM way intervals are in
 // reference metres. Permanent landmarks inherit the same transform as the lens.
 import * as T from 'three';
-import {route,path,roadY,sector} from './route.js';
+import {route,path,roadY,sector,spurOffset} from './route.js';
+import {corridorAnchor} from './corridor.js';
+import corridor from './data/corridor.json' with {type:'json'};
 import {model} from './plateau.js';
 import {landmarkPose,sitePosition} from './range-sites.js';
 
@@ -407,7 +409,96 @@ function vault(parent,start,end,title,rock){
   }
 }
 
-function span(parent,start,end,mat){
+
+// Roadside architecture is indicative. Node locations are from OSM, and
+// proportions, natural materials and trim are inferred from field photos.
+function fieldSite(group,id,name){
+  const copper=0x9e5c32,coal=0x383936,brass=0xb5894b;
+  const peak=id===8795758950,high=id===4805205826;
+  const station=id===7296224590||id===7296224593;
+  if(peak)board(group,0,3.23,.19,1.04,.44,'#231e1a','#eee0bf',['7782']);
+  else if(station)board(group,0,3.51,3.86,4.9,.76,'#752f1d','#ffdb94',[name+'站']);
+  else board(group,0,1.45,.159,3.2,.62,'#513f32','#f1e3c6',[name]);
+  return model(({box,add,oval})=>{
+    if(station){
+      const chuma=id===7296224593;
+      box(0,.76,0,13.6,6.8,7.6,chuma?0xd7d5c6:0xc8a15a);
+      box(0,.13,0,14,1.81,8.2,0x736a5e);
+      for(const u of [-4.8,-2.4,0,2.4,4.8]){
+        box(u,1.94,3.83,1.53,u?1.26:2.4,.14,0x313b44);
+        box(u,1.96,3.93,.066,1.33,.078,0x9e987e);
+      }
+      for(const sign of [-1,1]){
+        add(new T.BoxGeometry(14.62,.22,4.46).rotateX(.24*sign),red,0,4.62,sign*2.1);
+        box(0,4.05,sign*4.14,14.68,.24,.22,red);
+      }
+      for(let i=0;i<4;i++){
+        const x=(i-1.5)*2.13;
+        add(new T.BoxGeometry(2,2.56,.13).rotateX(-.51),0x264056,x,2.22,8);
+        box(x,.09,7.85,.11,3.85,.13,ink);
+      }
+      // Lattice antenna with three service platforms behind the station.
+      for(let i=0;i<7;i++){
+        const w=1.92-i*.19;
+        for(const k of [-1,1]){
+          box(5+k*w*.5,1.6+i*3.15,-4.3,.137,3.47,.153,ink);
+          add(new T.BoxGeometry(.098,Math.hypot(3.15,w),.1).rotateZ(k*Math.atan(w/3.15)),ink,5,1.61+i*3.15,-4.3);
+        }
+        box(5,i*3.15,-4.3,w+.56,.12,.98,ink);
+      }
+      return;
+    }
+    const w=peak?7.4:high?15:10;
+    box(0,-.83,0,w,2.02,6.05,0x716252);
+    box(0,.165,0,w+.14,.23,6.2,0xb5a386);
+    const timber=peak?0x635244:0x74513b;
+    for(const sign of [-1,1]){
+      for(let j=-2;j<=2;j++)box(sign*w*.485,.81,j*1.4,.118,1.25,.12,timber);
+      for(const h of [.66,1.25])box(sign*w*.485,h,0,.122,.116,5.86,timber);
+      box(sign*w*.23,1.26,-2.8,w*.52,.13,.12,timber);
+    }
+    for(let j=-3;j<=3;j++)box(j*w*.15,.78,-2.8,.12,1.21,.12,timber);
+    if(peak){
+      // Tapered dry-stone base, wrapped cloth and a forged two-horn marker.
+      for(let j=0;j<9;j++){
+        const radius=.985-j*.072;
+        add(new T.CylinderGeometry(radius*.93,radius,.236,8).rotateY(.89*j),[stone,0x8e795a,0xb5a684,0x786d60][j%4],.058*Math.sin(7*j),.37+.202*j,0);
+      }
+      box(0,2.79,0,.22,1.8,.22,coal);
+      box(0,3.23,0,1.12,.49,.35,coal);
+      for(const k of [-1,1]){
+        const pts=[[.09,3.61],[.46,3.61],[.82,3.84],[.872,4.08],[.68,4.33]];
+        for(let i=1;i<pts.length;i++){
+          const dx=k*(pts[i][0]-pts[i-1][0]),dy=pts[i][1]-pts[i-1][1];
+          const r=(j)=>.152-.034*j;
+          add(new T.CylinderGeometry(r(i),r(i-1),Math.hypot(dx,dy)+.064,12).rotateZ(-Math.atan2(dx,dy)),0x25221d,k*pts[i-1][0]+dx*.5,pts[i-1][1]+dy*.5,0);
+        }
+        for(let i=0;i<3;i++)add(new T.BoxGeometry(.113,1.06,.095).rotateZ(k*(.19+.06*i)),
+          [cream,0xdbb261,0xe1e2d7][i],k*(.123+.1*i),2.09,.12);
+      }
+      oval(0,3.62,0,.34,.22,.22,coal);
+      box(-.41,2.83,0,.056,.44,.055,coal);
+      add(new T.CylinderGeometry(.11,.206,.32,14),brass,-.41,2.55,0);
+      for(let i=0;i<15;i++)box(0,2.09+i*.056,0,.398,.064,.402,i%6?cream:copper);
+    }else{
+      box(0,1.45,0,3.28,.71,.28,timber);
+      for(const k of [-1,1]){
+        box(k*1.28,.87,0,.15,1.52,.19,timber);
+        box(k*w*.31,.76,-1.36,.41,1.17,.36,coal);
+        add(new T.CylinderGeometry(.15,.194,.67,12).rotateX(1.41),0x717674,k*w*.31,1.36,-1.34);
+      }
+    }
+  });
+}
+
+function siteGeometry(parent,mesh,material){
+  const body=new T.Mesh(mesh,material);
+  body.castShadow=body.receiveShadow=true;
+  parent.add(body);
+}
+
+function span(parent,start,end,mat,id){
+  const chumar=id===311151581;
   const y=roadY;
   const items=[],o=new T.Object3D();
   const add=(x,h,z,w,a,d,angle,pitch,c)=>{
@@ -418,12 +509,28 @@ function span(parent,start,end,mat){
     const t=Math.min(s+4.8,end),v=path.point(s),a=path.point((s+t)/2);
     const dy=y(t)-y(s),l=Math.hypot(t-s,dy),tilt=Math.atan2(dy,t-s);
     add(a.x,y(s)+dy/2-.57,a.z,9.6,.72,l+.08,a.a,tilt,0x80796e);
+    if(Math.round((s-start)/4.8)%4===2){
+      add(a.x,y(s)-1.11,a.z,8.7,.46,1.38,a.a,0,0x8d8274);
+      for(const sign of [-1,1]){
+        const foot=path.point((s+t)/2,sign*2.82);
+        const floor=path.height(foot.x,foot.z,true)-.93;
+        const top=y(s)-1.03;
+        if(top>floor)add(foot.x,(top+floor)/2,foot.z,1.35,top-floor,1.14,a.a,0,0x91867b);
+      }
+    }
     for(const d of [-4.46,4.46]){
       const p=path.point((s+t)/2,d),b=path.point(s,d);
-      add(b.x,y(s)+.31,b.z,.24,1.46,.24,v.a,0,0xd1caba);
-      add(p.x,y(s)+dy/2+.74,p.z,.2,.23,l+.25,a.a,tilt,0xb4bfbe);
-      add(p.x,y(s)+dy/2+.19,p.z,.37,.46,l+.25,a.a,tilt,0xaba596);
+      add(b.x,y(s)+.31,b.z,.24,1.46,.24,v.a,0,chumar?0xb03926:0xd1caba);
+      add(p.x,y(s)+dy/2+.74,p.z,.2,.23,l+.25,a.a,tilt,chumar?0xbd4028:0xb4bfbe);
+      add(p.x,y(s)+dy/2+.19,p.z,.37,.46,l+.25,a.a,tilt,chumar?0x8d3829:0xaba596);
     }
+  }
+  if(chumar){
+    const p=path.point(start-7,5.26);
+    add(p.x,roadY(start-7)+1.85,p.z,.113,4.68,.134,p.a,0,ink);
+    const placard=new T.Group();placard.position.set(p.x,roadY(start-7),p.z);
+    placard.rotation.y=-p.a;parent.add(placard);
+    board(placard,-.5,3.62,.124,2.74,.732,'#144682','#ffffff',['楚玛尔河桥']);
   }
   const mesh=new T.InstancedMesh(new T.BoxGeometry(),mat,items.length);
   items.forEach(([m,c],i)=>{mesh.setMatrixAt(i,m);mesh.setColorAt(i,c)});
@@ -457,8 +564,32 @@ export function rangeLandmarks(scene,assets,land){
     if(w.kind==='road')continue;
     const s=route.station(w.start),t=route.station(w.end);
     const item=group((w.kind==='bridge'?'桥面 · ':'隧道 · ')+w.id,s,t,720);
-    if(w.kind==='bridge')span(item,s,t,solid);
+    if(w.kind==='bridge')span(item,s,t,solid,w.id);
     else vault(item,s,t,w.name==='新藏公路'?'新藏公路隧道':w.name,land.rock);
+  }
+  for(const [id,name,...tag] of corridor[sector].sites){
+    const ref=corridorAnchor(tag),s=ref.s;
+    const hut=id===7296224590||id===7296224593;
+    let p=ref,road=path.point(s),side=Math.sign((p.x-road.x)*Math.cos(road.a)+(p.z-road.z)*Math.sin(road.a))||1;
+    // Avoid the nearby pass inscription and its lens, and both adjacent
+    // arms of a switchback in the smoothed or condensed road.
+    if(id===8795758950)p=path.point(s-11,13.5);
+    if(id===4805205826)side=-1 ;
+    if(!hut){
+      const ok=q=>{
+        const n=path.nearest(q.x,q.z);
+        return !n||n.distance>=10&&Math.abs(n.d-spurOffset(n.s))>10;
+      };
+      if(!ok(p))p=[14,18,22,26].map(d=>path.point(s,d*side)).find(ok);
+      if(!p)continue;
+    }
+    const h=path.height(p.x,p.z);
+    const node=group(hut?'青藏铁路 · '+name+'站':name,s,s,hut?780:470);
+    node.userData.osm=id;node.userData.station=s;
+    node.position.set(p.x,h,p.z);node.rotation.y=-road.a-side*Math.PI/2+.32*side;
+    siteGeometry(node,fieldSite(node,id,name),mat);
+    const near=path.nearest(p.x,p.z);
+    if(near)obstacles.push({x:near.d,z:-near.s,r:hut?5.83:3.11});
   }
   for(const key of Object.keys(landmarkPose[sector]??{})){
     const p=sitePosition(sector,+key,route),{s,d}=p,node=group(p.name,s,s,940);

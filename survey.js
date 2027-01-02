@@ -1,5 +1,6 @@
 import * as T from 'three';
 import {path,route,sector,roadY,spurOffset,waterLevel,spurs,LENGTH,isPass} from './route.js';
+import {bridgeValleys} from './bridge-valleys.js';
 import {districtPad} from './range-sites.js';
 import {makeAccess} from './namco-site.js';
 import {clamp} from './expedition.js';
@@ -119,6 +120,21 @@ export function createHorizon(scene,dem,material){
         float ridges=smoothstep(.12,.58,1.-normal.y+.16*(1.-grain));
         snow*=1.-ridges*(.39+.51*clamp(1.-normal.z,0.,1.));
         vec3 albedo=mix(stone*grain,`);
+  if(sector==='kailash'){
+    // Snow cap and exposed horizontal ledges read very differently on the
+    // south face. Work in DEM coordinates, never move the measured mesh.
+    const summit=route.sheet.ranges.peaks[0].crest;
+    mat.fragmentShader=mat.fragmentShader.replace('vec3 albedo=mix(stone*grain,',`
+      float limit=1.-smoothstep(1600.,4030.,length(world.xz-vec2(${summit.x}.0,${summit.z}.0)));
+      float seam=world.y*.083+world.x*.012+shelves*3.1+fold*4.;
+      float cliff=smoothstep(.064,.41,1.-normal.y+(grain-.67)*.19);
+      float slab=smoothstep(.54,.93,sin(seam))*.61+.24*sin(seam*.41)+.18;
+      float rockBand=smoothstep(5120.,5510.,world.y)*(1.-smoothstep(5980.,6280.,world.y+78.*slab));
+      float cap=smoothstep(5900.,6280.,world.y-160.*cliff+93.*slab);
+      stone=mix(stone,vec3(.114,.089,.099)*(.62+.67*slab)*(.52+.55*normal.y),limit*rockBand);
+      snow=mix(snow,max(cap*.96,snow*(1.-rockBand*clamp(.66+.53*cliff-.21*slab,0.,1.))),limit);
+      vec3 albedo=mix(stone*grain,`).replace('float sunward=max(', 'fog*=1.-limit*.39;float sunward=max(');
+  }
   const geometry=new T.BufferGeometry(),xyz=[],biome=[],indices=[];
   // Denser sampling near the road, every second DEM post at the periphery.
   const rows=[];
@@ -222,9 +238,10 @@ function groundMaterial(uniforms,access){
       sh.uniforms.apronOrigin={value:access.origin};
     }
     Object.assign(sh.uniforms,uniforms);
-    sh.vertexShader='attribute float roadMeters; varying float roadDist; varying vec3 groundPos;\n'+
-      sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\ngroundPos=position;roadDist=roadMeters;');
-    sh.fragmentShader=`varying vec3 groundPos; varying float roadDist;
+    const slope=sector==='everest';
+    sh.vertexShader=(slope?'varying float valleySlope;\n':'')+'attribute float roadMeters; varying float roadDist; varying vec3 groundPos;\n'+
+      sh.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\ngroundPos=position;roadDist=roadMeters;'+(slope?'valleySlope=1.-abs(normal.y);':''));
+    sh.fragmentShader=(slope?'varying float valleySlope;\n':'')+`varying vec3 groundPos; varying float roadDist;
       uniform sampler2D tGround,tRock,tGravel,tNoise,tGroundN;
       ${access?'uniform sampler2D apron; uniform vec2 apronOrigin; uniform float lakeDatum;':''}
       uniform float wet,flurry;
@@ -238,7 +255,7 @@ function groundMaterial(uniforms,access){
       vec3 gravel=texture2D(tGravel,mat2(.8,.6,-.6,.8)*uv/3.9).rgb;
       vec3 rock=texture2D(tRock,vec2(uv.x+.66*uv.y,groundPos.y+.17*uv.x)/8.).rgb;
       rock=mix(rock,texture2D(tRock,vec2(uv.y-.6*uv.x,groundPos.y-.31*uv.y)/17.).rgb,.37);
-      float steep=smoothstep(.055,.49,1.-abs(normalize(cross(dFdx(groundPos),dFdy(groundPos))).y)+.27*(mottling-.5));
+      float steep=smoothstep(.055,.49,${slope?'valleySlope':'1.-abs(normalize(cross(dFdx(groundPos),dFdy(groundPos))).y)'}+.27*(mottling-.5));
       vec3 detail=mix(mix(soil*3.5,gravel*3.,mask),rock*3.1,steep);
       vec4 field=texture2D(groundSignal,(uv-gridRect.xy)*gridRect.zw);
       // Mineral tint, meadow patches, talus and hollows use the same
@@ -249,6 +266,24 @@ function groundMaterial(uniforms,access){
       diffuseColor.rgb*=mix(mineralTint,turf,meadow)*(.69+.62*field.r)*(1.-.36*field.a);
       float stria=sin(groundPos.y*.93+groundPos.x*.22+mask*11.);
       diffuseColor.rgb*=clamp(.49+detail*1.21,.35,1.72)*(.63+.38*mask+.32*mottling+steep*stria*.19);
+      ${sector==='g219'?`
+      // Desaturate exposed shale above Pangong and layer talus ribbons.
+      float shelf=groundPos.y*.34+dot(uv,vec2(.022,.013))+mottling*3.;
+      float seam=smoothstep(.6,1.,sin(shelf));
+      float broken=clamp(.38+1.8*rock.r+seam*.18,.31,1.47);
+      vec3 shale=mix(vec3(.238,.224,.212),vec3(.375,.283,.201),field.b)*broken;
+      float bedrock=smoothstep(.09,.61,steep+field.a*.32+mask*.19);
+      diffuseColor.rgb=mix(diffuseColor.rgb*vec3(.81,.96,1.1),shale/max(vColor.rgb,vec3(.14)),bedrock*.58);
+      `:sector==='everest'?`
+      float layers=sin(groundPos.y*.36+dot(uv,vec2(.061,-.035))+mottling*3.4);
+      float ridgeDust=smoothstep(.32,.79,steep+.28*field.a);
+      diffuseColor.rgb*=mix(vec3(.89,.96,1.04),vec3(.91,.84,.78)*(.78+.27*layers+.39*rock.g),ridgeDust);
+      `:sector==='g318'?`
+      float clump=smoothstep(.25,.72,field.g+(.5-mask)*.62);
+      diffuseColor.rgb*=mix(vec3(1.),vec3(.57,.81,.74),clump*meadow);
+      `:sector==='wild'?`
+      diffuseColor.rgb*=vec3(.82,.93,1.04)*(.74+.53*mottling+.19*mask);
+      `:''}
       ${access?`
       vec2 local=uv-apronOrigin;
       if(dot(local,local)<1450000.){
@@ -356,7 +391,18 @@ export function createSurveyWorld(scene,fields,uniforms,roadMat,waterMat,noise){
     const verge=mix(shoulder,land-adjust,blend);
     return cut?verge:mix(y,verge,shelves?smooth(4.15,5.72,lat):smooth(5.5,8,lat));
   };
-  const height=access?(x,z,cut=false)=>access.pad(x,z,terrainAt(x,z,cut)):districtPad(sector,route,terrainAt);
+  const banks=bridgeValleys();
+  const graded=access?(x,z,cut=false)=>access.pad(x,z,terrainAt(x,z,cut)):districtPad(sector,route,terrainAt);
+  const height=banks?(x,z,cut=false)=>{
+    const h=graded(x,z,cut),bed=banks.at(x,z);
+    if(!bed)return h;
+    if(!cut){
+      const n=path.nearest(x,z);
+      if(n&&Math.min(Math.abs(n.d),Math.abs(n.d-spurOffset(n.s)))<5.6)return h;
+    }
+    return mix(h,Math.min(h,bed.level-1.22+.23*noise(x/9,z/9)),bed.weight);
+  }:graded;
+  path.channels=banks?.channels??[];
   path.height=height;
   const pavement=path.surface;
   path.driveSurface=(s,d)=>{
@@ -375,6 +421,7 @@ export function createSurveyWorld(scene,fields,uniforms,roadMat,waterMat,noise){
     const rows=TILE/dist+1,count=rows*rows,extra=(rows-1)*4;
     const g=new T.BufferGeometry(),xyz=new Float32Array((count+extra)*3);
     const colors=new Float32Array(xyz.length),ids=[],wet=[],depth=new Float32Array(count);
+    const stages=new Float32Array(count);
     const roadMeters=new Uint8Array(count+extra).fill(24);
     let lake=false;
     for(let j=0;j<rows;j++)for(let i=0;i<rows;i++){
@@ -402,12 +449,15 @@ export function createSurveyWorld(scene,fields,uniforms,roadMat,waterMat,noise){
         tint.lerp(beach,(1-smooth(5,140,coast))*(.86+.13*a));
       }
       tint.toArray(colors,k*3);
-      const level=path.lakeAt?.(x,z)??waterLevel;
-      depth[k]=coast==null?level-h:Math.min(level-h,-coast*.14);
+      const bed=banks?.at(x,z);
+      if(bed) tint.lerp(shale,.77*bed.weight).toArray(colors,k*3);
+      const level=stages[k]=bed?.level??path.lakeAt?.(x,z)??waterLevel;
+      depth[k]=bed?Math.min(level-h,(bed.weight-.66)*4):coast==null?level-h:Math.min(level-h,-coast*.14);
       if(i&&j){
         const l=k-rows-1,r=k-rows;
         ids.push(l,k-1,r,r,k-1,k);
-        if(Math.max(depth[k],depth[k-1],depth[l],depth[r])>-.3){
+        if(Math.max(depth[k],depth[k-1],depth[l],depth[r])>-.3&&
+            Math.max(stages[k],stages[k-1],stages[l],stages[r])-Math.min(stages[k],stages[k-1],stages[l],stages[r])<.5){
           wet.push(l,k-1,r,r,k-1,k);lake=true;
         }
       }
@@ -464,7 +514,7 @@ export function createSurveyWorld(scene,fields,uniforms,roadMat,waterMat,noise){
     };
     if(lake){
       const geo=new T.BufferGeometry(),pos=xyz.slice(0,count*3);
-      for(let i=1;i<pos.length;i+=3)pos[i]=path.lakeAt?.(pos[i-1],pos[i+1])??waterLevel;
+      for(let i=0;i<count;i++)pos[i*3+1]=stages[i];
       geo.setAttribute('position',new T.BufferAttribute(pos,3));geo.setAttribute('aDepth',new T.BufferAttribute(depth,1));
       // Partial shoreline tiles share a complete ground grid, but only
       // indexed water vertices can contribute to reflections and ripples.
@@ -480,7 +530,7 @@ export function createSurveyWorld(scene,fields,uniforms,roadMat,waterMat,noise){
   // One indexed ribbon per road section. The asphalt, shoulder, markings
   // and tyre sampler share the same crossfall and station values.
   function ribbon(start,end,branch){
-    const cols=branch?[-6,-4.5,-3.3,-2,0,2,3.3,4.5,6]:[-8,-6,-4.9,-4,-3.6,-2,-1,0,1,2,3.6,4,4.9,6,8];
+    const cols=!branch&&sector==='wild'?[-8,-6,-4.9,-4,-3.2,-2.2,-1.57,-1.23,-1.03,-.86,-.69,-.48,0,.48,.69,.86,1.03,1.23,1.57,2.2,3.2,4,4.9,6,8]:branch?[-6,-4.5,-3.3,-2,0,2,3.3,4.5,6]:[-8,-6,-4.9,-4,-3.6,-2,-1,0,1,2,3.6,4,4.9,6,8];
     const n=cols.length,rows=Math.ceil((end-start)/1.5)+1;
     const pos=new Float32Array(rows*n*3),attr=new Float32Array(rows*n*4);
     const ids=[],station=new Float32Array(rows*n);

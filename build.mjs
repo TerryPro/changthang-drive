@@ -26,7 +26,7 @@ await mkdir(outputRoot,{recursive:true});
 const out=(...p)=>path.join(outputRoot,...p);
 
 const localTank = process.argv.includes('--local-tank');
-const OUT = localTank ? '羌塘无人区-V7.1.1写实版.html' : '羌塘无人区.html';
+const OUT = localTank ? '羌塘无人区-V7.1.2写实版.html' : '羌塘无人区.html';
 // --web：输出 dist/（JS 外置，便于 CDN 缓存），不改写离线版
 const WEB = process.argv.includes('--web');
 const FULL=process.argv.includes('--full');
@@ -213,7 +213,7 @@ const parts = {
   STYLE: safeStyle(css.outputFiles[0].text),
 };
 let page = template;
-if (localTank) page = page.replace('<title>羌塘无人区', '<title>羌塘无人区 V7.1.1 写实版（本地）');
+if (localTank) page = page.replace('<title>羌塘无人区', '<title>羌塘无人区 V7.1.2 写实版（本地）');
 let jsName;
 if (split) {
   const tag = '<script>/*BUNDLE*/</script>';
@@ -232,7 +232,7 @@ ${localTank ? 'Private build. 3D66 model 24328785 and textures are excluded from
 - sky.webp: "Everestpanoram.jpg" by W. Mason Fuller (public domain), Kloppenheim 06 and Kloofendal 48d Partly Cloudy (Poly Haven, CC0).
 - Ground textures: dry_ground_rocks, rocky_trail, gravelly_sand, cliff_side, brown_mud_rocks_01 (Poly Haven, CC0).
 - V5 seven scenic sectors and V3 relief and tracks produced using Copernicus WorldDEM-90 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.
-- V7.1.1 terrain, seven route surveys and summit insets produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA. All rights reserved.
+- V7.1.2 terrain, seven route surveys and summit insets produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA. All rights reserved.
 - X105 route, water and local ways © OpenStreetMap contributors, ODbL 1.0. https://github.com/TerryPro/changthang-drive/blob/main/data/expeditions.json
 - Atlas: ESA WorldCover project 2020–2021. Contains modified Copernicus Sentinel data (2020, 2021) processed by ESA WorldCover consortium, CC BY 4.0. https://esa-worldcover.org/en/data-access
 - Adapted OSM atlas database: https://github.com/TerryPro/changthang-drive/blob/main/data/atlas.json (ODbL 1.0)

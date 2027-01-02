@@ -1,4 +1,4 @@
-// V7.1.1 field verification. One fresh tab per layout. Use the actual dialog,
+// V7.1.2 field verification. One fresh tab per layout. Use the actual dialog,
 // satellite windows and renderer, not pre-rendered screenshots.
 import {chromium} from 'playwright';
 import {serveSource} from './dev.mjs';
@@ -80,7 +80,25 @@ for(const id of keys){
     const raw=inflateSync(bytes);
     assert.equal(raw.length,prefix==='survey'?meta.bytes:192*192*2*20);
     const samples=new Int16Array(raw.buffer,raw.byteOffset,raw.byteLength/2);
-    if(prefix==='survey')assert(!samples.subarray(0,641*641).includes(0),id+' missing DEM');
+    if(prefix==='survey'){
+      assert(!samples.subarray(0,641*641).includes(0),id+' missing DEM');
+      let at=samples.length;
+      for(const p of [...meta.peaks].reverse()){
+        const side=p.span/25+1;
+        at-=side*side;
+        const c=p.crest;
+        assert(Math.hypot(c.x-p.x,c.z-p.z)<=1450,'off-target crest '+p.name);
+        let max=-Infinity;
+        for(let j=0;j<side;j++)for(let i=0;i<side;i++){
+          const x=p.cx-p.span+50*i,z=p.cz-p.span+50*j;
+          if(Math.hypot(x-p.x,z-p.z)<=1450)max=Math.max(max,samples[at+j*side+i]);
+        }
+        const u=(c.x-p.cx+p.span)/50,v=(c.z-p.cz+p.span)/50;
+        assert(Number.isInteger(u)&&Number.isInteger(v)&&u>=0&&u<side&&v>=0&&v<side);
+        assert.equal(c.height,max,p.name);
+        assert.equal(samples[at+v*side+u],max,p.name);
+      }
+    }
     else for(let j=0;j<20;j++){
       const frame=samples.subarray(j*192**2,(j+1)*192**2);
       assert(frame.filter(x=>x!==0).length>frame.length*.94&&new Set(frame).size>30,id+' missing controls');

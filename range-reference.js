@@ -78,9 +78,29 @@ export function rangeView(photo,fromCamera,north){
       const peak=route.sheet.ranges.peaks.find(v=>v.node===photo.azimuth);
       const base=path.origin(s);
       const crest=peak.crest??peak;
-      target=look(eye,Math.atan2(peak.x-base.x,base.z-peak.z),
-        Math.atan2(crest.height-base.h,Math.hypot(crest.x-base.x,crest.z-base.z))*.67);
+      const depth=Math.hypot(crest.x-base.x,crest.z-base.z);
+      // Match the reference ray in the horizon shader, including curvature.
+      target=look(eye,Math.atan2(crest.x-base.x,base.z-crest.z),
+        Math.atan2(crest.height-base.h-2-depth*depth/12742000,depth)*.67);
       label=peak.name+'方向';fov=({everest:10,kailash:13,g318:15,wild:18})[sector]??25;
+    }else if(photo.control&&sector==='g109'&&photo.spot===9){
+      target=at(path.point(route.station(16290),-102),2.64);fov=36;
+    }else if(photo.control&&sector==='g318'&&photo.spot===4){
+      target=at(path.point(route.station(4037)-11,13.5),2.03);fov=30;
+    }else if(photo.control&&sector==='g219'&&photo.spot===11){
+      // Turn left toward the mapped water and keep the shore road in frame.
+      eye.y+=6;
+      target=look(eye,p.a-.76,-.103);fov=69;label='班公错临水路肩';
+    }else if(photo.control&&sector==='g318'&&photo.spot===12){
+      eye.y+=33;
+      target=at(path.point(s+125,32),2.5);fov=61;label='鲁朗谷地';
+    }else if(photo.control&&sector==='everest'&&photo.spot===8){
+      // Frame more than one arm. The prior 48 m look-down cut off the bend.
+      const focus=s+(route.original?1230:370);
+      const next=path.point(focus);
+      eye.y+=route.original?178:91;
+      target=new T.Vector3(next.x,roadY(focus),next.z);fov=route.original?48:65;
+      label='盘山全景';
     }else if(photo.azimuth!=null){
       target=look(eye,T.MathUtils.degToRad(photo.azimuth),0);fov=35;
     }else{
@@ -91,7 +111,7 @@ export function rangeView(photo,fromCamera,north){
       }
     }
     if(photo.control){
-      if(photo.azimuth==null)label='道路取景';
+      if(photo.azimuth==null&&label==='沿线构图')label='道路取景';
       detail='右侧为相同里程的北向卫星窗口。切换「俯视」核对地貌。';
     }
   }
